@@ -1,0 +1,392 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ==========================================
+// AUTH & USERS
+// ==========================================
+
+model User {
+  id            String    @id @default(cuid())
+  name          String
+  email         String    @unique
+  password      String
+  role          Role      @default(admin)
+  active        Boolean   @default(true)
+  emailVerified DateTime?
+  image         String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  orders Order[]
+
+  @@map("users")
+}
+
+enum Role {
+  admin
+  garcom
+  entregador
+}
+
+// ==========================================
+// PRODUCTS & CATALOG
+// ==========================================
+
+model Category {
+  id        String    @id @default(cuid())
+  name      String    @unique
+  slug      String    @unique
+  order     Int       @default(0)
+  active    Boolean   @default(true)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  products Product[]
+
+  @@map("categories")
+}
+
+model Product {
+  id          String   @id @default(cuid())
+  name        String
+  slug        String   @unique
+  description String?
+  price       Float
+  image       String?
+  active      Boolean  @default(true)
+  featured    Boolean  @default(false)
+  hasExtras   Boolean  @default(false)
+  salesCount  Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  categoryId String
+  category   Category @relation(fields: [categoryId], references: [id])
+
+  ingredients ProductIngredient[]
+  extras      ProductExtra[]
+  orderItems  OrderItem[]
+
+  @@map("products")
+}
+
+model Ingredient {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  products ProductIngredient[]
+
+  @@map("ingredients")
+}
+
+model ProductIngredient {
+  id           String @id @default(cuid())
+  productId    String
+  ingredientId String
+
+  product    Product    @relation(fields: [productId], references: [id], onDelete: Cascade)
+  ingredient Ingredient @relation(fields: [ingredientId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, ingredientId])
+  @@map("product_ingredients")
+}
+
+model Extra {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  price     Float
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  products        ProductExtra[]
+  orderItemExtras OrderItemExtra[]
+
+  @@map("extras")
+}
+
+model ProductExtra {
+  id        String @id @default(cuid())
+  productId String
+  extraId   String
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  extra   Extra   @relation(fields: [extraId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, extraId])
+  @@map("product_extras")
+}
+
+// ==========================================
+// ORDERS
+// ==========================================
+
+model Order {
+  id              String      @id @default(cuid())
+  orderNumber     Int         @unique @default(autoincrement())
+  status          OrderStatus @default(novo)
+  type            OrderType   @default(delivery)
+
+  // Customer info
+  customerName    String
+  customerPhone   String
+  customerAddress String?
+  addressNumber   String?
+  reference       String?
+  observations    String?
+
+  // Location
+  customerLat     Float?
+  customerLng     Float?
+  deliveryZoneId  String?
+  deliveryZone    DeliveryZone? @relation(fields: [deliveryZoneId], references: [id])
+
+  // Payment
+  paymentMethod   PaymentMethod @default(pix)
+  pixConfirmed    Boolean       @default(false)
+
+  // Totals
+  subtotal        Float
+  deliveryFee     Float         @default(0)
+  total           Float
+
+  // Comanda (local orders)
+  comandaId       String?
+  comanda         Comanda? @relation(fields: [comandaId], references: [id])
+
+  // User who created (garcom/admin)
+  userId          String?
+  user            User?    @relation(fields: [userId], references: [id])
+
+  // Timestamps
+  preparedAt      DateTime?
+  sentAt          DateTime?
+  deliveredAt     DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  items OrderItem[]
+
+  @@index([status])
+  @@index([createdAt])
+  @@index([comandaId])
+  @@map("orders")
+}
+
+enum OrderStatus {
+  novo
+  em_preparo
+  em_rota
+  entregue
+  cancelado
+}
+
+enum OrderType {
+  delivery
+  local
+}
+
+enum PaymentMethod {
+  pix
+  dinheiro
+  cartao_credito
+  cartao_debito
+}
+
+model OrderItem {
+  id           String  @id @default(cuid())
+  quantity     Int
+  unitPrice    Float
+  totalPrice   Float?
+  observations String?
+
+  orderId   String
+  order     Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product @relation(fields: [productId], references: [id])
+
+  extras OrderItemExtra[]
+
+  @@map("order_items")
+}
+
+model OrderItemExtra {
+  id       String @id @default(cuid())
+  quantity Int    @default(1)
+  price    Float
+
+  orderItemId String
+  orderItem   OrderItem @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+  extraId     String
+  extra       Extra     @relation(fields: [extraId], references: [id])
+
+  @@map("order_item_extras")
+}
+
+// ==========================================
+// DELIVERY ZONES
+// ==========================================
+
+model DeliveryZone {
+  id          String  @id @default(cuid())
+  name        String
+  fee         Float
+  color       String  @default("#3B82F6")
+  active      Boolean @default(true)
+  priority    Int     @default(0)
+  geometry    String  // GeoJSON polygon stored as JSON string
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  orders Order[]
+
+  @@map("delivery_zones")
+}
+
+// ==========================================
+// COMANDAS (TABLES)
+// ==========================================
+
+model Comanda {
+  id        String        @id @default(cuid())
+  number    Int           @unique
+  status    ComandaStatus @default(livre)
+  active    Boolean       @default(true)
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  orders Order[]
+
+  @@map("comandas")
+}
+
+enum ComandaStatus {
+  livre
+  ocupada
+  inativa
+}
+
+// ==========================================
+// SETTINGS
+// ==========================================
+
+model Setting {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  value     String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("settings")
+}
+
+// ==========================================
+// WHATSAPP INTEGRATION
+// ==========================================
+
+model WhatsAppInstance {
+  id            String   @id @default(cuid())
+  name          String   @unique
+  sellerName    String   @default("Vendedor")
+  status        String   @default("disconnected") // disconnected | connecting | connected
+  phoneNumber   String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  contacts WhatsAppContact[]
+  messages WhatsAppMessage[]
+
+  @@map("whatsapp_instances")
+}
+
+model WhatsAppContact {
+  id            String   @id @default(cuid())
+  jid           String   @unique
+  name          String?
+  phone         String
+  lidPhone      String?
+  profilePicUrl String?
+  notes         String?
+  unreadCount   Int      @default(0)
+
+  instanceId String?
+  instance   WhatsAppInstance? @relation(fields: [instanceId], references: [id], onDelete: SetNull)
+
+  tags     WhatsAppContactTag[]
+  messages WhatsAppMessage[]
+
+  lastMessageAt DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@unique([phone, instanceId])
+  @@map("whatsapp_contacts")
+}
+
+model WhatsAppTag {
+  id        String   @id @default(cuid())
+  name      String
+  color     String   @default("#6B7280")
+  createdAt DateTime @default(now())
+
+  contacts WhatsAppContactTag[]
+
+  @@unique([name])
+  @@map("whatsapp_tags")
+}
+
+model WhatsAppContactTag {
+  id        String          @id @default(cuid())
+  contactId String
+  contact   WhatsAppContact @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  tagId     String
+  tag       WhatsAppTag     @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@unique([contactId, tagId])
+  @@map("whatsapp_contact_tags")
+}
+
+model WhatsAppMessage {
+  id                String   @id @default(cuid())
+  remoteMessageId   String?
+  content           String?
+  mediaUrl          String?
+  type              String   @default("text") // text | image | video | audio | document
+  mediaMimetype     String?
+  mediaFileName     String?
+  fromMe            Boolean  @default(false)
+  timestamp         DateTime @default(now())
+  status            String   @default("sent") // sent | delivered | read
+
+  contactId  String
+  contact    WhatsAppContact  @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  instanceId String?
+  instance   WhatsAppInstance? @relation(fields: [instanceId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+
+  @@index([contactId, timestamp])
+  @@index([remoteMessageId])
+  @@map("whatsapp_messages")
+}
+
+model WhatsAppPendingMessage {
+  id          String   @id @default(cuid())
+  lidNumber   String
+  instanceId  String
+  jsonPayload String
+  retryCount  Int      @default(0)
+  createdAt   DateTime @default(now())
+
+  @@index([lidNumber])
+  @@index([createdAt])
+  @@map("whatsapp_pending_messages")
+}

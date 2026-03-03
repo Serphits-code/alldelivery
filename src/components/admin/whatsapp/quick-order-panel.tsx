@@ -1,0 +1,615 @@
+'use client'
+
+import { useState, useEffect } from 'react'
+import dynamic from 'next/dynamic'
+import { Search, Plus, Minus, ShoppingCart, Send, User, Phone, MapPin, Trash2, X, ChevronRight, Navigation } from 'lucide-react'
+import toast from 'react-hot-toast'
+import { formatCurrency } from '@/lib/utils'
+
+interface Product {
+  id: string
+  name: string
+  price: number
+  image: string | null
+  category: { name: string }
+  extras: { extra: { id: string; name: string; price: number } }[]
+}
+
+interface CartItem {
+  product: Product
+  quantity: number
+  observations: string
+  extras: { extraId: string; name: string; price: number; quantity: number }[]
+}
+
+interface Props {
+  contact: { id: string; name: string | null; phone: string } | null
+}
+
+const AdminMapPicker = dynamic(() => import('./AdminMapPicker'), { ssr: false })
+
+export function QuickOrderPanel({ contact }: Props) {
+  const [products, setProducts] = useState<Product[]>([])
+  const [search, setSearch] = useState('')
+  const [cart, setCart] = useState<CartItem[]>([])
+  const [step, setStep] = useState<'products' | 'checkout'>('products')
+
+  // Product detail modal (for extras/obs)
+  const [modalProduct, setModalProduct] = useState<Product | null>(null)
+  const [modalExtras, setModalExtras] = useState<{ extraId: string; name: string; price: number; quantity: number }[]>([])
+  const [modalObs, setModalObs] = useState('')
+
+  // Checkout fields
+  const [customerName, setCustomerName] = useState('')
+  const [customerPhone, setCustomerPhone] = useState('')
+  // Address broken into parts
+  const [addressStreet, setAddressStreet] = useState('')
+  const [addressNumber, setAddressNumber] = useState('')
+  const [addressNeighborhood, setAddressNeighborhood] = useState('')
+  const [addressReference, setAddressReference] = useState('')
+  const [customerLat, setCustomerLat] = useState<number | null>(null)
+  const [customerLng, setCustomerLng] = useState<number | null>(null)
+  const [showMap, setShowMap] = useState(false)
+  const [geocoding, setGeocoding] = useState(false)
+  const [paymentMethod, setPaymentMethod] = useState('pix')
+  const [orderType, setOrderType] = useState<'delivery' | 'local'>('delivery')
+  const [loading, setLoading] = useState(false)
+
+  useEffect(() => {
+    fetchProducts()
+  }, [])
+
+  useEffect(() => {
+    if (contact) {
+      setCustomerName(contact.name || '')
+      setCustomerPhone(contact.phone || '')
+    }
+  }, [contact])
+
+  const fetchProducts = async () => {
+    const res = await fetch('/api/admin/products?active=true')
+    if (res.ok) setProducts(await res.json())
+  }
+
+  const openProductModal = (product: Product) => {
+    if (product.extras.length > 0) {
+      setModalProduct(product)
+      setModalExtras(product.extras.map((e) => ({ extraId: e.extra.id, name: e.extra.name, price: e.extra.price, quantity: 0 })))
+      setModalObs('')
+    } else {
+      addDirectToCart(product, [], '')
+    }
+  }
+
+  const addDirectToCart = (product: Product, extras: CartItem['extras'], obs: string) => {
+    setCart((prev) => {
+      if (extras.length === 0 && !obs) {
+        const existing = prev.find((c) => c.product.id === product.id && c.extras.length === 0 && !c.observations)
+        if (existing) {
+          return prev.map((c) => c === existing ? { ...c, quantity: c.quantity + 1 } : c)
+        }
+      }
+      return [...prev, { product, quantity: 1, observations: obs, extras }]
+    })
+  }
+
+  const handleModalAdd = () => {
+    if (!modalProduct) return
+    const selectedExtras = modalExtras.filter((e) => e.quantity > 0)
+    addDirectToCart(modalProduct, selectedExtras, modalObs)
+    setModalProduct(null)
+  }
+
+  // keep old name for backwards compat
+  const addToCart = openProductModal
+
+  const geocodeAddress = async () => {
+    const parts = [addressStreet, addressNumber, addressNeighborhood].filter(Boolean).join(', ')
+    if (!parts) return
+    setGeocoding(true)
+    try {
+      const res = await fetch(`/api/public/geocode?address=${encodeURIComponent(parts)}`)
+      if (res.ok) {
+        const data = await res.json()
+        if (data.lat && data.lng) {
+          setCustomerLat(data.lat)
+          setCustomerLng(data.lng)
+          setShowMap(true)
+        } else {
+          toast.error('Endereço não encontrado, ajuste o pin manualmente')
+          setShowMap(true)
+        }
+      }
+    } catch {
+      setShowMap(true)
+    } finally {
+      setGeocoding(false)
+    }
+  }
+
+  const updateCartQuantity = (index: number, delta: number) => {
+    setCart((prev) => {
+      const updated = [...prev]
+      updated[index].quantity += delta
+      if (updated[index].quantity <= 0) updated.splice(index, 1)
+      return updated
+    })
+  }
+
+  const removeFromCart = (index: number) => {
+    setCart((prev) => prev.filter((_, i) => i !== index))
+  }
+
+  const subtotal = cart.reduce((sum, item) => {
+    const extrasTotal = item.extras.reduce((s, e) => s + e.price * e.quantity, 0)
+    return sum + (item.product.price + extrasTotal) * item.quantity
+  }, 0)
+
+  const handleCreateOrder = async () => {
+    if (!customerName || !customerPhone) {
+      toast.error('Preencha nome e telefone')
+      return
+    }
+    if (cart.length === 0) {
+      toast.error('Adicione itens ao pedido')
+      return
+    }
+
+    const customerAddress = [addressStreet, addressNeighborhood].filter(Boolean).join(', ')
+
+    setLoading(true)
+    try {
+      const res = await fetch('/api/admin/orders/quick', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          customerName,
+          customerPhone,
+          customerAddress,
+          addressNumber: addressNumber || null,
+          reference: addressReference || null,
+          customerLat,
+          customerLng,
+          paymentMethod,
+          type: orderType,
+          items: cart.map((item) => ({
+            productId: item.product.id,
+            quantity: item.quantity,
+            observations: item.observations,
+            extras: item.extras.map((e) => ({
+              extraId: e.extraId,
+              quantity: e.quantity,
+            })),
+          })),
+        }),
+      })
+
+      if (res.ok) {
+        const data = await res.json()
+        toast.success(`Pedido #${data.orderNumber} criado!`)
+        setCart([])
+        setStep('products')
+        setAddressStreet('')
+        setAddressNumber('')
+        setAddressNeighborhood('')
+        setAddressReference('')
+        setCustomerLat(null)
+        setCustomerLng(null)
+        setShowMap(false)
+
+        // Optionally send WhatsApp message
+        if (contact) {
+          const msg = `✅ *Pedido #${data.orderNumber} criado!*\nTotal: ${formatCurrency(data.total)}\nStatus: Em Preparo`
+          await fetch('/api/whatsapp/messages', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ contactId: contact.id, content: msg }),
+          }).catch(() => {})
+        }
+      } else {
+        const data = await res.json()
+        toast.error(data.error || 'Erro ao criar pedido')
+      }
+    } catch {
+      toast.error('Erro ao processar pedido')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const filtered = products.filter(
+    (p) => !search || p.name.toLowerCase().includes(search.toLowerCase())
+  )
+
+  return (
+    <div className="flex flex-col h-full">
+      {/* Contact info bar */}
+      {contact && (
+        <div className="bg-primary-50 border-b border-primary-100 px-4 py-2 flex items-center gap-2">
+          <User className="w-4 h-4 text-primary-600" />
+          <span className="text-sm font-medium text-primary-700">
+            {contact.name || contact.phone}
+          </span>
+        </div>
+      )}
+
+      {step === 'products' ? (
+        <>
+          {/* Product Search */}
+          <div className="p-3 border-b">
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+              <input
+                type="text"
+                placeholder="Buscar produto..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="input pl-9 text-sm"
+              />
+            </div>
+          </div>
+
+          {/* Product list */}
+          <div className="flex-1 overflow-y-auto p-3">
+            <div className="space-y-2">
+              {filtered.map((product) => (
+                <div
+                  key={product.id}
+                  className="flex items-center justify-between p-3 bg-gray-50 rounded-lg hover:bg-gray-100 transition-colors"
+                >
+                  <div className="flex-1 min-w-0">
+                    <p className="font-medium text-sm text-gray-900 truncate">
+                      {product.name}
+                    </p>
+                    <p className="text-xs text-gray-500">{product.category.name}</p>
+                    <p className="text-sm font-bold text-primary-600">
+                      {formatCurrency(product.price)}
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => addToCart(product)}
+                    className="ml-2 p-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition-colors"
+                  >
+                    <Plus className="w-4 h-4" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Cart summary */}
+          {cart.length > 0 && (
+            <div className="border-t bg-white p-3">
+              <div className="max-h-40 overflow-y-auto space-y-2 mb-3">
+                {cart.map((item, index) => (
+                  <div key={index} className="flex items-center justify-between text-sm">
+                    <div className="flex items-center gap-2 flex-1 min-w-0">
+                      <div className="flex items-center gap-1">
+                        <button
+                          onClick={() => updateCartQuantity(index, -1)}
+                          className="w-6 h-6 rounded border text-xs flex items-center justify-center hover:bg-gray-50"
+                        >
+                          <Minus className="w-3 h-3" />
+                        </button>
+                        <span className="w-6 text-center font-medium">{item.quantity}</span>
+                        <button
+                          onClick={() => updateCartQuantity(index, 1)}
+                          className="w-6 h-6 rounded border text-xs flex items-center justify-center hover:bg-gray-50"
+                        >
+                          <Plus className="w-3 h-3" />
+                        </button>
+                      </div>
+                      <span className="truncate">{item.product.name}</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-medium">
+                        {formatCurrency(item.product.price * item.quantity)}
+                      </span>
+                      <button onClick={() => removeFromCart(index)} className="text-red-400 hover:text-red-600">
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex items-center justify-between font-bold text-base mb-3">
+                <span>Total:</span>
+                <span className="text-primary-600">{formatCurrency(subtotal)}</span>
+              </div>
+
+              <button
+                onClick={() => setStep('checkout')}
+                className="btn-primary w-full"
+              >
+                <ShoppingCart className="w-4 h-4 mr-2" />
+                Finalizar ({cart.length} itens)
+              </button>
+            </div>
+          )}
+        </>
+      ) : (
+        /* Checkout Step */
+        <div className="flex-1 overflow-y-auto p-4 space-y-4">
+          <button
+            onClick={() => setStep('products')}
+            className="text-sm text-primary-600 hover:underline"
+          >
+            ← Voltar aos produtos
+          </button>
+
+          <div>
+            <label className="label flex items-center gap-1">
+              <User className="w-4 h-4" /> Nome *
+            </label>
+            <input
+              type="text"
+              value={customerName}
+              onChange={(e) => setCustomerName(e.target.value)}
+              className="input"
+              placeholder="Nome do cliente"
+            />
+          </div>
+
+          <div>
+            <label className="label flex items-center gap-1">
+              <Phone className="w-4 h-4" /> Telefone *
+            </label>
+            <input
+              type="text"
+              value={customerPhone}
+              onChange={(e) => setCustomerPhone(e.target.value)}
+              className="input"
+              placeholder="(99) 99999-9999"
+            />
+          </div>
+
+          {/* Order type */}
+          <div>
+            <label className="label">Tipo do Pedido</label>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                onClick={() => setOrderType('delivery')}
+                className={`p-2 rounded-lg border text-sm font-medium ${
+                  orderType === 'delivery' ? 'border-primary-600 bg-primary-50 text-primary-700' : 'border-gray-200'
+                }`}
+              >
+                🛵 Delivery
+              </button>
+              <button
+                onClick={() => setOrderType('local')}
+                className={`p-2 rounded-lg border text-sm font-medium ${
+                  orderType === 'local' ? 'border-primary-600 bg-primary-50 text-primary-700' : 'border-gray-200'
+                }`}
+              >
+                🍽️ Local
+              </button>
+            </div>
+          </div>
+
+          {orderType === 'delivery' && (
+            <div className="space-y-2">
+              <label className="label flex items-center gap-1">
+                <MapPin className="w-4 h-4" /> Endereço de Entrega
+              </label>
+
+              <input
+                type="text"
+                value={addressStreet}
+                onChange={(e) => setAddressStreet(e.target.value)}
+                className="input"
+                placeholder="Rua / Avenida / Bairro"
+              />
+
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  value={addressNumber}
+                  onChange={(e) => setAddressNumber(e.target.value)}
+                  className="input"
+                  placeholder="Número *"
+                />
+                <input
+                  type="text"
+                  value={addressNeighborhood}
+                  onChange={(e) => setAddressNeighborhood(e.target.value)}
+                  className="input"
+                  placeholder="Bairro"
+                />
+              </div>
+
+              <input
+                type="text"
+                value={addressReference}
+                onChange={(e) => setAddressReference(e.target.value)}
+                className="input"
+                placeholder="Referência (opcional) — casa amarela, próximo ao mercado..."
+              />
+
+              {/* Map button */}
+              <button
+                type="button"
+                onClick={geocodeAddress}
+                disabled={geocoding || !addressStreet}
+                className="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-lg border border-primary-300 bg-primary-50 text-primary-700 text-sm font-medium hover:bg-primary-100 transition-colors disabled:opacity-50"
+              >
+                {geocoding ? (
+                  <><div className="w-4 h-4 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" /> Buscando...</>
+                ) : (
+                  <><Navigation className="w-4 h-4" /> {customerLat ? '✓ Pin ajustado — ver mapa' : 'Ajustar pin no mapa'}</>
+                )}
+              </button>
+
+              {/* Map picker modal */}
+              {showMap && (
+                <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
+                  <div className="bg-white rounded-2xl w-full max-w-lg flex flex-col shadow-2xl" style={{ height: 480 }}>
+                    <div className="flex items-center justify-between px-4 py-3 border-b">
+                      <div>
+                        <h3 className="font-bold text-gray-900">Ajustar localização</h3>
+                        <p className="text-xs text-gray-500">Arraste o pin ou clique no mapa para reposicionar</p>
+                      </div>
+                      <button onClick={() => setShowMap(false)} className="p-1 hover:bg-gray-100 rounded-full">
+                        <X className="w-5 h-5 text-gray-500" />
+                      </button>
+                    </div>
+                    <div className="flex-1 relative">
+                      <AdminMapPicker
+                        lat={customerLat ?? -8.05}
+                        lng={customerLng ?? -34.87}
+                        onChange={(la, ln) => { setCustomerLat(la); setCustomerLng(ln) }}
+                      />
+                    </div>
+                    {customerLat && (
+                      <div className="px-4 py-2 bg-gray-50 border-t text-xs text-gray-500 font-mono">
+                        {customerLat.toFixed(6)}, {customerLng?.toFixed(6)}
+                      </div>
+                    )}
+                    <div className="p-3 border-t">
+                      <button
+                        onClick={() => setShowMap(false)}
+                        className="btn-primary w-full"
+                      >
+                        Confirmar localização
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          <div>
+            <label className="label">Pagamento</label>
+            <select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)} className="input">
+              <option value="pix">PIX</option>
+              <option value="dinheiro">Dinheiro</option>
+              <option value="cartao_credito">Cartão Crédito</option>
+              <option value="cartao_debito">Cartão Débito</option>
+            </select>
+          </div>
+
+          {/* Order summary */}
+          <div className="bg-gray-50 rounded-lg p-3 space-y-1">
+            {cart.map((item, i) => (
+              <div key={i} className="flex justify-between text-sm">
+                <span>{item.quantity}x {item.product.name}</span>
+                <span>{formatCurrency(item.product.price * item.quantity)}</span>
+              </div>
+            ))}
+            <div className="border-t pt-2 mt-2 flex justify-between font-bold">
+              <span>Total</span>
+              <span className="text-primary-600">{formatCurrency(subtotal)}</span>
+            </div>
+          </div>
+
+          <button
+            onClick={handleCreateOrder}
+            disabled={loading}
+            className="btn-primary w-full py-3"
+          >
+            <Send className="w-4 h-4 mr-2" />
+            {loading ? 'Criando...' : 'Criar Pedido'}
+          </button>
+        </div>
+      )}
+      {/* Product Detail Modal */}
+      {modalProduct && (
+        <div className="fixed inset-0 bg-black/60 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="bg-white rounded-t-2xl sm:rounded-2xl w-full sm:max-w-md max-h-[90vh] flex flex-col shadow-2xl">
+            {/* Header */}
+            <div className="flex items-center justify-between px-4 py-3 border-b">
+              <div>
+                <h3 className="font-bold text-gray-900">{modalProduct.name}</h3>
+                <p className="text-sm text-primary-600 font-medium">{formatCurrency(modalProduct.price)}</p>
+              </div>
+              <button onClick={() => setModalProduct(null)} className="p-1 hover:bg-gray-100 rounded-full">
+                <X className="w-5 h-5 text-gray-500" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto px-4 py-3 space-y-4">
+              {/* Extras */}
+              {modalProduct.extras.length > 0 && (
+                <div>
+                  <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Adicionais</p>
+                  <div className="space-y-2">
+                    {modalExtras.map((extra, idx) => (
+                      <div key={extra.extraId} className="flex items-center justify-between p-2.5 bg-gray-50 rounded-lg">
+                        <div>
+                          <p className="text-sm font-medium text-gray-800">{extra.name}</p>
+                          <p className="text-xs text-green-600">+ {formatCurrency(extra.price)}</p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <button
+                            onClick={() => setModalExtras((prev) => prev.map((e, i) => i === idx ? { ...e, quantity: Math.max(0, e.quantity - 1) } : e))}
+                            className="w-7 h-7 rounded-full border border-gray-300 flex items-center justify-center hover:bg-gray-100"
+                          >
+                            <Minus className="w-3 h-3" />
+                          </button>
+                          <span className="w-5 text-center text-sm font-medium">{extra.quantity}</span>
+                          <button
+                            onClick={() => setModalExtras((prev) => prev.map((e, i) => i === idx ? { ...e, quantity: e.quantity + 1 } : e))}
+                            className="w-7 h-7 rounded-full border border-gray-300 flex items-center justify-center hover:bg-gray-100"
+                          >
+                            <Plus className="w-3 h-3" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Observations */}
+              <div>
+                <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Observações</p>
+                <textarea
+                  value={modalObs}
+                  onChange={(e) => setModalObs(e.target.value)}
+                  placeholder="Ex: sem cebola, ponto médio..."
+                  rows={2}
+                  className="input resize-none text-sm"
+                />
+              </div>
+
+              {/* Price summary */}
+              {modalExtras.some((e) => e.quantity > 0) && (
+                <div className="bg-primary-50 rounded-lg p-3">
+                  <div className="flex justify-between text-sm">
+                    <span className="text-gray-600">Base</span>
+                    <span>{formatCurrency(modalProduct.price)}</span>
+                  </div>
+                  {modalExtras.filter((e) => e.quantity > 0).map((e) => (
+                    <div key={e.extraId} className="flex justify-between text-sm">
+                      <span className="text-gray-600">{e.name} ×{e.quantity}</span>
+                      <span>+ {formatCurrency(e.price * e.quantity)}</span>
+                    </div>
+                  ))}
+                  <div className="flex justify-between font-bold border-t mt-2 pt-2">
+                    <span>Total</span>
+                    <span className="text-primary-600">
+                      {formatCurrency(modalProduct.price + modalExtras.reduce((s, e) => s + e.price * e.quantity, 0))}
+                    </span>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Footer */}
+            <div className="p-4 border-t">
+              <button
+                onClick={handleModalAdd}
+                className="btn-primary w-full py-3 flex items-center justify-center gap-2"
+              >
+                <ShoppingCart className="w-4 h-4" />
+                Adicionar ao Carrinho
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

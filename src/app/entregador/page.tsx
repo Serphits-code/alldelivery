@@ -1,0 +1,454 @@
+'use client'
+
+import { useEffect, useState, useCallback, useRef } from 'react'
+import dynamic from 'next/dynamic'
+import toast from 'react-hot-toast'
+import { RefreshCw, Navigation, Check, Phone, MapPin, Package, ChevronDown } from 'lucide-react'
+import { formatCurrency, formatPhone, generateWhatsAppLink } from '@/lib/utils'
+
+const DeliveryMap = dynamic(() => import('@/components/entregador/DeliveryMap'), { ssr: false }) as React.ComponentType<{
+  driverLat: number | null
+  driverLng: number | null
+  deliveries: { id: string; lat: number; lng: number; label: string; name: string; orderNumber: number; selected: boolean }[]
+  routeSteps: RouteStep[]
+  routeGeometry: [number, number][] | null
+  onMarkerClick: (id: string) => void
+}>
+
+interface OrderItem {
+  id: string
+  quantity: number
+  product: { name: string }
+  extras: { quantity: number; extra: { name: string } }[]
+  observations: string | null
+}
+
+interface Order {
+  id: string
+  orderNumber: number
+  customerName: string
+  customerPhone: string
+  customerAddress: string | null
+  addressNumber: string | null
+  reference: string | null
+  observations: string | null
+  customerLat: number | null
+  customerLng: number | null
+  paymentMethod: string
+  subtotal: number
+  deliveryFee: number
+  total: number
+  createdAt: string
+  items: OrderItem[]
+  deliveryZone: { name: string; fee: number } | null
+}
+
+interface RouteStep {
+  orderId: string
+  location: [number, number]
+  distance: number
+}
+
+export default function EntregadorPage() {
+  const [orders, setOrders] = useState<Order[]>([])
+  const [optimizedIds, setOptimizedIds] = useState<string[]>([])
+  const [routeSteps, setRouteSteps] = useState<RouteStep[]>([])
+  const [routeGeometry, setRouteGeometry] = useState<[number, number][] | null>(null)
+  const [driverPos, setDriverPos] = useState<{ lat: number; lng: number } | null>(null)
+  const [selectedOrder, setSelectedOrder] = useState<string | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [optimizing, setOptimizing] = useState(false)
+  const watchIdRef = useRef<number | null>(null)
+  const prevOrderIdsRef = useRef('')
+  const lastPosSentRef = useRef<string>('')
+
+  // ── Fetch orders ─────────────────────────────────────────────────────────
+  const fetchOrders = useCallback(async () => {
+    try {
+      const res = await fetch('/api/entregador/orders')
+      if (res.ok) {
+        const data = await res.json()
+        setOrders(data)
+      }
+    } catch {
+      console.error('Erro ao buscar pedidos')
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  // ── GPS tracking + broadcast position ───────────────────────────────────
+  useEffect(() => {
+    if (!navigator.geolocation) {
+      toast.error('GPS não disponível neste dispositivo')
+      return
+    }
+
+    const sendPosition = (lat: number, lng: number) => {
+      setDriverPos({ lat, lng })
+      // Only send if position changed meaningfully (5th decimal = ~1m)
+      const key = `${lat.toFixed(5)},${lng.toFixed(5)}`
+      if (key === lastPosSentRef.current) return
+      lastPosSentRef.current = key
+      fetch('/api/entregador/location', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ lat, lng }),
+      }).catch(() => {})
+    }
+
+    watchIdRef.current = navigator.geolocation.watchPosition(
+      (pos) => sendPosition(pos.coords.latitude, pos.coords.longitude),
+      (err) => {
+        console.warn('GPS error:', err.message)
+        navigator.geolocation.getCurrentPosition(
+          (pos) => sendPosition(pos.coords.latitude, pos.coords.longitude),
+          () => toast.error('Ative o GPS para usar o mapa')
+        )
+      },
+      { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }
+    )
+
+    return () => {
+      if (watchIdRef.current !== null) {
+        navigator.geolocation.clearWatch(watchIdRef.current)
+      }
+    }
+  }, [])
+
+  // ── Poll orders every 5s ────────────────────────────────────────────────
+  useEffect(() => {
+    fetchOrders()
+    const iv = setInterval(fetchOrders, 5000)
+    return () => clearInterval(iv)
+  }, [fetchOrders])
+
+  // ── Optimize route via VROOM ─────────────────────────────────────────────
+  const optimizeRoute = useCallback(async () => {
+    if (!driverPos) {
+      toast.error('Aguardando sua localização GPS...')
+      return
+    }
+
+    const deliveriesWithCoords = orders.filter((o) => o.customerLat && o.customerLng)
+    if (deliveriesWithCoords.length === 0) {
+      toast('Nenhum pedido com coordenadas para otimizar', { icon: 'ℹ️' })
+      return
+    }
+
+    setOptimizing(true)
+    try {
+      const res = await fetch('/api/entregador/optimize', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          driverLat: driverPos.lat,
+          driverLng: driverPos.lng,
+          deliveries: deliveriesWithCoords.map((o) => ({
+            id: o.id,
+            lat: o.customerLat,
+            lng: o.customerLng,
+          })),
+        }),
+      })
+
+      const data = await res.json()
+      if (!res.ok || data.error) {
+        toast.error(data.error || 'Erro ao calcular rota')
+        return
+      }
+      if (data.orderedIds) {
+        setOptimizedIds(data.orderedIds)
+        setRouteSteps(data.steps || [])
+        setRouteGeometry(data.routeGeometry || null)
+
+        if (data.routeGeometry) {
+          toast.success(
+            data.summary?.service === 'fallback'
+              ? 'Rota calculada • traçado real nas ruas'
+              : 'Rota otimizada • traçado real nas ruas'
+          )
+        } else {
+          toast(
+            data.summary?.service === 'fallback'
+              ? 'Rota calculada (linha reta — OSRM indisponível)'
+              : 'Rota otimizada (linha reta — OSRM indisponível)',
+            { icon: 'ℹ️' }
+          )
+        }
+      }
+    } catch {
+      toast.error('Erro ao otimizar rota')
+    } finally {
+      setOptimizing(false)
+    }
+  }, [orders, driverPos])
+
+  // ── Auto-optimize when order IDs change ──────────────────────────────────
+  useEffect(() => {
+    const currentIds = orders.map((o) => o.id).sort().join(',')
+    if (driverPos && orders.length > 0 && currentIds !== prevOrderIdsRef.current) {
+      prevOrderIdsRef.current = currentIds
+      optimizeRoute()
+    }
+  }, [orders, driverPos, optimizeRoute])
+
+  // ── Mark as delivered ────────────────────────────────────────────────────
+  const markDelivered = async (orderId: string) => {
+    try {
+      const res = await fetch(`/api/entregador/orders/${orderId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: 'entregue' }),
+      })
+      if (res.ok) {
+        toast.success('Pedido entregue!')
+        setOrders((prev) => prev.filter((o) => o.id !== orderId))
+        setOptimizedIds((prev) => prev.filter((id) => id !== orderId))
+        setSelectedOrder(null)
+      }
+    } catch {
+      toast.error('Erro ao marcar como entregue')
+    }
+  }
+
+  // ── Open Google Maps navigation ──────────────────────────────────────────
+  const navigateTo = (lat: number, lng: number) => {
+    window.open(
+      `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}&travelmode=driving`,
+      '_blank'
+    )
+  }
+
+  // ── Sort orders by optimization ──────────────────────────────────────────
+  const sortedOrders = optimizedIds.length > 0
+    ? optimizedIds
+        .map((id) => orders.find((o) => o.id === id))
+        .filter(Boolean) as Order[]
+    : orders
+
+  const remaining = orders.filter((o) => !optimizedIds.includes(o.id))
+  const finalOrders = [...sortedOrders, ...remaining.filter((o) => !sortedOrders.includes(o))]
+
+  // ── Map data ─────────────────────────────────────────────────────────────
+  const mapDeliveries = finalOrders
+    .filter((o) => o.customerLat && o.customerLng)
+    .map((o, idx) => ({
+      id: o.id,
+      lat: o.customerLat!,
+      lng: o.customerLng!,
+      label: `${idx + 1}`,
+      name: o.customerName,
+      orderNumber: o.orderNumber,
+      selected: o.id === selectedOrder,
+    }))
+
+  return (
+    <div className="space-y-4">
+      {/* Header */}
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="text-xl font-bold text-gray-900 flex items-center gap-2">
+            <Package className="w-6 h-6 text-primary-600" />
+            Entregas em Rota
+          </h2>
+          <p className="text-sm text-gray-500">{orders.length} entrega{orders.length !== 1 ? 's' : ''} pendente{orders.length !== 1 ? 's' : ''}</p>
+        </div>
+        <div className="flex gap-2">
+          <button
+            onClick={optimizeRoute}
+            disabled={optimizing || orders.length === 0}
+            className="btn-primary text-sm flex items-center gap-2 disabled:opacity-50"
+          >
+            <Navigation className={`w-4 h-4 ${optimizing ? 'animate-spin' : ''}`} />
+            {optimizing ? 'Otimizando...' : 'Otimizar Rota'}
+          </button>
+          <button
+            onClick={fetchOrders}
+            className="p-2 border rounded-lg hover:bg-gray-50 text-gray-600"
+            title="Atualizar"
+          >
+            <RefreshCw className="w-5 h-5" />
+          </button>
+        </div>
+      </div>
+
+      {/* Map */}
+      <div className="card p-0 overflow-hidden" style={{ height: '45vh', minHeight: 300 }}>
+        <DeliveryMap
+          driverLat={driverPos?.lat ?? null}
+          driverLng={driverPos?.lng ?? null}
+          deliveries={mapDeliveries}
+          routeSteps={routeSteps}
+          routeGeometry={routeGeometry}
+          onMarkerClick={(id: string) => setSelectedOrder(id === selectedOrder ? null : id)}
+        />
+      </div>
+
+      {/* GPS status */}
+      {!driverPos && (
+        <div className="bg-amber-50 border border-amber-200 text-amber-800 text-sm rounded-lg p-3 flex items-center gap-2">
+          <Navigation className="w-4 h-4 animate-pulse" />
+          Aguardando sinal GPS... Ative a localização no seu dispositivo.
+        </div>
+      )}
+
+      {/* Orders list */}
+      {loading ? (
+        <div className="text-center py-12 text-gray-400">Carregando entregas...</div>
+      ) : finalOrders.length === 0 ? (
+        <div className="text-center py-12 text-gray-400">
+          <Package className="w-12 h-12 mx-auto mb-3 opacity-40" />
+          <p>Nenhuma entrega em rota no momento</p>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {finalOrders.map((order, idx) => {
+            const isOpen = order.id === selectedOrder
+            const paymentLabel =
+              order.paymentMethod === 'pix' ? 'PIX' :
+              order.paymentMethod === 'dinheiro' ? 'Dinheiro' :
+              order.paymentMethod === 'cartao_credito' ? 'Cartão de Crédito' : 'Cartão de Débito'
+
+            return (
+              <div
+                key={order.id}
+                className={`card transition-all border-2 ${
+                  isOpen ? 'border-primary-500 ring-2 ring-primary-100' : 'border-transparent'
+                }`}
+              >
+                {/* ── Header clicável ── */}
+                <button
+                  type="button"
+                  onClick={() => setSelectedOrder(isOpen ? null : order.id)}
+                  className="w-full text-left"
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="w-9 h-9 rounded-full bg-primary-600 text-white font-bold text-sm flex items-center justify-center shrink-0 shadow">
+                      {idx + 1}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-bold text-gray-900">#{order.orderNumber}</span>
+                        <span className="text-xs bg-gray-100 text-gray-600 rounded px-1.5 py-0.5">{paymentLabel}</span>
+                        {order.deliveryZone && (
+                          <span className="text-xs bg-blue-50 text-blue-600 rounded px-1.5 py-0.5">{order.deliveryZone.name}</span>
+                        )}
+                      </div>
+                      <p className="text-sm font-medium text-gray-800 truncate">{order.customerName}</p>
+                      {order.customerAddress && (
+                        <p className="text-xs text-gray-400 truncate">
+                          <MapPin className="inline w-3 h-3 mr-0.5" />
+                          {order.customerAddress}{order.addressNumber ? `, ${order.addressNumber}` : ''}
+                        </p>
+                      )}
+                    </div>
+                    <div className="flex flex-col items-end gap-1 shrink-0">
+                      <span className="text-base font-bold text-primary-600">{formatCurrency(order.total)}</span>
+                      <ChevronDown className={`w-4 h-4 text-gray-400 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} />
+                    </div>
+                  </div>
+                </button>
+
+                {/* ── Corpo expansível ── */}
+                {isOpen && (
+                  <div className="mt-4 space-y-3">
+
+                    {/* Contacto */}
+                    {order.customerPhone && (
+                      <a
+                        href={generateWhatsAppLink(order.customerPhone, `Olá ${order.customerName}! Estou a caminho com seu pedido #${order.orderNumber} 🛵`)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex items-center gap-2 text-sm font-medium text-green-700 bg-green-50 rounded-lg px-3 py-2 hover:bg-green-100 transition-colors w-fit"
+                      >
+                        <Phone className="w-4 h-4" />
+                        {formatPhone(order.customerPhone)}
+                      </a>
+                    )}
+
+                    {/* Endereço completo */}
+                    {(order.customerAddress || order.reference) && (
+                      <div className="flex items-start gap-2 text-sm text-gray-600 bg-gray-50 rounded-lg px-3 py-2">
+                        <MapPin className="w-4 h-4 mt-0.5 shrink-0 text-gray-400" />
+                        <span>
+                          {order.customerAddress}{order.addressNumber ? `, ${order.addressNumber}` : ''}
+                          {order.reference && <span className="block text-xs text-gray-400 mt-0.5">Ref: {order.reference}</span>}
+                        </span>
+                      </div>
+                    )}
+
+                    {/* Observações */}
+                    {order.observations && (
+                      <div className="bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 text-sm text-amber-800">
+                        <span className="font-semibold">Obs: </span>{order.observations}
+                      </div>
+                    )}
+
+                    {/* Itens */}
+                    <div className="border border-gray-100 rounded-xl overflow-hidden">
+                      <div className="bg-gray-50 px-3 py-2 text-xs font-semibold text-gray-500 uppercase tracking-wide">
+                        Itens do pedido
+                      </div>
+                      <div className="divide-y divide-gray-100">
+                        {order.items.map((item) => (
+                          <div key={item.id} className="px-3 py-2.5">
+                            <div className="flex items-start gap-2">
+                              <span className="text-xs font-bold text-primary-600 shrink-0 mt-0.5">{item.quantity}×</span>
+                              <span className="text-sm font-medium text-gray-800">{item.product.name}</span>
+                            </div>
+                            {item.extras.length > 0 && (
+                              <div className="mt-1 ml-5 space-y-0.5">
+                                {item.extras.map((e, i) => (
+                                  <p key={i} className="text-xs text-gray-500">+ {e.quantity}× {e.extra.name}</p>
+                                ))}
+                              </div>
+                            )}
+                            {item.observations && (
+                              <p className="mt-1 ml-5 text-xs text-amber-600 italic">"{item.observations}"</p>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Resumo financeiro */}
+                    <div className="bg-gray-50 rounded-xl px-3 py-2.5 space-y-1.5 text-sm">
+                      <div className="flex justify-between text-gray-500">
+                        <span>Subtotal</span>
+                        <span>{formatCurrency(order.subtotal)}</span>
+                      </div>
+                      {order.deliveryFee > 0 && (
+                        <div className="flex justify-between text-gray-500">
+                          <span>Taxa de entrega</span>
+                          <span>{formatCurrency(order.deliveryFee)}</span>
+                        </div>
+                      )}
+                      <div className="flex justify-between font-bold text-gray-900 border-t border-gray-200 pt-1.5">
+                        <span>Total</span>
+                        <span className="text-primary-600">{formatCurrency(order.total)}</span>
+                      </div>
+                      <div className="flex justify-between text-xs text-gray-400">
+                        <span>Forma de pagamento</span>
+                        <span>{paymentLabel}</span>
+                      </div>
+                    </div>
+
+                    {/* Botão Entregue */}
+                    <button
+                      onClick={() => markDelivered(order.id)}
+                      className="w-full py-3 bg-green-600 hover:bg-green-700 text-white rounded-xl text-sm font-bold transition-colors flex items-center justify-center gap-2 shadow-sm"
+                    >
+                      <Check className="w-5 h-5" />
+                      Marcar como Entregue
+                    </button>
+                  </div>
+                )}
+              </div>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+}

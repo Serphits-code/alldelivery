@@ -1,0 +1,368 @@
+'use client'
+
+import { useEffect, useState } from 'react'
+import { Plus, Pencil, Trash2, Search } from 'lucide-react'
+import toast from 'react-hot-toast'
+import { formatCurrency } from '@/lib/utils'
+import Image from 'next/image'
+
+interface Product {
+  id: string
+  name: string
+  price: number
+  image: string | null
+  active: boolean
+  featured: boolean
+  hasExtras: boolean
+  category: { name: string }
+}
+
+export default function ProductsPage() {
+  const [products, setProducts] = useState<Product[]>([])
+  const [search, setSearch] = useState('')
+  const [showForm, setShowForm] = useState(false)
+  const [editing, setEditing] = useState<Product | null>(null)
+
+  // Form state
+  const [name, setName] = useState('')
+  const [description, setDescription] = useState('')
+  const [price, setPrice] = useState('')
+  const [categoryId, setCategoryId] = useState('')
+  const [active, setActive] = useState(true)
+  const [featured, setFeatured] = useState(false)
+  const [hasExtras, setHasExtras] = useState(false)
+  const [imageFile, setImageFile] = useState<File | null>(null)
+  const [imagePreview, setImagePreview] = useState<string | null>(null)
+  const [selectedIngredients, setSelectedIngredients] = useState<string[]>([])
+  const [selectedExtras, setSelectedExtras] = useState<string[]>([])
+
+  const [categories, setCategories] = useState<{ id: string; name: string }[]>([])
+  const [ingredients, setIngredients] = useState<{ id: string; name: string }[]>([])
+  const [extras, setExtras] = useState<{ id: string; name: string; price: number }[]>([])
+
+  useEffect(() => {
+    fetchProducts()
+    fetchOptions()
+  }, [])
+
+  const fetchProducts = async () => {
+    const res = await fetch('/api/admin/products')
+    if (res.ok) setProducts(await res.json())
+  }
+
+  const fetchOptions = async () => {
+    const [catRes, ingRes, extRes] = await Promise.all([
+      fetch('/api/admin/categories'),
+      fetch('/api/admin/ingredients'),
+      fetch('/api/admin/extras'),
+    ])
+    if (catRes.ok) setCategories(await catRes.json())
+    if (ingRes.ok) setIngredients(await ingRes.json())
+    if (extRes.ok) setExtras(await extRes.json())
+  }
+
+  const resetForm = () => {
+    setName('')
+    setDescription('')
+    setPrice('')
+    setCategoryId('')
+    setActive(true)
+    setFeatured(false)
+    setHasExtras(false)
+    setImageFile(null)
+    setImagePreview(null)
+    setSelectedIngredients([])
+    setSelectedExtras([])
+    setEditing(null)
+    setShowForm(false)
+  }
+
+  const handleEdit = async (product: Product) => {
+    const res = await fetch(`/api/admin/products/${product.id}`)
+    if (res.ok) {
+      const full = await res.json()
+      setEditing(full)
+      setName(full.name)
+      setDescription(full.description || '')
+      setPrice(full.price.toString().replace('.', ','))
+      setCategoryId(full.categoryId)
+      setActive(full.active)
+      setFeatured(full.featured)
+      setHasExtras(full.hasExtras)
+      setImagePreview(full.image)
+      setSelectedIngredients(full.ingredients?.map((i: any) => i.ingredientId) || [])
+      setSelectedExtras(full.extras?.map((e: any) => e.extraId) || [])
+      setShowForm(true)
+    }
+  }
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    try {
+      // 1. Upload image first if a new file was selected
+      let imageUrl: string | undefined = editing?.image ?? undefined
+      if (imageFile) {
+        const fd = new FormData()
+        fd.append('file', imageFile)
+        const uploadRes = await fetch('/api/upload', { method: 'POST', body: fd })
+        if (!uploadRes.ok) { toast.error('Erro ao enviar imagem'); return }
+        const uploadData = await uploadRes.json()
+        imageUrl = uploadData.url
+      }
+
+      // 2. Save product as JSON
+      const body = {
+        name,
+        description,
+        price: price.replace(',', '.'),
+        categoryId,
+        active,
+        featured,
+        hasExtras,
+        image: imageUrl ?? null,
+        ingredientIds: selectedIngredients,
+        extraIds: selectedExtras,
+      }
+
+      const url = editing ? `/api/admin/products/${editing.id}` : '/api/admin/products'
+      const method = editing ? 'PATCH' : 'POST'
+
+      const res = await fetch(url, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+
+      if (res.ok) {
+        toast.success(editing ? 'Produto atualizado' : 'Produto criado')
+        resetForm()
+        fetchProducts()
+      } else {
+        const text = await res.text()
+        let message = 'Erro ao salvar'
+        try { message = JSON.parse(text).error || message } catch { /* use default */ }
+        toast.error(message)
+      }
+    } catch (err) {
+      console.error(err)
+      toast.error('Erro inesperado ao salvar produto')
+    }
+  }
+
+  const handleDelete = async (id: string) => {
+    if (!confirm('Excluir este produto?')) return
+    const res = await fetch(`/api/admin/products/${id}`, { method: 'DELETE' })
+    if (res.ok) {
+      toast.success('Produto excluído')
+      fetchProducts()
+    }
+  }
+
+  const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (file) {
+      if (file.size > 2 * 1024 * 1024) {
+        toast.error('Imagem deve ter no máximo 2MB')
+        return
+      }
+      setImageFile(file)
+      setImagePreview(URL.createObjectURL(file))
+    }
+  }
+
+  const filtered = products.filter((p) =>
+    p.name.toLowerCase().includes(search.toLowerCase())
+  )
+
+  return (
+    <div>
+      <div className="flex items-center justify-between mb-6">
+        <h1 className="text-2xl font-bold text-gray-900">Produtos</h1>
+        <button
+          onClick={() => { resetForm(); setShowForm(true) }}
+          className="btn-primary"
+        >
+          <Plus className="w-4 h-4 mr-2" /> Novo Produto
+        </button>
+      </div>
+
+      {/* Form Modal */}
+      {showForm && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl shadow-xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6">
+            <h2 className="text-lg font-bold mb-4">
+              {editing ? 'Editar Produto' : 'Novo Produto'}
+            </h2>
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div className="col-span-2">
+                  <label className="label">Nome</label>
+                  <input type="text" value={name} onChange={(e) => setName(e.target.value)} className="input" required />
+                </div>
+                <div className="col-span-2">
+                  <label className="label">Descrição</label>
+                  <textarea value={description} onChange={(e) => setDescription(e.target.value)} className="input resize-none h-20" />
+                </div>
+                <div>
+                  <label className="label">Preço (R$)</label>
+                  <input type="text" value={price} onChange={(e) => setPrice(e.target.value)} className="input" placeholder="0,00" required />
+                </div>
+                <div>
+                  <label className="label">Categoria</label>
+                  <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)} className="input" required>
+                    <option value="">Selecione...</option>
+                    {categories.map((c) => (
+                      <option key={c.id} value={c.id}>{c.name}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {/* Image */}
+              <div>
+                <label className="label">Imagem (máx. 2MB)</label>
+                <input type="file" accept="image/*" onChange={handleImageChange} className="input" />
+                {imagePreview && (
+                  <div className="mt-2 w-32 h-32 relative rounded-lg overflow-hidden bg-gray-100">
+                    <Image src={imagePreview} alt="Preview" fill className="object-cover" />
+                  </div>
+                )}
+              </div>
+
+              {/* Ingredients */}
+              <div>
+                <label className="label">Ingredientes</label>
+                <div className="flex flex-wrap gap-2 max-h-32 overflow-y-auto">
+                  {ingredients.map((ing) => (
+                    <label key={ing.id} className="flex items-center gap-1.5 text-sm">
+                      <input
+                        type="checkbox"
+                        checked={selectedIngredients.includes(ing.id)}
+                        onChange={(e) => {
+                          if (e.target.checked) setSelectedIngredients([...selectedIngredients, ing.id])
+                          else setSelectedIngredients(selectedIngredients.filter((i) => i !== ing.id))
+                        }}
+                        className="rounded"
+                      />
+                      {ing.name}
+                    </label>
+                  ))}
+                </div>
+              </div>
+
+              {/* Toggles */}
+              <div className="flex gap-6">
+                <label className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} className="rounded" />
+                  Ativo
+                </label>
+                <label className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" checked={featured} onChange={(e) => setFeatured(e.target.checked)} className="rounded" />
+                  Destaque
+                </label>
+                <label className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" checked={hasExtras} onChange={(e) => setHasExtras(e.target.checked)} className="rounded" />
+                  Adicionais
+                </label>
+              </div>
+
+              {/* Extras selection */}
+              {hasExtras && (
+                <div>
+                  <label className="label">Adicionais disponíveis</label>
+                  <div className="flex flex-wrap gap-2 max-h-32 overflow-y-auto">
+                    {extras.map((ext) => (
+                      <label key={ext.id} className="flex items-center gap-1.5 text-sm">
+                        <input
+                          type="checkbox"
+                          checked={selectedExtras.includes(ext.id)}
+                          onChange={(e) => {
+                            if (e.target.checked) setSelectedExtras([...selectedExtras, ext.id])
+                            else setSelectedExtras(selectedExtras.filter((i) => i !== ext.id))
+                          }}
+                          className="rounded"
+                        />
+                        {ext.name} (+{formatCurrency(ext.price)})
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="flex gap-3 pt-4">
+                <button type="submit" className="btn-primary flex-1">
+                  {editing ? 'Salvar Alterações' : 'Criar Produto'}
+                </button>
+                <button type="button" onClick={resetForm} className="btn-secondary">
+                  Cancelar
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Search */}
+      <div className="relative mb-4">
+        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
+        <input
+          type="text"
+          placeholder="Buscar produto..."
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          className="input pl-10"
+        />
+      </div>
+
+      {/* Table */}
+      <div className="card overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="border-b text-left">
+              <th className="pb-3 font-medium text-gray-500">Produto</th>
+              <th className="pb-3 font-medium text-gray-500">Categoria</th>
+              <th className="pb-3 font-medium text-gray-500">Preço</th>
+              <th className="pb-3 font-medium text-gray-500">Status</th>
+              <th className="pb-3 font-medium text-gray-500 text-right">Ações</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y">
+            {filtered.map((product) => (
+              <tr key={product.id} className="hover:bg-gray-50">
+                <td className="py-3">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-lg bg-gray-100 overflow-hidden relative flex-shrink-0">
+                      {product.image ? (
+                        <Image src={product.image} alt={product.name} fill className="object-cover" />
+                      ) : (
+                        <span className="flex items-center justify-center h-full text-lg">🍔</span>
+                      )}
+                    </div>
+                    <span className="font-medium text-gray-900">{product.name}</span>
+                  </div>
+                </td>
+                <td className="py-3 text-gray-600">{product.category.name}</td>
+                <td className="py-3 text-gray-900 font-medium">{formatCurrency(product.price)}</td>
+                <td className="py-3">
+                  <span className={`badge ${product.active ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-600'}`}>
+                    {product.active ? 'Ativo' : 'Inativo'}
+                  </span>
+                </td>
+                <td className="py-3 text-right">
+                  <div className="flex items-center justify-end gap-1">
+                    <button onClick={() => handleEdit(product)} className="p-1.5 hover:bg-gray-100 rounded">
+                      <Pencil className="w-4 h-4 text-gray-500" />
+                    </button>
+                    <button onClick={() => handleDelete(product.id)} className="p-1.5 hover:bg-red-50 rounded">
+                      <Trash2 className="w-4 h-4 text-red-500" />
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  )
+}

@@ -1,0 +1,355 @@
+'use client'
+
+import { useEffect, useState, useCallback, useRef } from 'react'
+import { formatCurrency, formatDate, formatPhone, getOrderStatusLabel, getPaymentMethodLabel, generateWhatsAppLink } from '@/lib/utils'
+import { Phone, MapPin, Clock, X, ToggleLeft, ToggleRight } from 'lucide-react'
+import toast from 'react-hot-toast'
+
+interface OrderItem {
+  id: string
+  quantity: number
+  totalPrice: number
+  observations: string | null
+  product: { name: string }
+  extras: { quantity: number; price: number; extra: { name: string } }[]
+}
+
+interface Order {
+  id: string
+  orderNumber: number
+  status: string
+  type: string
+  customerName: string
+  customerPhone: string
+  customerAddress: string | null
+  observations: string | null
+  paymentMethod: string
+  pixConfirmed: boolean
+  subtotal: number
+  deliveryFee: number
+  total: number
+  comandaId: string | null
+  comanda: { number: number } | null
+  createdAt: string
+  items: OrderItem[]
+}
+
+const columns = [
+  { key: 'novo', label: 'Novos Pedidos', color: 'border-blue-500' },
+  { key: 'em_preparo', label: 'Em Preparo', color: 'border-yellow-500' },
+  { key: 'em_rota', label: 'Em Rota', color: 'border-purple-500' },
+  { key: 'entregue', label: 'Entregues', color: 'border-green-500' },
+]
+
+export default function OrdersKanbanPage() {
+  const [orders, setOrders] = useState<Order[]>([])
+  const [deliveryOpen, setDeliveryOpen] = useState(false)
+
+  // Drag state
+  const [draggingId,  setDraggingId]  = useState<string | null>(null)
+  const [dragOverCol, setDragOverCol] = useState<string | null>(null)
+  const dragSourceStatus = useRef<string | null>(null)
+
+  const fetchOrders = useCallback(async () => {
+    try {
+      const [ordersRes, settingsRes] = await Promise.all([
+        fetch('/api/admin/orders'),
+        fetch('/api/admin/settings'),
+      ])
+      if (ordersRes.ok) setOrders(await ordersRes.json())
+      if (settingsRes.ok) {
+        const settings = await settingsRes.json()
+        setDeliveryOpen(settings.delivery_enabled === 'true')
+      }
+    } catch {}
+  }, [])
+
+  useEffect(() => {
+    fetchOrders()
+    const interval = setInterval(fetchOrders, 5000)
+    return () => clearInterval(interval)
+  }, [fetchOrders])
+
+  const updateStatus = async (orderId: string, newStatus: string) => {
+    try {
+      const res = await fetch(`/api/admin/orders/${orderId}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: newStatus }),
+      })
+      if (res.ok) {
+        toast.success(`Status atualizado para ${getOrderStatusLabel(newStatus)}`)
+        fetchOrders()
+      }
+    } catch {
+      toast.error('Erro ao atualizar status')
+    }
+  }
+
+  const cancelOrder = async (orderId: string) => {
+    if (!confirm('Tem certeza que deseja cancelar este pedido?')) return
+    try {
+      const res = await fetch(`/api/admin/orders/${orderId}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: 'cancelado' }),
+      })
+      if (res.ok) {
+        toast.success('Pedido cancelado')
+        fetchOrders()
+      }
+    } catch {
+      toast.error('Erro ao cancelar pedido')
+    }
+  }
+
+  const toggleDelivery = async () => {
+    try {
+      const res = await fetch('/api/admin/settings/delivery', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enabled: !deliveryOpen }),
+      })
+      if (res.ok) {
+        setDeliveryOpen(!deliveryOpen)
+        toast.success(deliveryOpen ? 'Delivery fechado' : 'Delivery aberto')
+      }
+    } catch {
+      toast.error('Erro ao alterar status do delivery')
+    }
+  }
+
+  const confirmPix = async (orderId: string) => {
+    try {
+      const res = await fetch(`/api/admin/orders/${orderId}/pix`, { method: 'PATCH' })
+      if (res.ok) {
+        toast.success('PIX confirmado')
+        fetchOrders()
+      }
+    } catch {
+      toast.error('Erro ao confirmar PIX')
+    }
+  }
+
+  // ── Drag & Drop ──────────────────────────────────────────────────────────
+  const handleDragStart = (e: React.DragEvent, order: Order) => {
+    setDraggingId(order.id)
+    dragSourceStatus.current = order.status
+    e.dataTransfer.effectAllowed = 'move'
+    e.dataTransfer.setData('orderId', order.id)
+  }
+
+  const handleDragEnd = () => {
+    setDraggingId(null)
+    setDragOverCol(null)
+    dragSourceStatus.current = null
+  }
+
+  const handleDragOver = (e: React.DragEvent, colKey: string) => {
+    e.preventDefault()
+    e.dataTransfer.dropEffect = 'move'
+    setDragOverCol(colKey)
+  }
+
+  const handleDrop = (e: React.DragEvent, colKey: string) => {
+    e.preventDefault()
+    const orderId = e.dataTransfer.getData('orderId')
+    setDraggingId(null)
+    setDragOverCol(null)
+    if (!orderId || dragSourceStatus.current === colKey) return
+    // Optimistic update
+    setOrders((prev) => prev.map((o) => o.id === orderId ? { ...o, status: colKey } : o))
+    updateStatus(orderId, colKey)
+  }
+
+  return (
+    <div>
+      <div className="flex items-center justify-between mb-6">
+        <h1 className="text-2xl font-bold text-gray-900">Pedidos</h1>
+        <button
+          onClick={toggleDelivery}
+          className={`flex items-center gap-2 px-4 py-2 rounded-lg font-medium text-sm transition-colors ${
+            deliveryOpen
+              ? 'bg-green-100 text-green-700 hover:bg-green-200'
+              : 'bg-red-100 text-red-700 hover:bg-red-200'
+          }`}
+        >
+          {deliveryOpen ? (
+            <>
+              <ToggleRight className="w-5 h-5" /> Delivery Aberto
+            </>
+          ) : (
+            <>
+              <ToggleLeft className="w-5 h-5" /> Delivery Fechado
+            </>
+          )}
+        </button>
+      </div>
+
+      {/* Kanban Board */}
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+        {columns.map((col) => {
+          const columnOrders = orders.filter((o) => o.status === col.key)
+          const isOver = dragOverCol === col.key
+          return (
+            <div
+              key={col.key}
+              className={`rounded-xl p-4 transition-colors duration-150 ${
+                isOver ? 'bg-blue-50 ring-2 ring-blue-300' : 'bg-gray-50'
+              }`}
+              onDragOver={(e) => handleDragOver(e, col.key)}
+              onDragLeave={() => setDragOverCol(null)}
+              onDrop={(e) => handleDrop(e, col.key)}
+            >
+              <div className={`border-b-2 ${col.color} pb-3 mb-4`}>
+                <h2 className="font-bold text-gray-800 flex items-center justify-between">
+                  {col.label}
+                  <span className="text-xs bg-gray-200 text-gray-700 px-2 py-0.5 rounded-full">
+                    {columnOrders.length}
+                  </span>
+                </h2>
+              </div>
+
+              <div className="space-y-3 max-h-[calc(100vh-220px)] overflow-y-auto">
+                {columnOrders.map((order) => (
+                  <div
+                    key={order.id}
+                    draggable
+                    onDragStart={(e) => handleDragStart(e, order)}
+                    onDragEnd={handleDragEnd}
+                    className={`bg-white rounded-lg border border-gray-200 p-4 shadow-sm cursor-grab active:cursor-grabbing select-none transition-opacity duration-150 ${
+                      draggingId === order.id ? 'opacity-40 scale-95' : 'opacity-100'
+                    }`}
+                  >
+                    {/* Header */}
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="font-bold text-gray-900">#{order.orderNumber}</span>
+                      <div className="flex items-center gap-1">
+                        {order.paymentMethod === 'pix' && !order.pixConfirmed && (
+                          <button
+                            onClick={() => confirmPix(order.id)}
+                            className="badge bg-yellow-100 text-yellow-800 animate-pulse cursor-pointer hover:bg-yellow-200"
+                          >
+                            PIX ⏳
+                          </button>
+                        )}
+                        {order.paymentMethod === 'pix' && order.pixConfirmed && (
+                          <span className="badge bg-green-100 text-green-800">PIX ✓</span>
+                        )}
+                        {order.type === 'local' && (
+                          <span className="badge bg-blue-100 text-blue-800">Local</span>
+                        )}
+                        {order.comanda && (
+                          <span className="badge bg-purple-100 text-purple-800">
+                            Mesa #{order.comanda.number}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Customer */}
+                    <p className="font-medium text-sm text-gray-900">{order.customerName}</p>
+                    {order.customerPhone && (
+                      <a
+                        href={generateWhatsAppLink(order.customerPhone, '')}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-xs text-green-600 hover:underline flex items-center gap-1"
+                      >
+                        <Phone className="w-3 h-3" />
+                        {formatPhone(order.customerPhone)}
+                      </a>
+                    )}
+                    {order.customerAddress && (
+                      <p className="text-xs text-gray-500 mt-1 flex items-start gap-1">
+                        <MapPin className="w-3 h-3 mt-0.5 flex-shrink-0" />
+                        {order.customerAddress}
+                      </p>
+                    )}
+                    {order.observations && (
+                      <p className="text-xs text-gray-500 italic mt-1">
+                        Obs: {order.observations}
+                      </p>
+                    )}
+
+                    {/* Items */}
+                    <div className="mt-3 pt-3 border-t space-y-1">
+                      {order.items.map((item) => (
+                        <div key={item.id} className="text-xs">
+                          <span className="text-gray-800">
+                            {item.quantity}x {item.product.name}
+                          </span>
+                          {item.extras.map((e, i) => (
+                            <span key={i} className="text-gray-500 block ml-3">
+                              + {e.quantity}x {e.extra.name}
+                            </span>
+                          ))}
+                          {item.observations && (
+                            <span className="text-gray-400 block ml-3 italic">
+                              {item.observations}
+                            </span>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+
+                    {/* Totals */}
+                    <div className="mt-3 pt-3 border-t text-xs space-y-0.5">
+                      <div className="flex justify-between text-gray-500">
+                        <span>Subtotal</span>
+                        <span>{formatCurrency(order.subtotal)}</span>
+                      </div>
+                      {order.deliveryFee > 0 && (
+                        <div className="flex justify-between text-gray-500">
+                          <span>Entrega</span>
+                          <span>{formatCurrency(order.deliveryFee)}</span>
+                        </div>
+                      )}
+                      <div className="flex justify-between font-bold text-gray-900 text-sm">
+                        <span>Total</span>
+                        <span>{formatCurrency(order.total)}</span>
+                      </div>
+                    </div>
+
+                    {/* Time */}
+                    <p className="text-xs text-gray-400 mt-2 flex items-center gap-1">
+                      <Clock className="w-3 h-3" />
+                      {formatDate(order.createdAt)}
+                    </p>
+
+                    {/* Actions */}
+                    <div className="mt-3 pt-3 border-t flex items-center justify-between">
+                      <span className="text-xs text-gray-400 select-none">
+                        ⠿ Arraste para mudar status
+                      </span>
+                      <button
+                        onClick={() => cancelOrder(order.id)}
+                        className="p-1.5 text-gray-400 hover:text-red-500 transition-colors"
+                        title="Cancelar pedido"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+
+                {columnOrders.length === 0 && (
+                  <p className={`text-center text-sm py-8 transition-colors ${
+                    isOver ? 'text-blue-400' : 'text-gray-400'
+                  }`}>
+                    {isOver ? '↓ Soltar aqui' : 'Nenhum pedido'}
+                  </p>
+                )}
+                {columnOrders.length > 0 && isOver && (
+                  <div className="border-2 border-dashed border-blue-300 rounded-lg h-16 flex items-center justify-center text-blue-400 text-sm">
+                    ↓ Soltar aqui
+                  </div>
+                )}
+              </div>
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+}

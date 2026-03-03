@@ -1,0 +1,39 @@
+import { prisma } from '@/lib/db'
+import { PublicLayout } from '@/components/public/public-layout'
+import { ProductGrid } from '@/components/public/product-grid'
+import { CategoryFilter } from '@/components/public/category-filter'
+import { DeliveryBanner } from '@/components/public/delivery-banner'
+
+export default async function HomePage() {
+  const categories = await prisma.category.findMany({
+    where: { active: true },
+    orderBy: { order: 'asc' },
+  })
+
+  const products = await prisma.product.findMany({
+    where: { active: true },
+    include: {
+      category: true,
+      ingredients: { include: { ingredient: true } },
+    },
+    orderBy: { name: 'asc' },
+  })
+
+  const deliveryOpen = await prisma.setting.findUnique({
+    where: { key: 'delivery_enabled' },
+  })
+
+  return (
+    <PublicLayout>
+      <DeliveryBanner initialOpen={deliveryOpen?.value === 'true'} />
+      <div className="max-w-7xl mx-auto px-4 py-6">
+        <div className="mb-6">
+          <h1 className="text-3xl font-bold text-gray-900">Cardápio</h1>
+          <p className="text-gray-500 mt-1">Escolha seus itens favoritos</p>
+        </div>
+        <CategoryFilter categories={categories} />
+        <ProductGrid products={products} />
+      </div>
+    </PublicLayout>
+  )
+}

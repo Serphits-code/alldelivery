@@ -1,0 +1,65 @@
+import { NextResponse } from 'next/server'
+import type { NextRequest } from 'next/server'
+import { getToken } from 'next-auth/jwt'
+
+export async function middleware(request: NextRequest) {
+  const token = await getToken({ req: request })
+  const { pathname } = request.nextUrl
+
+  // Public routes
+  if (
+    pathname === '/' ||
+    pathname.startsWith('/cardapio') ||
+    pathname.startsWith('/carrinho') ||
+    pathname.startsWith('/checkout') ||
+    pathname.startsWith('/pedido') ||
+    pathname.startsWith('/api/public') ||
+    pathname.startsWith('/api/auth') ||
+    pathname.startsWith('/api/whatsapp/webhook') ||
+    pathname.startsWith('/login') ||
+    pathname.startsWith('/_next') ||
+    pathname.startsWith('/uploads') ||
+    pathname.includes('.')
+  ) {
+    return NextResponse.next()
+  }
+
+  // Auth required
+  if (!token) {
+    const loginUrl = new URL('/login', request.url)
+    loginUrl.searchParams.set('callbackUrl', pathname)
+    return NextResponse.redirect(loginUrl)
+  }
+
+  // Role-based access
+  const role = token.role as string
+
+  if (pathname.startsWith('/admin') && !pathname.startsWith('/api/admin') && role !== 'admin') {
+    return NextResponse.redirect(new URL('/', request.url))
+  }
+
+  // /api/admin/* requires admin role
+  if (pathname.startsWith('/api/admin') && role !== 'admin') {
+    return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  }
+
+  if ((pathname.startsWith('/garcom') || pathname.startsWith('/api/garcom')) && role !== 'garcom' && role !== 'admin') {
+    if (pathname.startsWith('/api/')) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+    }
+    return NextResponse.redirect(new URL('/', request.url))
+  }
+
+  if ((pathname.startsWith('/entregador') || pathname.startsWith('/api/entregador')) && role !== 'entregador' && role !== 'admin') {
+    if (pathname.startsWith('/api/')) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+    }
+    return NextResponse.redirect(new URL('/', request.url))
+  }
+
+  return NextResponse.next()
+}
+
+export const config = {
+  matcher: ['/((?!_next/static|_next/image|favicon.ico).*)'],
+}

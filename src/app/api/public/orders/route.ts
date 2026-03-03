@@ -1,0 +1,96 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { prisma } from '@/lib/db'
+
+export async function POST(req: NextRequest) {
+  try {
+  const body = await req.json()
+  const {
+    customerName,
+    customerPhone,
+    customerAddress,
+    addressNumber,
+    reference,
+    // suporta latitude/longitude (checkout novo) e customerLat/customerLng (legacy)
+    latitude,
+    longitude,
+    customerLat,
+    customerLng,
+    deliveryZoneId,
+    paymentMethod,
+    type,
+    items,
+    deliveryFee = 0,
+    observations,
+  } = body
+
+  const lat = latitude ?? customerLat
+  const lng = longitude ?? customerLng
+
+  let subtotal = 0
+  const orderItems = []
+
+  for (const item of items) {
+    const product = await prisma.product.findUnique({ where: { id: item.productId } })
+    if (!product) continue
+
+    let itemPrice = product.price
+    const extras = []
+
+    if (item.extras?.length) {
+      for (const ext of item.extras) {
+        const extra = await prisma.extra.findUnique({ where: { id: ext.extraId } })
+        if (extra) {
+          itemPrice += extra.price * (ext.quantity || 1)
+          extras.push({
+            extraId: extra.id,
+            quantity: ext.quantity || 1,
+            price: extra.price,   // campo correto no schema: OrderItemExtra.price
+          })
+        }
+      }
+    }
+
+    subtotal += itemPrice * item.quantity
+    orderItems.push({
+      productId: product.id,
+      quantity: item.quantity,
+      unitPrice: product.price,
+      totalPrice: itemPrice * item.quantity,
+      observations: item.observations || '',
+      extras: { create: extras },
+    })
+  }
+
+  const total = subtotal + (deliveryFee || 0)
+  const count = await prisma.order.count()
+
+  const order = await prisma.order.create({
+    data: {
+      orderNumber: count + 1,
+      customerName: customerName || 'Cliente',
+      customerPhone: customerPhone || '',
+      customerAddress: customerAddress || '',
+      addressNumber: addressNumber || '',
+      reference: reference || '',
+      customerLat: lat != null ? parseFloat(String(lat)) : null,
+      customerLng: lng != null ? parseFloat(String(lng)) : null,
+      deliveryZoneId: deliveryZoneId || null,
+      type: type || 'delivery',
+      paymentMethod: paymentMethod || 'pix',
+      subtotal,
+      deliveryFee: deliveryFee || 0,
+      total,
+      status: 'novo',
+      observations: observations || '',
+      items: { create: orderItems },
+    },
+    include: { items: true },
+  })
+
+  return NextResponse.json(order, { status: 201 })
+  } catch (err) {
+    console.error('[orders POST]', err)
+    const message = err instanceof Error ? err.message : String(err)
+    return NextResponse.json({ error: message }, { status: 500 })
+  }
+}

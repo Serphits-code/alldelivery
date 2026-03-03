@@ -1,0 +1,108 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { prisma } from '@/lib/db'
+
+export async function GET(req: NextRequest) {
+  const { searchParams } = new URL(req.url)
+  const status = searchParams.get('status')
+
+  const where: Record<string, unknown> = {}
+  if (status) where.status = status
+
+  const orders = await prisma.order.findMany({
+    where,
+    include: {
+      items: {
+        include: {
+          product: { select: { name: true } },
+          extras: { include: { extra: { select: { name: true, price: true } } } },
+        },
+      },
+    },
+    orderBy: { createdAt: 'desc' },
+  })
+
+  return NextResponse.json(orders)
+}
+
+export async function POST(req: NextRequest) {
+  const body = await req.json()
+  const {
+    customerName,
+    customerPhone,
+    customerAddress,
+    customerLat,
+    customerLng,
+    paymentMethod,
+    type,
+    items,
+    deliveryFee = 0,
+    observations,
+    comandaId,
+  } = body
+
+  // Calculate total
+  let subtotal = 0
+  const orderItems = []
+
+  for (const item of items) {
+    const product = await prisma.product.findUnique({ where: { id: item.productId } })
+    if (!product) continue
+
+    let itemPrice = product.price
+    const extras = []
+
+    if (item.extras?.length) {
+      for (const ext of item.extras) {
+        const extra = await prisma.extra.findUnique({ where: { id: ext.extraId } })
+        if (extra) {
+          itemPrice += extra.price * (ext.quantity || 1)
+          extras.push({
+            extraId: extra.id,
+            quantity: ext.quantity || 1,
+            unitPrice: extra.price,
+          })
+        }
+      }
+    }
+
+    const itemTotal = itemPrice * item.quantity
+    subtotal += itemTotal
+
+    orderItems.push({
+      productId: product.id,
+      quantity: item.quantity,
+      unitPrice: product.price,
+      observations: item.observations || '',
+      extras: { create: extras },
+    })
+  }
+
+  const total = subtotal + (deliveryFee || 0)
+
+  // Get next order number (simple: count + 1)
+  const count = await prisma.order.count()
+  const orderNumber = count + 1
+
+  const order = await prisma.order.create({
+    data: {
+      orderNumber,
+      customerName: customerName || 'Cliente',
+      customerPhone: customerPhone || '',
+      customerAddress: customerAddress || '',
+      customerLat: customerLat ? parseFloat(customerLat) : null,
+      customerLng: customerLng ? parseFloat(customerLng) : null,
+      type: type || 'delivery',
+      paymentMethod: paymentMethod || 'pix',
+      subtotal,
+      deliveryFee: deliveryFee || 0,
+      total,
+      status: 'novo',
+      observations: observations || '',
+      comandaId: comandaId || null,
+      items: { create: orderItems },
+    },
+    include: { items: true },
+  })
+
+  return NextResponse.json(order, { status: 201 })
+}

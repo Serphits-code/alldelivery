@@ -1,0 +1,154 @@
+'use client'
+
+import { useState } from 'react'
+import Link from 'next/link'
+import { usePathname } from 'next/navigation'
+import { useSession, signOut } from 'next-auth/react'
+import {
+  LayoutDashboard,
+  ClipboardList,
+  Package,
+  FolderOpen,
+  Egg,
+  PlusCircle,
+  Users,
+  MapPin,
+  Hash,
+  CalendarCheck,
+  Settings,
+  MessageCircle,
+  Menu,
+  X,
+  LogOut,
+  ChevronDown,
+} from 'lucide-react'
+import { cn } from '@/lib/utils'
+
+const adminMenu = [
+  { href: '/admin', icon: LayoutDashboard, label: 'Dashboard' },
+  { href: '/admin/pedidos', icon: ClipboardList, label: 'Pedidos' },
+  { href: '/admin/whatsapp', icon: MessageCircle, label: 'WhatsApp' },
+  { href: '/admin/produtos', icon: Package, label: 'Produtos' },
+  { href: '/admin/categorias', icon: FolderOpen, label: 'Categorias' },
+  { href: '/admin/ingredientes', icon: Egg, label: 'Ingredientes' },
+  { href: '/admin/adicionais', icon: PlusCircle, label: 'Adicionais' },
+  { href: '/admin/usuarios', icon: Users, label: 'Usuários' },
+  { href: '/admin/zonas', icon: MapPin, label: 'Zonas de Entrega' },
+  { href: '/admin/comandas', icon: Hash, label: 'Comandas' },
+  { href: '/admin/resumo', icon: CalendarCheck, label: 'Resumo Diário' },
+  { href: '/admin/configuracoes', icon: Settings, label: 'Configurações' },
+]
+
+export function AdminLayout({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname()
+  const { data: session } = useSession()
+  const [sidebarOpen, setSidebarOpen] = useState(false)
+
+  return (
+    <div className="min-h-screen bg-gray-100">
+      {/* Mobile sidebar overlay */}
+      {sidebarOpen && (
+        <div
+          className="fixed inset-0 bg-black/50 z-40 lg:hidden"
+          onClick={() => setSidebarOpen(false)}
+        />
+      )}
+
+      {/* Sidebar */}
+      <aside
+        className={cn(
+          'fixed top-0 left-0 z-50 h-full w-64 bg-white border-r border-gray-200 transform transition-transform duration-200 lg:translate-x-0',
+          sidebarOpen ? 'translate-x-0' : '-translate-x-full'
+        )}
+      >
+        <div className="flex items-center justify-between h-16 px-4 border-b">
+          <Link href="/admin" className="text-lg font-bold text-primary-600">
+            AllDelivery
+          </Link>
+          <button
+            onClick={() => setSidebarOpen(false)}
+            className="lg:hidden p-1 rounded hover:bg-gray-100"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <nav className="flex-1 overflow-y-auto py-4 px-3 space-y-1">
+          {adminMenu.map((item) => {
+            const isActive =
+              item.href === '/admin'
+                ? pathname === '/admin'
+                : pathname.startsWith(item.href)
+            const Icon = item.icon
+
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                onClick={() => setSidebarOpen(false)}
+                className={cn(
+                  'flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors',
+                  isActive
+                    ? 'bg-primary-50 text-primary-700'
+                    : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
+                )}
+              >
+                <Icon className="w-5 h-5 flex-shrink-0" />
+                {item.label}
+              </Link>
+            )
+          })}
+        </nav>
+
+        <div className="border-t p-4">
+          <div className="flex items-center gap-3">
+            <div className="w-8 h-8 bg-primary-100 text-primary-700 rounded-full flex items-center justify-center text-sm font-bold">
+              {session?.user?.name?.charAt(0).toUpperCase()}
+            </div>
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-medium text-gray-900 truncate">
+                {session?.user?.name}
+              </p>
+              <p className="text-xs text-gray-500 truncate">
+                {session?.user?.role}
+              </p>
+            </div>
+            <button
+              onClick={() => signOut({ callbackUrl: '/login' })}
+              className="p-1.5 text-gray-400 hover:text-red-600 transition-colors"
+              title="Sair"
+            >
+              <LogOut className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      {/* Main content */}
+      <div className="lg:ml-64">
+        {/* Top bar */}
+        <header className="sticky top-0 z-30 bg-white border-b border-gray-200 h-16 flex items-center px-4 lg:px-6">
+          <button
+            onClick={() => setSidebarOpen(true)}
+            className="lg:hidden p-2 rounded-lg hover:bg-gray-100 mr-3"
+          >
+            <Menu className="w-5 h-5" />
+          </button>
+
+          <div className="flex-1" />
+
+          <Link
+            href="/"
+            target="_blank"
+            className="text-sm text-gray-500 hover:text-primary-600 transition-colors"
+          >
+            Ver Cardápio →
+          </Link>
+        </header>
+
+        {/* Page content */}
+        <main className="p-4 lg:p-6">{children}</main>
+      </div>
+    </div>
+  )
+}
