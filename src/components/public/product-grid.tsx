@@ -68,9 +68,9 @@ export function ProductGrid({ products }: Props) {
           <Link
             key={product.id}
             href={`/cardapio/${product.slug}`}
-            className="group bg-white rounded-xl border border-gray-200 overflow-hidden hover:shadow-md transition-shadow"
+            className="group bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-700 overflow-hidden hover:shadow-md transition-shadow"
           >
-            <div className="aspect-square relative bg-gray-100">
+            <div className="aspect-square relative bg-gray-100 dark:bg-gray-800">
               {product.image ? (
                 <Image
                   src={product.image}
@@ -89,11 +89,11 @@ export function ProductGrid({ products }: Props) {
               <span className="text-xs text-primary-600 font-medium">
                 {product.category.name}
               </span>
-              <h3 className="font-semibold text-gray-900 text-sm mt-0.5 line-clamp-2">
+              <h3 className="font-semibold text-gray-900 dark:text-gray-100 text-sm mt-0.5 line-clamp-2">
                 {product.name}
               </h3>
               {product.description && (
-                <p className="text-xs text-gray-500 mt-1 line-clamp-2">
+                <p className="text-xs text-gray-500 dark:text-gray-400 mt-1 line-clamp-2">
                   {product.description}
                 </p>
               )}

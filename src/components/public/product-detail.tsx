@@ -94,10 +94,10 @@ export function ProductDetail({ product }: { product: Product }) {
         <span>Voltar</span>
       </button>
 
-      <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
+      <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-700 overflow-hidden">
         <div className="md:flex">
           {/* Image */}
-          <div className="md:w-1/2 aspect-square relative bg-gray-100">
+          <div className="md:w-1/2 aspect-square relative bg-gray-100 dark:bg-gray-800">
             {product.image ? (
               <Image
                 src={product.image}
@@ -118,25 +118,25 @@ export function ProductDetail({ product }: { product: Product }) {
             <span className="text-sm text-primary-600 font-medium">
               {product.category.name}
             </span>
-            <h1 className="text-2xl font-bold text-gray-900 mt-1">
+            <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100 mt-1">
               {product.name}
             </h1>
 
             {product.description && (
-              <p className="text-gray-600 mt-3">{product.description}</p>
+              <p className="text-gray-600 dark:text-gray-400 mt-3">{product.description}</p>
             )}
 
             {/* Ingredients */}
             {product.ingredients.length > 0 && (
               <div className="mt-4">
-                <h3 className="text-sm font-medium text-gray-700 mb-2">
+                <h3 className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
                   Ingredientes
                 </h3>
                 <div className="flex flex-wrap gap-1.5">
                   {product.ingredients.map((pi) => (
                     <span
                       key={pi.ingredient.id}
-                      className="px-2.5 py-1 bg-gray-100 text-gray-700 rounded-full text-xs"
+                      className="px-2.5 py-1 bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 rounded-full text-xs"
                     >
                       {pi.ingredient.name}
                     </span>
@@ -151,16 +151,16 @@ export function ProductDetail({ product }: { product: Product }) {
 
             {/* Extras */}
             {product.hasExtras && product.extras.length > 0 && (
-              <div className="mt-6 border-t pt-4">
-                <h3 className="font-medium text-gray-900 mb-3">Adicionais</h3>
-                <div className="space-y-3">
+              <div className="mt-6 border-t dark:border-gray-700 pt-4">
+                <h3 className="font-medium text-gray-900 dark:text-gray-100 mb-3">Adicionais</h3>
+                <div className="space-y-2">
                   {product.extras.map((pe) => (
                     <div
                       key={pe.extra.id}
-                      className="flex items-center justify-between"
+                      className="flex items-center justify-between p-2.5 rounded-lg border border-gray-100 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
                     >
                       <div>
-                        <span className="text-sm text-gray-800">
+                        <span className="text-sm text-gray-800 dark:text-gray-200">
                           {pe.extra.name}
                         </span>
                         <span className="text-sm text-primary-600 ml-2">
@@ -170,7 +170,7 @@ export function ProductDetail({ product }: { product: Product }) {
                       <div className="flex items-center gap-2">
                         <button
                           onClick={() => handleExtraChange(pe.extra.id, -1)}
-                          className="w-7 h-7 rounded-full border border-gray-300 flex items-center justify-center hover:bg-gray-50"
+                          className="w-7 h-7 rounded-full border border-gray-300 dark:border-gray-600 flex items-center justify-center hover:bg-gray-50 dark:hover:bg-gray-700"
                           disabled={!selectedExtras[pe.extra.id]}
                         >
                           <Minus className="w-3.5 h-3.5" />
@@ -180,7 +180,7 @@ export function ProductDetail({ product }: { product: Product }) {
                         </span>
                         <button
                           onClick={() => handleExtraChange(pe.extra.id, 1)}
-                          className="w-7 h-7 rounded-full border border-gray-300 flex items-center justify-center hover:bg-gray-50"
+                          className="w-7 h-7 rounded-full border border-gray-300 dark:border-gray-600 flex items-center justify-center hover:bg-gray-50 dark:hover:bg-gray-700"
                         >
                           <Plus className="w-3.5 h-3.5" />
                         </button>

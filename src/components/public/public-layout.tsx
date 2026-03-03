@@ -1,16 +1,18 @@
 'use client'
 
 import Link from 'next/link'
+import Image from 'next/image'
 import { ShoppingCart, Menu, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useCartStore } from '@/store/cart'
+import { useAppearance } from '@/components/providers/appearance-provider'
 
 export function PublicLayout({ children }: { children: React.ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false)
-  // Delay reading from persisted store until after hydration to avoid SSR mismatch
   const [hydrated, setHydrated] = useState(false)
   const itemCount = useCartStore((s) => s.getItemCount())
   const subtotal = useCartStore((s) => s.getSubtotal())
+  const { storeName, storeLogo } = useAppearance()
 
   useEffect(() => { setHydrated(true) }, [])
 
@@ -18,27 +20,33 @@ export function PublicLayout({ children }: { children: React.ReactNode }) {
   const displaySubtotal = hydrated ? subtotal : 0
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen bg-gray-50 dark:bg-gray-950 flex flex-col">
       {/* Header */}
-      <header className="sticky top-0 z-40 bg-white border-b border-gray-200 shadow-sm">
+      <header className="sticky top-0 z-40 bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-700 shadow-sm">
         <div className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between">
-          <Link href="/" className="text-xl font-bold text-primary-600">
-            AllDelivery
+          <Link href="/" className="flex items-center gap-2.5">
+            {storeLogo ? (
+              <div className="relative w-9 h-9 rounded-lg overflow-hidden">
+                <Image src={storeLogo} alt={storeName || 'Logo'} fill className="object-contain" />
+              </div>
+            ) : null}
+            <span className="text-xl font-bold text-primary-600">
+              {storeName || 'AllDelivery'}
+            </span>
           </Link>
 
           <nav className="hidden md:flex items-center gap-6">
-            <Link href="/" className="text-gray-600 hover:text-primary-600 transition-colors">
+            <Link href="/" className="text-gray-600 dark:text-gray-300 hover:text-primary-600 transition-colors">
               Cardápio
             </Link>
-            <Link href="/pedido/historico" className="text-gray-600 hover:text-primary-600 transition-colors">
+            <Link href="/pedido/historico" className="text-gray-600 dark:text-gray-300 hover:text-primary-600 transition-colors">
               Meus Pedidos
             </Link>
           </nav>
 
           <div className="flex items-center gap-3">
-            {/* Mini Cart */}
-            <Link href="/carrinho" className="relative p-2 rounded-lg hover:bg-gray-100 transition-colors">
-              <ShoppingCart className="w-6 h-6 text-gray-700" />
+            <Link href="/carrinho" className="relative p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors">
+              <ShoppingCart className="w-6 h-6 text-gray-700 dark:text-gray-300" />
               {displayCount > 0 && (
                 <span className="absolute -top-1 -right-1 bg-primary-600 text-white text-xs font-bold rounded-full w-5 h-5 flex items-center justify-center">
                   {displayCount}
@@ -46,23 +54,21 @@ export function PublicLayout({ children }: { children: React.ReactNode }) {
               )}
             </Link>
 
-            {/* Mobile menu */}
             <button
-              className="md:hidden p-2 rounded-lg hover:bg-gray-100"
+              className="md:hidden p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800"
               onClick={() => setMenuOpen(!menuOpen)}
             >
-              {menuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
+              {menuOpen ? <X className="w-6 h-6 dark:text-gray-300" /> : <Menu className="w-6 h-6 dark:text-gray-300" />}
             </button>
           </div>
         </div>
 
-        {/* Mobile nav */}
         {menuOpen && (
-          <div className="md:hidden border-t bg-white px-4 py-3 space-y-2">
-            <Link href="/" className="block py-2 text-gray-600" onClick={() => setMenuOpen(false)}>
+          <div className="md:hidden border-t dark:border-gray-700 bg-white dark:bg-gray-900 px-4 py-3 space-y-2">
+            <Link href="/" className="block py-2 text-gray-600 dark:text-gray-300" onClick={() => setMenuOpen(false)}>
               Cardápio
             </Link>
-            <Link href="/pedido/historico" className="block py-2 text-gray-600" onClick={() => setMenuOpen(false)}>
+            <Link href="/pedido/historico" className="block py-2 text-gray-600 dark:text-gray-300" onClick={() => setMenuOpen(false)}>
               Meus Pedidos
             </Link>
           </div>
@@ -70,7 +76,15 @@ export function PublicLayout({ children }: { children: React.ReactNode }) {
       </header>
 
       {/* Content */}
-      <main>{children}</main>
+      <main className="flex-1">{children}</main>
+
+      {/* Footer */}
+      <footer className="border-t border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 py-4">
+        <p className="text-center text-xs text-gray-400 dark:text-gray-500">
+          Desenvolvido pela{' '}
+          <span className="font-semibold text-gray-500 dark:text-gray-400">Almeida Estúdios</span>
+        </p>
+      </footer>
 
       {/* Floating Cart Bar */}
       {displayCount > 0 && (

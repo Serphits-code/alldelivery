@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { Plus, Pencil, Trash2, Search } from 'lucide-react'
+import { Plus, Pencil, Trash2, Search, ChevronDown } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { formatCurrency } from '@/lib/utils'
 import Image from 'next/image'
@@ -161,8 +161,8 @@ export default function ProductsPage() {
   const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     if (file) {
-      if (file.size > 2 * 1024 * 1024) {
-        toast.error('Imagem deve ter no máximo 2MB')
+      if (file.size > 10 * 1024 * 1024) {
+        toast.error('Imagem deve ter no máximo 10MB')
         return
       }
       setImageFile(file)
@@ -220,34 +220,14 @@ export default function ProductsPage() {
 
               {/* Image */}
               <div>
-                <label className="label">Imagem (máx. 2MB)</label>
+                <label className="label">Imagem do produto</label>
+                <p className="text-xs text-gray-400 mb-1.5">Qualquer formato — será convertida automaticamente para WebP</p>
                 <input type="file" accept="image/*" onChange={handleImageChange} className="input" />
                 {imagePreview && (
                   <div className="mt-2 w-32 h-32 relative rounded-lg overflow-hidden bg-gray-100">
                     <Image src={imagePreview} alt="Preview" fill className="object-cover" />
                   </div>
                 )}
-              </div>
-
-              {/* Ingredients */}
-              <div>
-                <label className="label">Ingredientes</label>
-                <div className="flex flex-wrap gap-2 max-h-32 overflow-y-auto">
-                  {ingredients.map((ing) => (
-                    <label key={ing.id} className="flex items-center gap-1.5 text-sm">
-                      <input
-                        type="checkbox"
-                        checked={selectedIngredients.includes(ing.id)}
-                        onChange={(e) => {
-                          if (e.target.checked) setSelectedIngredients([...selectedIngredients, ing.id])
-                          else setSelectedIngredients(selectedIngredients.filter((i) => i !== ing.id))
-                        }}
-                        className="rounded"
-                      />
-                      {ing.name}
-                    </label>
-                  ))}
-                </div>
               </div>
 
               {/* Toggles */}
@@ -266,25 +246,75 @@ export default function ProductsPage() {
                 </label>
               </div>
 
+              {/* Ingredients */}
+              <div className="rounded-lg border border-gray-200 overflow-hidden">
+                <button type="button" className="w-full flex items-center justify-between px-4 py-3 bg-gray-50 text-sm font-medium text-gray-700 hover:bg-gray-100 transition-colors"
+                  onClick={() => {
+                    const el = document.getElementById('ingredients-panel')
+                    el?.classList.toggle('hidden')
+                  }}>
+                  <span>🧅 Ingredientes ({selectedIngredients.length} selecionados)</span>
+                  <ChevronDown className="w-4 h-4 text-gray-400" />
+                </button>
+                <div id="ingredients-panel" className="p-3 border-t border-gray-200">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-48 overflow-y-auto">
+                    {ingredients.map((ing) => {
+                      const checked = selectedIngredients.includes(ing.id)
+                      return (
+                        <label key={ing.id}
+                          className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-sm cursor-pointer transition-colors ${
+                            checked ? 'border-primary-400 bg-primary-50 text-primary-700' : 'border-gray-200 hover:bg-gray-50'
+                          }`}>
+                          <input type="checkbox" checked={checked}
+                            onChange={(e) => {
+                              if (e.target.checked) setSelectedIngredients([...selectedIngredients, ing.id])
+                              else setSelectedIngredients(selectedIngredients.filter((i) => i !== ing.id))
+                            }}
+                            className="rounded text-primary-600 sr-only"
+                          />
+                          {checked ? '✓ ' : ''}{ing.name}
+                        </label>
+                      )
+                    })}
+                  </div>
+                </div>
+              </div>
+
               {/* Extras selection */}
               {hasExtras && (
-                <div>
-                  <label className="label">Adicionais disponíveis</label>
-                  <div className="flex flex-wrap gap-2 max-h-32 overflow-y-auto">
-                    {extras.map((ext) => (
-                      <label key={ext.id} className="flex items-center gap-1.5 text-sm">
-                        <input
-                          type="checkbox"
-                          checked={selectedExtras.includes(ext.id)}
-                          onChange={(e) => {
-                            if (e.target.checked) setSelectedExtras([...selectedExtras, ext.id])
-                            else setSelectedExtras(selectedExtras.filter((i) => i !== ext.id))
-                          }}
-                          className="rounded"
-                        />
-                        {ext.name} (+{formatCurrency(ext.price)})
-                      </label>
-                    ))}
+                <div className="rounded-lg border border-gray-200 overflow-hidden">
+                  <button type="button" className="w-full flex items-center justify-between px-4 py-3 bg-gray-50 text-sm font-medium text-gray-700 hover:bg-gray-100 transition-colors"
+                    onClick={() => {
+                      const el = document.getElementById('extras-panel')
+                      el?.classList.toggle('hidden')
+                    }}>
+                    <span>➕ Adicionais ({selectedExtras.length} selecionados)</span>
+                    <ChevronDown className="w-4 h-4 text-gray-400" />
+                  </button>
+                  <div id="extras-panel" className="p-3 border-t border-gray-200">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto">
+                      {extras.map((ext) => {
+                        const checked = selectedExtras.includes(ext.id)
+                        return (
+                          <label key={ext.id}
+                            className={`flex items-center justify-between px-3 py-2 rounded-lg border text-sm cursor-pointer transition-colors ${
+                              checked ? 'border-green-400 bg-green-50 text-green-700' : 'border-gray-200 hover:bg-gray-50'
+                            }`}>
+                            <span className="flex items-center gap-2">
+                              <input type="checkbox" checked={checked}
+                                onChange={(e) => {
+                                  if (e.target.checked) setSelectedExtras([...selectedExtras, ext.id])
+                                  else setSelectedExtras(selectedExtras.filter((i) => i !== ext.id))
+                                }}
+                                className="sr-only"
+                              />
+                              {checked ? '✓ ' : ''}{ext.name}
+                            </span>
+                            <span className="text-xs font-medium text-gray-500">+{formatCurrency(ext.price)}</span>
+                          </label>
+                        )
+                      })}
+                    </div>
                   </div>
                 </div>
               )}

@@ -1817,3 +1817,45 @@
 2026-03-03T20:11:36: 
 2026-03-03T20:11:36:  ✓ Starting...
 2026-03-03T20:11:37:  ✓ Ready in 1100ms
+2026-03-03T20:28:10: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-03-03T20:28:10: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-03-03T20:28:10: [Webhook] Message AC3E7A822644667FEC70DFD522893FB8 | type=text | mediaType=null | hasBase64=false | fromMe=false
+2026-03-03T20:28:22: [Webhook] ► Received POST — raw event: messages.update, instance: alldelivery
+2026-03-03T20:28:22: [Webhook] Event: messages.update | Instance: alldelivery
+2026-03-03T20:28:22: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-03-03T20:28:22: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-03-03T20:28:22: [Webhook] Message AC3480D2C912ABCBD3FD6AA190BF795E | type=text | mediaType=null | hasBase64=false | fromMe=false
+2026-03-03T20:28:23: [Webhook] ► Received POST — raw event: messages.update, instance: alldelivery
+2026-03-03T20:28:23: [Webhook] Event: messages.update | Instance: alldelivery
+2026-03-03T20:28:26: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-03-03T20:28:26: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-03-03T20:28:26: [Webhook] Message AC2FA6D4CFCDA08A352C7970050AAA93 | type=text | mediaType=null | hasBase64=false | fromMe=true
+2026-03-03T20:28:33: [Webhook] ► Received POST — raw event: messages.update, instance: alldelivery
+2026-03-03T20:28:33: [Webhook] Event: messages.update | Instance: alldelivery
+2026-03-03T20:28:34: [Webhook] ► Received POST — raw event: messages.update, instance: alldelivery
+2026-03-03T20:28:34: [Webhook] Event: messages.update | Instance: alldelivery
+2026-03-03T20:28:35: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-03-03T20:28:35: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-03-03T20:28:35: [Webhook] Message AC676769C2E2249C4F4487A28765CAF7 | type=text | mediaType=null | hasBase64=false | fromMe=true
+2026-03-03T20:28:36: [Webhook] ► Received POST — raw event: messages.update, instance: alldelivery
+2026-03-03T20:28:36: [Webhook] Event: messages.update | Instance: alldelivery
+2026-03-03T20:28:44: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-03-03T20:28:44: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-03-03T20:28:44: [Webhook] Message AC87B72BC164CB0E89E3C261F70EF3CA | type=text | mediaType=null | hasBase64=false | fromMe=false
+2026-03-03T20:29:22: [Webhook] ► Received POST — raw event: connection.update, instance: alldelivery
+2026-03-03T20:29:22: [Webhook] Event: connection.update | Instance: alldelivery
+2026-03-03T20:29:24: [Webhook] ► Received POST — raw event: connection.update, instance: alldelivery
+2026-03-03T20:29:24: [Webhook] Event: connection.update | Instance: alldelivery
+2026-03-03T20:29:26: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-03-03T20:29:26: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-03-03T20:29:26: [Webhook] Message AC29F12D83FAFCE1E20A7D9553E712CC | type=text | mediaType=null | hasBase64=false | fromMe=false
+2026-03-03T20:29:35: [Webhook] ► Received POST — raw event: messages.update, instance: alldelivery
+2026-03-03T20:29:35: [Webhook] Event: messages.update | Instance: alldelivery
+2026-03-03T20:29:35: [Webhook] ► Received POST — raw event: messages.update, instance: alldelivery
+2026-03-03T20:29:35: [Webhook] Event: messages.update | Instance: alldelivery
+2026-03-03T20:34:55:    ▲ Next.js 15.5.12
+2026-03-03T20:34:55:    - Local:        http://localhost:3002
+2026-03-03T20:34:55:    - Network:      http://212.85.1.187:3002
+2026-03-03T20:34:55: 
+2026-03-03T20:34:55:  ✓ Starting...
+2026-03-03T20:34:55:  ✓ Ready in 788ms

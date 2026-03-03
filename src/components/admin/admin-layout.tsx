@@ -148,6 +148,13 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
 
         {/* Page content */}
         <main className="p-4 lg:p-6">{children}</main>
+
+        {/* Footer */}
+        <footer className="border-t border-gray-200 py-3 px-6 mt-auto">
+          <p className="text-center text-xs text-gray-400">
+            Desenvolvido pela <span className="font-semibold text-gray-500">Almeida Estúdios</span>
+          </p>
+        </footer>
       </div>
     </div>
   )

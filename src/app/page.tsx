@@ -28,8 +28,8 @@ export default async function HomePage() {
       <DeliveryBanner initialOpen={deliveryOpen?.value === 'true'} />
       <div className="max-w-7xl mx-auto px-4 py-6">
         <div className="mb-6">
-          <h1 className="text-3xl font-bold text-gray-900">Cardápio</h1>
-          <p className="text-gray-500 mt-1">Escolha seus itens favoritos</p>
+          <h1 className="text-3xl font-bold text-gray-900 dark:text-gray-100">Cardápio</h1>
+          <p className="text-gray-500 dark:text-gray-400 mt-1">Escolha seus itens favoritos</p>
         </div>
         <CategoryFilter categories={categories} />
         <ProductGrid products={products} />

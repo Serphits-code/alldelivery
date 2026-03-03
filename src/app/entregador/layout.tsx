@@ -41,6 +41,13 @@ export default function EntregadorLayout({ children }: { children: React.ReactNo
       <main className="max-w-7xl mx-auto p-4">
         {children}
       </main>
+
+      {/* Footer */}
+      <footer className="border-t border-gray-200 py-3 mt-4">
+        <p className="text-center text-xs text-gray-400">
+          Desenvolvido pela <span className="font-semibold text-gray-500">Almeida Estúdios</span>
+        </p>
+      </footer>
     </div>
   )
 }
