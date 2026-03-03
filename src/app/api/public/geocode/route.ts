@@ -7,6 +7,31 @@ import { prisma } from '@/lib/db'
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url)
   const address = searchParams.get('address')
+  const latParam = searchParams.get('lat')
+  const lngParam = searchParams.get('lng')
+
+  // ── Reverse geocode: ?lat=X&lng=Y ────────────────────────────────────────
+  if (latParam && lngParam) {
+    const res = await fetch(
+      `https://nominatim.openstreetmap.org/reverse?format=json&lat=${latParam}&lon=${lngParam}&zoom=18&addressdetails=1`,
+      { headers: { 'User-Agent': 'AllDelivery/1.0' } }
+    )
+    const data = await res.json()
+    if (data.error || !data.display_name) {
+      return NextResponse.json({ error: 'Localização não encontrada' }, { status: 404 })
+    }
+    const addr = data.address ?? {}
+    // Build a clean short address: "Road Nº, Neighbourhood"
+    const road = addr.road ?? addr.pedestrian ?? addr.footway ?? ''
+    const neighbourhood = addr.suburb ?? addr.neighbourhood ?? addr.quarter ?? addr.city_district ?? ''
+    const short = [road, neighbourhood].filter(Boolean).join(', ')
+    return NextResponse.json({
+      lat: parseFloat(latParam),
+      lng: parseFloat(lngParam),
+      display: data.display_name,
+      short: short || data.display_name,
+    })
+  }
 
   if (!address) return NextResponse.json({ error: 'address required' }, { status: 400 })
 

@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
 
+export const dynamic = 'force-dynamic'
+
 /**
  * GET /api/public/driver-location
  * Returns the driver's current GPS position (if recent) for customer tracking.
@@ -22,10 +24,10 @@ export async function GET() {
     return NextResponse.json({ available: false }, { headers: { 'Cache-Control': 'no-store' } })
   }
 
-  // Consider stale if last update > 2 minutes ago
+  // Consider stale if last update > 5 minutes ago
   if (updatedAt) {
     const ageMs = Date.now() - new Date(updatedAt).getTime()
-    if (ageMs > 2 * 60 * 1000) {
+    if (ageMs > 5 * 60 * 1000) {
       return NextResponse.json({ available: false }, { headers: { 'Cache-Control': 'no-store' } })
     }
   }

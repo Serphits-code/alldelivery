@@ -34,7 +34,7 @@ export async function POST(req: NextRequest) {
     const vehicles = [
       {
         id: 1,
-        profile: 'car',
+        profile: 'bike',
         start: [driverLng, driverLat],
         steps: undefined as unknown,
       },
@@ -178,8 +178,8 @@ async function fetchOsrmGeometry(
 
   // Try multiple OSRM-compatible endpoints
   const endpoints = [
+    `https://routing.openstreetmap.de/routed-bike/route/v1/driving/${coordStr}${params}`,
     `https://router.project-osrm.org/route/v1/driving/${coordStr}${params}`,
-    `https://routing.openstreetmap.de/routed-car/route/v1/driving/${coordStr}${params}`,
   ]
 
   for (const url of endpoints) {

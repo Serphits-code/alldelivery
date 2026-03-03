@@ -71,7 +71,11 @@ export function generateWhatsAppLink(phone: string, message: string): string {
   return `https://wa.me/${phoneWithCountry}?text=${encodeURIComponent(message)}`
 }
 
-export function getOrderStatusLabel(status: string): string {
+export function getOrderStatusLabel(status: unknown): string {
+  // Handle corrupted data where status is an object {status: '...'}
+  const s = (typeof status === 'object' && status && 'status' in status)
+    ? String((status as { status: string }).status)
+    : String(status ?? 'novo')
   const labels: Record<string, string> = {
     novo: 'Novo Pedido',
     em_preparo: 'Em Preparo',
@@ -79,10 +83,13 @@ export function getOrderStatusLabel(status: string): string {
     entregue: 'Entregue',
     cancelado: 'Cancelado',
   }
-  return labels[status] || status
+  return labels[s] || s
 }
 
-export function getOrderStatusColor(status: string): string {
+export function getOrderStatusColor(status: unknown): string {
+  const s = (typeof status === 'object' && status && 'status' in status)
+    ? String((status as { status: string }).status)
+    : String(status ?? 'novo')
   const colors: Record<string, string> = {
     novo: 'bg-blue-100 text-blue-800',
     em_preparo: 'bg-yellow-100 text-yellow-800',
@@ -90,7 +97,7 @@ export function getOrderStatusColor(status: string): string {
     entregue: 'bg-green-100 text-green-800',
     cancelado: 'bg-red-100 text-red-800',
   }
-  return colors[status] || 'bg-gray-100 text-gray-800'
+  return colors[s] || 'bg-gray-100 text-gray-800'
 }
 
 export function getPaymentMethodLabel(method: string): string {

@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import dynamic from 'next/dynamic'
-import { Search, Plus, Minus, ShoppingCart, Send, User, Phone, MapPin, Trash2, X, ChevronRight, Navigation } from 'lucide-react'
+import { Search, Plus, Minus, ShoppingCart, Send, User, Phone, MapPin, Trash2, X, ChevronRight, Navigation, History } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { formatCurrency } from '@/lib/utils'
 
@@ -54,6 +54,13 @@ export function QuickOrderPanel({ contact }: Props) {
   const [paymentMethod, setPaymentMethod] = useState('pix')
   const [orderType, setOrderType] = useState<'delivery' | 'local'>('delivery')
   const [loading, setLoading] = useState(false)
+  const [previousAddresses, setPreviousAddresses] = useState<{
+    customerAddress: string
+    addressNumber: string | null
+    reference: string | null
+    customerLat: number | null
+    customerLng: number | null
+  }[]>([])
 
   useEffect(() => {
     fetchProducts()
@@ -63,8 +70,20 @@ export function QuickOrderPanel({ contact }: Props) {
     if (contact) {
       setCustomerName(contact.name || '')
       setCustomerPhone(contact.phone || '')
+      // Fetch previous addresses for this customer
+      fetchPreviousAddresses(contact.phone)
     }
   }, [contact])
+
+  const fetchPreviousAddresses = async (phone: string) => {
+    try {
+      const res = await fetch(`/api/admin/orders/addresses?phone=${encodeURIComponent(phone)}`)
+      if (res.ok) {
+        const data = await res.json()
+        setPreviousAddresses(data)
+      }
+    } catch { /* ignore */ }
+  }
 
   const fetchProducts = async () => {
     const res = await fetch('/api/admin/products?active=true')
@@ -392,6 +411,38 @@ export function QuickOrderPanel({ contact }: Props) {
               <label className="label flex items-center gap-1">
                 <MapPin className="w-4 h-4" /> Endereço de Entrega
               </label>
+
+              {/* Previous addresses */}
+              {previousAddresses.length > 0 && (
+                <div className="space-y-1">
+                  <p className="text-xs text-gray-500 flex items-center gap-1">
+                    <History className="w-3 h-3" /> Endereços anteriores
+                  </p>
+                  {previousAddresses.map((addr, i) => (
+                    <button
+                      key={i}
+                      type="button"
+                      onClick={() => {
+                        const parts = addr.customerAddress.split(',').map((s: string) => s.trim())
+                        setAddressStreet(parts[0] || addr.customerAddress)
+                        setAddressNeighborhood(parts[1] || '')
+                        setAddressNumber(addr.addressNumber || '')
+                        setAddressReference(addr.reference || '')
+                        if (addr.customerLat && addr.customerLng) {
+                          setCustomerLat(addr.customerLat)
+                          setCustomerLng(addr.customerLng)
+                          setShowMap(true)
+                        }
+                      }}
+                      className="w-full text-left p-2 rounded-lg border border-gray-200 hover:border-primary-300 hover:bg-primary-50 transition-colors text-xs"
+                    >
+                      <span className="font-medium text-gray-800">{addr.customerAddress}</span>
+                      {addr.addressNumber && <span className="text-gray-500">, {addr.addressNumber}</span>}
+                      {addr.reference && <span className="text-gray-400 block">Ref: {addr.reference}</span>}
+                    </button>
+                  ))}
+                </div>
+              )}
 
               <input
                 type="text"

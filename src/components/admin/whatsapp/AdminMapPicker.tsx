@@ -53,6 +53,12 @@ export default function AdminMapPicker({ lat, lng, onChange }: Props) {
     markerRef.current = marker
     mapRef.current = map
 
+    // Force layout recalculation after modal renders
+    setTimeout(() => {
+      map.invalidateSize()
+      map.setView([lat, lng], 16)
+    }, 100)
+
     return () => {
       map.remove()
       mapRef.current = null
@@ -68,5 +74,5 @@ export default function AdminMapPicker({ lat, lng, onChange }: Props) {
     }
   }, [lat, lng])
 
-  return <div ref={containerRef} style={{ width: '100%', height: '100%' }} />
+  return <div ref={containerRef} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }} />
 }

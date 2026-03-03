@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
 import * as evo from '@/lib/evolution-api'
+import { sseBus } from '@/lib/sse-events'
 
 export async function POST(req: NextRequest) {
   const body = await req.json()
@@ -273,6 +274,9 @@ async function processOneMessage(
         : new Date(),
     },
   })
+
+  // ---- Push real-time SSE notification to connected browser clients ----
+  sseBus.publish({ type: 'new_message', contactId: contact.id, fromMe: isActuallyFromMe })
 }
 
 // =================== LID Resolution Cascade ===================

@@ -17,3 +17,22 @@ export async function POST(req: NextRequest) {
 
   return NextResponse.json(map)
 }
+
+// GET handler — accepts ?ids=id1,id2,... (used by order history page)
+export async function GET(req: NextRequest) {
+  const { searchParams } = new URL(req.url)
+  const idsParam = searchParams.get('ids') || ''
+  const ids = idsParam.split(',').filter(Boolean)
+
+  if (!ids.length) return NextResponse.json({})
+
+  const orders = await prisma.order.findMany({
+    where: { id: { in: ids } },
+    select: { id: true, status: true, pixConfirmed: true },
+  })
+
+  const map: Record<string, { status: string; pixConfirmed: boolean }> = {}
+  orders.forEach((o) => (map[o.id] = { status: o.status, pixConfirmed: o.pixConfirmed }))
+
+  return NextResponse.json(map)
+}

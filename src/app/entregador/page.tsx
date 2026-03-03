@@ -61,6 +61,32 @@ export default function EntregadorPage() {
   const watchIdRef = useRef<number | null>(null)
   const prevOrderIdsRef = useRef('')
   const lastPosSentRef = useRef<string>('')
+  const wakeLockRef = useRef<WakeLockSentinel | null>(null)
+
+  // ── Wake Lock: keep screen on for delivery drivers ─────────────────────
+  useEffect(() => {
+    const requestWakeLock = async () => {
+      try {
+        if ('wakeLock' in navigator) {
+          wakeLockRef.current = await navigator.wakeLock.request('screen')
+        }
+      } catch {
+        // Wake Lock not supported or permission denied — ignore
+      }
+    }
+    requestWakeLock()
+
+    // Re-acquire wake lock when page becomes visible
+    const onVisChange = () => {
+      if (document.visibilityState === 'visible') requestWakeLock()
+    }
+    document.addEventListener('visibilitychange', onVisChange)
+
+    return () => {
+      wakeLockRef.current?.release().catch(() => {})
+      document.removeEventListener('visibilitychange', onVisChange)
+    }
+  }, [])
 
   // ── Fetch orders ─────────────────────────────────────────────────────────
   const fetchOrders = useCallback(async () => {
@@ -84,12 +110,17 @@ export default function EntregadorPage() {
       return
     }
 
-    const sendPosition = (lat: number, lng: number) => {
+    let lastSentTime = 0
+
+    const sendPosition = (lat: number, lng: number, force = false) => {
       setDriverPos({ lat, lng })
-      // Only send if position changed meaningfully (5th decimal = ~1m)
+      // Only send if position changed meaningfully (5th decimal = ~1m) OR every 30s to keep alive
       const key = `${lat.toFixed(5)},${lng.toFixed(5)}`
-      if (key === lastPosSentRef.current) return
+      const now = Date.now()
+      const elapsed = now - lastSentTime
+      if (!force && key === lastPosSentRef.current && elapsed < 30000) return
       lastPosSentRef.current = key
+      lastSentTime = now
       fetch('/api/entregador/location', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -97,6 +128,7 @@ export default function EntregadorPage() {
       }).catch(() => {})
     }
 
+    // Primary: watchPosition for real-time updates
     watchIdRef.current = navigator.geolocation.watchPosition(
       (pos) => sendPosition(pos.coords.latitude, pos.coords.longitude),
       (err) => {
@@ -109,10 +141,33 @@ export default function EntregadorPage() {
       { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }
     )
 
+    // Fallback: poll getCurrentPosition every 10s to combat background tab throttling
+    const fallbackIv = setInterval(() => {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => sendPosition(pos.coords.latitude, pos.coords.longitude, true),
+        () => {},
+        { enableHighAccuracy: true, maximumAge: 10000, timeout: 10000 }
+      )
+    }, 10000)
+
+    // Re-acquire position immediately when page becomes visible again
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        navigator.geolocation.getCurrentPosition(
+          (pos) => sendPosition(pos.coords.latitude, pos.coords.longitude, true),
+          () => {},
+          { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 }
+        )
+      }
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+
     return () => {
       if (watchIdRef.current !== null) {
         navigator.geolocation.clearWatch(watchIdRef.current)
       }
+      clearInterval(fallbackIv)
+      document.removeEventListener('visibilitychange', onVisibility)
     }
   }, [])
 

@@ -188,9 +188,22 @@ export default function DeliveryZoneMap({ zones, drawingMode, drawingColor, onPo
       vertexGroup = L.layerGroup().addTo(map)
 
       // Desenha polígonos das zonas existentes
+      const allBounds: LType.LatLngBounds[] = []
       for (const zone of zonesRef.current) {
         const c = parseGeometry(zone.geometry)
-        if (c.length >= 3) L.polygon(c, { color: zone.color, fillColor: zone.color, fillOpacity: 0.2, weight: 2 }).addTo(map)
+        if (c.length >= 3) {
+          const poly = L.polygon(c, { color: zone.color, fillColor: zone.color, fillOpacity: 0.2, weight: 2 }).addTo(map)
+          allBounds.push(poly.getBounds())
+        }
+      }
+
+      // Fit map to existing zones if any
+      if (allBounds.length > 0) {
+        const combined = allBounds[0]
+        for (let i = 1; i < allBounds.length; i++) {
+          combined.extend(allBounds[i])
+        }
+        map.fitBounds(combined, { padding: [30, 30] })
       }
 
       // ── Eventos do mapa ───────────────────────────────────────────────────

@@ -1,31 +1,40 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import dynamic from 'next/dynamic'
 import toast from 'react-hot-toast'
-import { ArrowLeft, ArrowRight, MapPin, CreditCard } from 'lucide-react'
+import { ArrowLeft, ArrowRight, MapPin, CreditCard, Navigation, PenLine, Clock, X, ChevronRight } from 'lucide-react'
 import { useCartStore } from '@/store/cart'
 import { useOrderHistoryStore } from '@/store/order-history'
+import { useAddressHistoryStore } from '@/store/address-history'
 import { PublicLayout } from '@/components/public/public-layout'
 import { formatCurrency } from '@/lib/utils'
 
 const PinConfirmMap = dynamic(() => import('@/components/public/PinConfirmMap'), { ssr: false })
 
 // Estágios do checkout
-// 'address'  → formulário de endereço
+// 'address'  → seleção/formulário de endereço
 // 'pin'      → mapa com pin arrastável para confirmar localização exata
 // 'payment'  → dados pessoais + pagamento
 type Stage = 'address' | 'pin' | 'payment'
+// Sub-modo do estágio 'address'
+type AddressMode = 'select' | 'gps' | 'manual'
 
 export default function CheckoutPage() {
   const router = useRouter()
   const { items, getSubtotal, clearCart } = useCartStore()
   const addOrder = useOrderHistoryStore((s) => s.addOrder)
+  const { addresses: savedAddresses, saveAddress } = useAddressHistoryStore()
 
-  const [stage, setStage]   = useState<Stage>('address')
-  const [loading, setLoading] = useState(false)
+  const [stage, setStage]         = useState<Stage>('address')
+  const [addressMode, setAddressMode] = useState<AddressMode>('select')
+  const [loading, setLoading]     = useState(false)
   const [pinLoading, setPinLoading] = useState(false)
+
+  // GPS
+  const [gpsLoading, setGpsLoading] = useState(false)
+  const gpsTriggeredRef = useRef(false)
 
   // Endereço
   const [address,       setAddress]       = useState('')
@@ -45,6 +54,7 @@ export default function CheckoutPage() {
   const [phone,         setPhone]         = useState('')
   const [observations,  setObservations]  = useState('')
   const [paymentMethod, setPaymentMethod] = useState('pix')
+  const [changeFor,     setChangeFor]     = useState('')
 
   // Cidade configurada pelo admin (aparece como aviso no checkout)
   const [cityContext, setCityContext] = useState('')
@@ -57,6 +67,57 @@ export default function CheckoutPage() {
       })
       .catch(() => {})
   }, [])
+
+  // ── GPS: pegar localização atual ──────────────────────────────────────────
+  const handleUseGPS = () => {
+    setAddressMode('gps')
+    gpsTriggeredRef.current = false
+  }
+
+  useEffect(() => {
+    if (addressMode !== 'gps' || gpsTriggeredRef.current) return
+    gpsTriggeredRef.current = true
+    if (!navigator.geolocation) {
+      toast.error('GPS não disponível neste dispositivo')
+      setAddressMode('select')
+      return
+    }
+    setGpsLoading(true)
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        const lat = pos.coords.latitude
+        const lng = pos.coords.longitude
+        setLatitude(lat)
+        setLongitude(lng)
+        // Reverse geocode to get street name
+        try {
+          const res = await fetch(`/api/public/geocode?lat=${lat}&lng=${lng}`)
+          if (res.ok) {
+            const data = await res.json()
+            setAddress(data.short || '')
+          }
+        } catch { /* ignore */ }
+        setGpsLoading(false)
+      },
+      (err) => {
+        console.warn('GPS error:', err)
+        toast.error('Não foi possível obter sua localização. Ative o GPS ou digite o endereço.')
+        setAddressMode('select')
+        setGpsLoading(false)
+      },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+    )
+  }, [addressMode])
+
+  // ── Usar endereço salvo ───────────────────────────────────────────────────
+  const handleSelectSavedAddress = (saved: (typeof savedAddresses)[0]) => {
+    setAddress(saved.address)
+    setAddressNumber(saved.addressNumber)
+    setReference(saved.reference)
+    setLatitude(saved.lat)
+    setLongitude(saved.lng)
+    setStage('pin')
+  }
 
   const subtotal    = getSubtotal()
   const deliveryFee = deliveryZone?.fee ?? 0
@@ -140,6 +201,7 @@ export default function CheckoutPage() {
           deliveryZoneId: deliveryZone?.id,
           deliveryFee,
           paymentMethod,
+          changeFor: paymentMethod === 'dinheiro' && changeFor ? parseFloat(changeFor) : null,
           items: items.map((item) => ({
             productId: item.productId,
             quantity:  item.quantity,
@@ -158,6 +220,17 @@ export default function CheckoutPage() {
           total:       data.total,
           createdAt:   new Date().toISOString(),
         })
+        // Save address to local history
+        if (address && latitude && longitude) {
+          saveAddress({
+            address,
+            addressNumber,
+            reference,
+            lat: latitude,
+            lng: longitude,
+            savedAt: new Date().toISOString(),
+          })
+        }
         clearCart()
         toast.success('Pedido realizado com sucesso!')
         router.push(paymentMethod === 'pix' ? `/pedido/${data.id}/pix` : `/pedido/${data.id}`)
@@ -181,17 +254,21 @@ export default function CheckoutPage() {
         {/* Voltar */}
         <button
           onClick={() => {
-            if (stage === 'address')  router.back()
-            if (stage === 'pin')      setStage('address')
-            if (stage === 'payment')  setStage('pin')
+            if (stage === 'address') {
+              if (addressMode !== 'select') { setAddressMode('select'); return }
+              router.back()
+            }
+            if (stage === 'pin')     setStage('address')
+            if (stage === 'payment') setStage('pin')
           }}
           className="flex items-center gap-2 text-gray-600 hover:text-primary-600 mb-4 transition-colors"
         >
           <ArrowLeft className="w-5 h-5" />
           <span>
-            {stage === 'address' ? 'Voltar ao carrinho' :
-             stage === 'pin'     ? 'Editar endereço' :
-                                   'Ajustar localização'}
+            {stage === 'address'
+              ? (addressMode !== 'select' ? 'Voltar' : 'Voltar ao carrinho')
+              : stage === 'pin'     ? 'Editar endereço'
+              : 'Ajustar localização'}
           </span>
         </button>
 
@@ -220,64 +297,226 @@ export default function CheckoutPage() {
         {/* ── Estágio 1: Endereço ──────────────────────────────────────────── */}
         {stage === 'address' && (
           <div className="space-y-4">
-            <div className="card">
-              <h2 className="text-lg font-bold text-gray-900 flex items-center gap-2 mb-4">
-                <MapPin className="w-5 h-5 text-primary-600" />
-                Endereço de Entrega
-              </h2>
-              <div className="space-y-3">
-                <div>
-                  <label className="label">Endereço</label>
-                  <input
-                    type="text"
-                    value={address}
-                    onChange={(e) => setAddress(e.target.value)}
-                    onKeyDown={(e) => e.key === 'Enter' && handleContinueToPin()}
-                    placeholder="Ex: Av. Boa Vista, Jardim Eldorado"
-                    className="input"
-                  />
-                  {cityContext && (
-                    <p className="mt-1.5 text-xs text-gray-400 flex items-center gap-1">
-                      <MapPin className="w-3 h-3" />
-                      Cidade de entrega: <strong className="text-gray-500">{cityContext}</strong> — não precisa digitar
-                    </p>
-                  )}
-                  {addressError && (
-                    <p className="text-sm text-red-600 mt-1">{addressError}</p>
-                  )}
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="label">Número</label>
-                    <input
-                      type="text"
-                      value={addressNumber}
-                      onChange={(e) => setAddressNumber(e.target.value)}
-                      placeholder="818"
-                      className="input"
-                    />
-                  </div>
-                  <div>
-                    <label className="label">Ponto de Referência</label>
-                    <input
-                      type="text"
-                      value={reference}
-                      onChange={(e) => setReference(e.target.value)}
-                      placeholder="Próximo ao..."
-                      className="input"
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
 
-            <button
-              onClick={handleContinueToPin}
-              disabled={loading}
-              className="btn-primary w-full py-3 text-base flex items-center justify-center gap-2 disabled:opacity-60"
-            >
-              {loading ? 'Buscando endereço...' : (<>Continuar <ArrowRight className="w-5 h-5" /></>)}
-            </button>
+            {/* ── sub-modo: selecionar ── */}
+            {addressMode === 'select' && (
+              <>
+                {/* Endereços salvos */}
+                {savedAddresses.length > 0 && (
+                  <div className="card">
+                    <h2 className="text-base font-bold text-gray-900 flex items-center gap-2 mb-3">
+                      <Clock className="w-4 h-4 text-primary-600" />
+                      Endereços anteriores
+                    </h2>
+                    <div className="space-y-2">
+                      {savedAddresses.map((saved, i) => (
+                        <button
+                          key={i}
+                          onClick={() => handleSelectSavedAddress(saved)}
+                          className="w-full flex items-start gap-3 p-3 rounded-lg border border-gray-200 hover:border-primary-400 hover:bg-primary-50 transition-colors text-left group"
+                        >
+                          <MapPin className="w-4 h-4 text-gray-400 group-hover:text-primary-500 mt-0.5 shrink-0" />
+                          <div className="flex-1 min-w-0">
+                            <p className="text-sm font-medium text-gray-800 truncate">
+                              {saved.address}{saved.addressNumber ? `, ${saved.addressNumber}` : ''}
+                            </p>
+                            {saved.reference && (
+                              <p className="text-xs text-gray-500 truncate">{saved.reference}</p>
+                            )}
+                          </div>
+                          <ChevronRight className="w-4 h-4 text-gray-300 group-hover:text-primary-400 shrink-0 mt-0.5" />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Novo endereço */}
+                <div className="card">
+                  <h2 className="text-base font-bold text-gray-900 flex items-center gap-2 mb-3">
+                    <MapPin className="w-4 h-4 text-primary-600" />
+                    {savedAddresses.length > 0 ? 'Novo endereço' : 'Endereço de Entrega'}
+                  </h2>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <button
+                      onClick={handleUseGPS}
+                      className="flex items-center gap-3 p-4 rounded-xl border-2 border-dashed border-primary-300 bg-primary-50 hover:bg-primary-100 hover:border-primary-500 transition-colors text-left"
+                    >
+                      <div className="w-10 h-10 rounded-full bg-primary-600 flex items-center justify-center shrink-0">
+                        <Navigation className="w-5 h-5 text-white" />
+                      </div>
+                      <div>
+                        <p className="text-sm font-semibold text-primary-700">Usar minha localização</p>
+                        <p className="text-xs text-primary-500">GPS atual do celular</p>
+                      </div>
+                    </button>
+                    <button
+                      onClick={() => setAddressMode('manual')}
+                      className="flex items-center gap-3 p-4 rounded-xl border-2 border-dashed border-gray-300 bg-gray-50 hover:bg-gray-100 hover:border-gray-400 transition-colors text-left"
+                    >
+                      <div className="w-10 h-10 rounded-full bg-gray-600 flex items-center justify-center shrink-0">
+                        <PenLine className="w-5 h-5 text-white" />
+                      </div>
+                      <div>
+                        <p className="text-sm font-semibold text-gray-700">Digitar endereço</p>
+                        <p className="text-xs text-gray-500">Rua, número e referência</p>
+                      </div>
+                    </button>
+                  </div>
+                </div>
+              </>
+            )}
+
+            {/* ── sub-modo: GPS ── */}
+            {addressMode === 'gps' && (
+              <div className="space-y-4">
+                <div className="card">
+                  <div className="flex items-center justify-between mb-4">
+                    <h2 className="text-base font-bold text-gray-900 flex items-center gap-2">
+                      <Navigation className="w-4 h-4 text-primary-600" />
+                      Minha localização
+                    </h2>
+                    <button onClick={() => { setAddressMode('select'); setGpsLoading(false) }}
+                      className="text-gray-400 hover:text-gray-600">
+                      <X className="w-5 h-5" />
+                    </button>
+                  </div>
+
+                  {gpsLoading ? (
+                    <div className="flex flex-col items-center justify-center py-8 gap-3">
+                      <div className="w-12 h-12 rounded-full bg-primary-100 flex items-center justify-center">
+                        <Navigation className="w-6 h-6 text-primary-600 animate-pulse" />
+                      </div>
+                      <p className="text-sm text-gray-500">Obtendo sua localização GPS…</p>
+                      <p className="text-xs text-gray-400">Aguarde ou permita o acesso à localização</p>
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      <div>
+                        <label className="label">Endereço detectado</label>
+                        <input
+                          type="text"
+                          value={address}
+                          onChange={(e) => setAddress(e.target.value)}
+                          placeholder="Rua detectada pelo GPS"
+                          className="input"
+                        />
+                        {latitude && longitude && (
+                          <p className="mt-1 text-xs text-green-600 flex items-center gap-1">
+                            <Navigation className="w-3 h-3" />
+                            GPS obtido com sucesso
+                          </p>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <label className="label">Número</label>
+                          <input
+                            type="text"
+                            value={addressNumber}
+                            onChange={(e) => setAddressNumber(e.target.value)}
+                            placeholder="Nº"
+                            className="input"
+                            autoFocus
+                          />
+                        </div>
+                        <div>
+                          <label className="label">Ponto de Referência</label>
+                          <input
+                            type="text"
+                            value={reference}
+                            onChange={(e) => setReference(e.target.value)}
+                            placeholder="Próximo ao..."
+                            className="input"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {!gpsLoading && latitude && longitude && (
+                  <button
+                    onClick={() => setStage('pin')}
+                    className="btn-primary w-full py-3 text-base flex items-center justify-center gap-2"
+                  >
+                    Confirmar no mapa <ArrowRight className="w-5 h-5" />
+                  </button>
+                )}
+              </div>
+            )}
+
+            {/* ── sub-modo: manual ── */}
+            {addressMode === 'manual' && (
+              <div className="space-y-4">
+                <div className="card">
+                  <div className="flex items-center justify-between mb-4">
+                    <h2 className="text-base font-bold text-gray-900 flex items-center gap-2">
+                      <PenLine className="w-4 h-4 text-primary-600" />
+                      Digitar Endereço
+                    </h2>
+                    <button onClick={() => setAddressMode('select')}
+                      className="text-gray-400 hover:text-gray-600">
+                      <X className="w-5 h-5" />
+                    </button>
+                  </div>
+                  <div className="space-y-3">
+                    <div>
+                      <label className="label">Endereço</label>
+                      <input
+                        type="text"
+                        value={address}
+                        onChange={(e) => setAddress(e.target.value)}
+                        onKeyDown={(e) => e.key === 'Enter' && handleContinueToPin()}
+                        placeholder="Ex: Av. Boa Vista, Jardim Eldorado"
+                        className="input"
+                        autoFocus
+                      />
+                      {cityContext && (
+                        <p className="mt-1.5 text-xs text-gray-400 flex items-center gap-1">
+                          <MapPin className="w-3 h-3" />
+                          Cidade de entrega: <strong className="text-gray-500">{cityContext}</strong> — não precisa digitar
+                        </p>
+                      )}
+                      {addressError && (
+                        <p className="text-sm text-red-600 mt-1">{addressError}</p>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="label">Número</label>
+                        <input
+                          type="text"
+                          value={addressNumber}
+                          onChange={(e) => setAddressNumber(e.target.value)}
+                          placeholder="818"
+                          className="input"
+                        />
+                      </div>
+                      <div>
+                        <label className="label">Ponto de Referência</label>
+                        <input
+                          type="text"
+                          value={reference}
+                          onChange={(e) => setReference(e.target.value)}
+                          placeholder="Próximo ao..."
+                          className="input"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <button
+                  onClick={handleContinueToPin}
+                  disabled={loading}
+                  className="btn-primary w-full py-3 text-base flex items-center justify-center gap-2 disabled:opacity-60"
+                >
+                  {loading ? 'Buscando endereço...' : (<>Continuar <ArrowRight className="w-5 h-5" /></>)}
+                </button>
+              </div>
+            )}
+
           </div>
         )}
 
@@ -371,6 +610,28 @@ export default function CheckoutPage() {
                       </button>
                     ))}
                   </div>
+                  {paymentMethod === 'dinheiro' && (
+                    <div className="mt-3">
+                      <label className="label">Troco para</label>
+                      <input
+                        type="number"
+                        value={changeFor}
+                        onChange={(e) => setChangeFor(e.target.value)}
+                        placeholder={`Ex: ${Math.ceil(total / 10) * 10}`}
+                        className="input"
+                        min={total}
+                        step="0.01"
+                      />
+                      {changeFor && parseFloat(changeFor) > total && (
+                        <p className="text-xs text-gray-500 mt-1">
+                          Troco: <span className="font-bold text-primary-600">{formatCurrency(parseFloat(changeFor) - total)}</span>
+                        </p>
+                      )}
+                      {changeFor && parseFloat(changeFor) <= total && (
+                        <p className="text-xs text-green-600 mt-1">Sem troco necessário</p>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
             </div>

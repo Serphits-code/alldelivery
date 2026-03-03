@@ -152,6 +152,7 @@ model Order {
   // Payment
   paymentMethod   PaymentMethod @default(pix)
   pixConfirmed    Boolean       @default(false)
+  changeFor       Float?        // Troco para (dinheiro) — valor que o cliente vai pagar
 
   // Totals
   subtotal        Float

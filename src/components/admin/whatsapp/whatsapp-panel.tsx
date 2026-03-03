@@ -36,6 +36,9 @@ interface Message {
 interface Props {
   onSelectContact: (contact: { id: string; name: string | null; phone: string }) => void
   selectedContactId: string | null
+  prefillPhone?: string
+  prefillMessage?: string
+  onPrefillConsumed?: () => void
 }
 
 // ===================== Audio Player Component =====================
@@ -119,7 +122,7 @@ function AudioPlayer({ src, fromMe }: { src: string; fromMe: boolean }) {
 
 // ===================== Main Panel =====================
 
-export function WhatsAppPanel({ onSelectContact, selectedContactId }: Props) {
+export function WhatsAppPanel({ onSelectContact, selectedContactId, prefillPhone, prefillMessage, onPrefillConsumed }: Props) {
   const [contacts, setContacts] = useState<Contact[]>([])
   const [messages, setMessages] = useState<Message[]>([])
   const [activeContact, setActiveContact] = useState<Contact | null>(null)
@@ -192,12 +195,48 @@ export function WhatsAppPanel({ onSelectContact, selectedContactId }: Props) {
       await Promise.all([fetchContacts(), fetchInstances()])
       syncContacts()
     })()
+
+    // Polling fallback (backup if SSE drops)
     const interval = setInterval(() => {
       fetchContacts()
       fetchInstances()
     }, 8000)
+
+    // ---- SSE: real-time push from webhook ----
+    let es: EventSource | null = null
+    let sseRetryTimeout: ReturnType<typeof setTimeout> | null = null
+
+    const connectSSE = () => {
+      es = new EventSource('/api/whatsapp/events')
+
+      es.addEventListener('new_message', (e) => {
+        try {
+          const payload = JSON.parse(e.data) as { contactId: string; fromMe: boolean }
+          // Refresh active contact messages immediately
+          if (activeContactRef.current?.id === payload.contactId) {
+            fetchMessages(payload.contactId)
+          }
+          // Always refresh contacts list to update unread counts + order
+          fetchContacts()
+        } catch {}
+      })
+
+      es.addEventListener('contact_update', () => { fetchContacts() })
+      es.addEventListener('connection_update', () => { fetchInstances() })
+
+      es.onerror = () => {
+        es?.close()
+        // Reconnect after 3s
+        sseRetryTimeout = setTimeout(connectSSE, 3000)
+      }
+    }
+
+    connectSSE()
+
     return () => {
       clearInterval(interval)
+      if (sseRetryTimeout) clearTimeout(sseRetryTimeout)
+      es?.close()
       if (qrPollRef.current) clearInterval(qrPollRef.current)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -206,13 +245,35 @@ export function WhatsAppPanel({ onSelectContact, selectedContactId }: Props) {
   useEffect(() => {
     if (activeContact) {
       fetchMessages(activeContact.id)
+      // Reduced polling interval — SSE handles real-time, polling is safety net
       const interval = setInterval(() => {
         if (activeContactRef.current) fetchMessages(activeContactRef.current.id)
-      }, 3000)
+      }, 5000)
       return () => clearInterval(interval)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeContact?.id])
+
+  // Handle prefill from PIX card click
+  useEffect(() => {
+    if (!prefillPhone || !prefillMessage) return
+    // Find the contact by phone number (last 8 digits match)
+    const cleanPhone = prefillPhone.replace(/\D/g, '')
+    const match = contacts.find((c) => {
+      const cp = c.phone.replace(/\D/g, '')
+      return cp.endsWith(cleanPhone.slice(-8)) || cleanPhone.endsWith(cp.slice(-8))
+    })
+    if (match) {
+      handleSelectContact(match)
+      setNewMessage(prefillMessage)
+      onPrefillConsumed?.()
+    } else {
+      // Contact not in list — still prefill message
+      setNewMessage(prefillMessage)
+      onPrefillConsumed?.()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prefillPhone, prefillMessage, contacts.length])
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })

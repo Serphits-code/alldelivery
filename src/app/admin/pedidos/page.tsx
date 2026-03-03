@@ -25,6 +25,7 @@ interface Order {
   observations: string | null
   paymentMethod: string
   pixConfirmed: boolean
+  changeFor: number | null
   subtotal: number
   deliveryFee: number
   total: number
@@ -224,18 +225,19 @@ export default function OrdersKanbanPage() {
                     {/* Header */}
                     <div className="flex items-center justify-between mb-2">
                       <span className="font-bold text-gray-900">#{order.orderNumber}</span>
-                      <div className="flex items-center gap-1">
-                        {order.paymentMethod === 'pix' && !order.pixConfirmed && (
-                          <button
-                            onClick={() => confirmPix(order.id)}
-                            className="badge bg-yellow-100 text-yellow-800 animate-pulse cursor-pointer hover:bg-yellow-200"
-                          >
-                            PIX ⏳
-                          </button>
-                        )}
-                        {order.paymentMethod === 'pix' && order.pixConfirmed && (
-                          <span className="badge bg-green-100 text-green-800">PIX ✓</span>
-                        )}
+                      <div className="flex items-center gap-1 flex-wrap justify-end">
+                        {/* Payment method badge (always shown) */}
+                        <span className={`badge text-xs ${
+                          order.paymentMethod === 'pix' ? (order.pixConfirmed ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800 animate-pulse') :
+                          order.paymentMethod === 'dinheiro' ? 'bg-amber-100 text-amber-800' :
+                          'bg-blue-100 text-blue-800'
+                        }`}>
+                          {order.paymentMethod === 'pix' && !order.pixConfirmed && 'PIX ⏳'}
+                          {order.paymentMethod === 'pix' && order.pixConfirmed && 'PIX ✓'}
+                          {order.paymentMethod === 'dinheiro' && '💵 Dinheiro'}
+                          {order.paymentMethod === 'cartao_credito' && '💳 Crédito'}
+                          {order.paymentMethod === 'cartao_debito' && '💳 Débito'}
+                        </span>
                         {order.type === 'local' && (
                           <span className="badge bg-blue-100 text-blue-800">Local</span>
                         )}
@@ -246,6 +248,16 @@ export default function OrdersKanbanPage() {
                         )}
                       </div>
                     </div>
+
+                    {/* Troco info for dinheiro */}
+                    {order.paymentMethod === 'dinheiro' && order.changeFor && order.changeFor > order.total && (
+                      <div className="bg-amber-50 border border-amber-200 rounded-lg px-3 py-1.5 mb-2 text-xs">
+                        <span className="text-amber-700">Troco para {formatCurrency(order.changeFor)}</span>
+                        <span className="font-bold text-amber-900 ml-1">
+                          → Dar {formatCurrency(order.changeFor - order.total)} de troco
+                        </span>
+                      </div>
+                    )}
 
                     {/* Customer */}
                     <p className="font-medium text-sm text-gray-900">{order.customerName}</p>

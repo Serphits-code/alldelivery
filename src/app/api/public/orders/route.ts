@@ -21,6 +21,7 @@ export async function POST(req: NextRequest) {
     items,
     deliveryFee = 0,
     observations,
+    changeFor,
   } = body
 
   const lat = latitude ?? customerLat
@@ -42,9 +43,9 @@ export async function POST(req: NextRequest) {
         if (extra) {
           itemPrice += extra.price * (ext.quantity || 1)
           extras.push({
-            extraId: extra.id,
+            extra: { connect: { id: extra.id } },
             quantity: ext.quantity || 1,
-            price: extra.price,   // campo correto no schema: OrderItemExtra.price
+            price: extra.price,
           })
         }
       }
@@ -52,7 +53,7 @@ export async function POST(req: NextRequest) {
 
     subtotal += itemPrice * item.quantity
     orderItems.push({
-      productId: product.id,
+      product: { connect: { id: product.id } },
       quantity: item.quantity,
       unitPrice: product.price,
       totalPrice: itemPrice * item.quantity,
@@ -82,6 +83,7 @@ export async function POST(req: NextRequest) {
       total,
       status: 'novo',
       observations: observations || '',
+      changeFor: changeFor ? parseFloat(String(changeFor)) : null,
       items: { create: orderItems },
     },
     include: { items: true },

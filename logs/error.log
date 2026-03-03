@@ -1,0 +1,45 @@
+2026-03-03T12:30:26: [Webhook] Instance "alldelivery" not found in DB. Event: messages.upsert
+2026-03-03T12:30:31: [Webhook] Instance "alldelivery" not found in DB. Event: messages.update
+ReferenceError: location is not defined
+    at y (/var/www/alldelivery/node_modules/next/dist/compiled/next-server/app-page.runtime.prod.js:2:176175)
+    at /var/www/alldelivery/node_modules/next/dist/compiled/next-server/app-page.runtime.prod.js:2:177161
+    at t.startTransition (/var/www/alldelivery/node_modules/next/dist/compiled/next-server/app-page.runtime.prod.js:2:169349)
+    at Object.push (/var/www/alldelivery/node_modules/next/dist/compiled/next-server/app-page.runtime.prod.js:2:177149)
+    at s (/var/www/alldelivery/.next/server/app/checkout/page.js:2:11046)
+    at n3 (/var/www/alldelivery/node_modules/next/dist/compiled/next-server/app-page.runtime.prod.js:2:82831)
+    at n6 (/var/www/alldelivery/node_modules/next/dist/compiled/next-server/app-page.runtime.prod.js:2:84601)
+    at n5 (/var/www/alldelivery/node_modules/next/dist/compiled/next-server/app-page.runtime.prod.js:2:104801)
+    at n7 (/var/www/alldelivery/node_modules/next/dist/compiled/next-server/app-page.runtime.prod.js:2:102219)
+    at n8 (/var/www/alldelivery/node_modules/next/dist/compiled/next-server/app-page.runtime.prod.js:2:83183)
+2026-03-03T13:14:24: ReferenceError: location is not defined
+    at s (.next/server/app/checkout/page.js:2:11046)
+2026-03-03T13:14:24:  ⨯ uncaughtException:  ReferenceError: location is not defined
+    at s (.next/server/app/checkout/page.js:2:11046)
+2026-03-03T13:16:07: SyntaxError: Unterminated string in JSON at position 199 (line 8 column 28)
+    at JSON.parse (<anonymous>)
+    at async y (.next/server/app/api/whatsapp/webhook/route.js:1:1096)
+    at async k (.next/server/app/api/whatsapp/webhook/route.js:1:10729)
+2026-03-03T13:20:09: [VROOM] Unreachable: fetch failed
+2026-03-03T13:21:25: [VROOM] Unreachable: fetch failed
+2026-03-03T13:21:39: [VROOM] Unreachable: fetch failed
+2026-03-03T13:21:58: [VROOM] Unreachable: fetch failed
+2026-03-03T13:23:02: [VROOM] Unreachable: fetch failed
+2026-03-03T13:25:00: [VROOM] Unreachable: fetch failed
+2026-03-03T13:25:15: [VROOM] Unreachable: fetch failed
+2026-03-03T13:25:26: [VROOM] Unreachable: fetch failed
+2026-03-03T13:25:40: [VROOM] Unreachable: fetch failed
+2026-03-03T13:25:55: [VROOM] Unreachable: fetch failed
+2026-03-03T13:26:00: [VROOM] Unreachable: fetch failed
+2026-03-03T13:26:05: [VROOM] Unreachable: fetch failed
+2026-03-03T13:44:26: [VROOM] Unreachable: fetch failed
+2026-03-03T13:44:47: [VROOM] Unreachable: fetch failed
+2026-03-03T13:44:57: [VROOM] Unreachable: fetch failed
+2026-03-03T13:45:07: [VROOM] Unreachable: fetch failed
+2026-03-03T14:12:36: [VROOM] Unreachable: fetch failed
+2026-03-03T14:12:41: [VROOM] Unreachable: fetch failed
+2026-03-03T14:14:46: [VROOM] Unreachable: fetch failed
+2026-03-03T14:15:16: [VROOM] Unreachable: fetch failed
+2026-03-03T14:15:21: [VROOM] Unreachable: fetch failed
+2026-03-03T14:19:53: [VROOM] Unreachable: fetch failed
+2026-03-03T14:20:29: [VROOM] Unreachable: fetch failed
+2026-03-03T15:11:50: [VROOM] Unreachable: fetch failed

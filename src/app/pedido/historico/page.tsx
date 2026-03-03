@@ -21,8 +21,9 @@ export default function OrderHistoryPage() {
         const res = await fetch(`/api/public/orders/statuses?ids=${ids}`)
         if (res.ok) {
           const data = await res.json()
-          Object.entries(data).forEach(([id, status]) => {
-            updateStatus(id, status as string)
+          Object.entries(data).forEach(([id, info]) => {
+            const statusInfo = info as { status: string; pixConfirmed?: boolean }
+            updateStatus(id, statusInfo.status)
           })
         }
       } catch {

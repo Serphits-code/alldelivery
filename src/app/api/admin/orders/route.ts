@@ -11,6 +11,7 @@ export async function GET(req: NextRequest) {
   const orders = await prisma.order.findMany({
     where,
     include: {
+      comanda: { select: { number: true } },
       items: {
         include: {
           product: { select: { name: true } },
@@ -57,9 +58,9 @@ export async function POST(req: NextRequest) {
         if (extra) {
           itemPrice += extra.price * (ext.quantity || 1)
           extras.push({
-            extraId: extra.id,
+            extra: { connect: { id: extra.id } },
             quantity: ext.quantity || 1,
-            unitPrice: extra.price,
+            price: extra.price,
           })
         }
       }
@@ -69,7 +70,7 @@ export async function POST(req: NextRequest) {
     subtotal += itemTotal
 
     orderItems.push({
-      productId: product.id,
+      product: { connect: { id: product.id } },
       quantity: item.quantity,
       unitPrice: product.price,
       observations: item.observations || '',

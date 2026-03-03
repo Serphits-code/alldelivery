@@ -69,7 +69,7 @@ export default function OrderTrackingPage() {
 
   const fetchDriverLocation = async () => {
     try {
-      const res = await fetch('/api/public/driver-location', { cache: 'no-store' })
+      const res = await fetch(`/api/public/driver-location?t=${Date.now()}`)
       if (res.ok) setDriverLocation(await res.json())
     } catch {
       // ignore
@@ -79,7 +79,7 @@ export default function OrderTrackingPage() {
   useEffect(() => {
     fetchOrder()
 
-    // Start fast polling (5s) immediately; will be cancelled if not em_rota
+    // Poll order status every 5s
     pollRef.current = setInterval(async () => {
       await fetchOrder()
     }, 5000)
@@ -90,11 +90,11 @@ export default function OrderTrackingPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params.id])
 
-  // Poll driver location every 5s only when em_rota
+  // Poll driver location every 3s when em_rota (faster for better tracking UX)
   useEffect(() => {
     if (order?.status !== 'em_rota') return
     fetchDriverLocation()
-    const iv = setInterval(fetchDriverLocation, 5000)
+    const iv = setInterval(fetchDriverLocation, 3000)
     return () => clearInterval(iv)
   }, [order?.status])
 

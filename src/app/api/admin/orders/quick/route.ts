@@ -33,7 +33,7 @@ export async function POST(req: NextRequest) {
         if (extra) {
           itemPrice += extra.price * (ext.quantity || 1)
           extras.push({
-            extraId: extra.id,
+            extra: { connect: { id: extra.id } },
             quantity: ext.quantity || 1,
             price: extra.price,
           })
@@ -43,7 +43,7 @@ export async function POST(req: NextRequest) {
 
     subtotal += itemPrice * item.quantity
     orderItems.push({
-      productId: product.id,
+      product: { connect: { id: product.id } },
       quantity: item.quantity,
       unitPrice: product.price,
       observations: item.observations || '',

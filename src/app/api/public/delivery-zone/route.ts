@@ -22,8 +22,7 @@ export async function GET(req: NextRequest) {
 
       if (pointInPolygon([lat, lng], polygon)) {
         return NextResponse.json({
-          zone: zone.name,
-          fee: zone.fee,
+          zone: { id: zone.id, name: zone.name, fee: zone.fee },
           found: true,
         })
       }
