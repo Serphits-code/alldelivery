@@ -34,6 +34,7 @@ export default function CheckoutPage() {
 
   // GPS
   const [gpsLoading, setGpsLoading] = useState(false)
+  const [fromGPS, setFromGPS] = useState(false)
   const gpsTriggeredRef = useRef(false)
 
   // Endereço
@@ -89,7 +90,7 @@ export default function CheckoutPage() {
         const lng = pos.coords.longitude
         setLatitude(lat)
         setLongitude(lng)
-        // Reverse geocode to get street name
+        // Reverse geocode — apenas sugestão, usuário vai confirmar/editar
         try {
           const res = await fetch(`/api/public/geocode?lat=${lat}&lng=${lng}`)
           if (res.ok) {
@@ -97,7 +98,11 @@ export default function CheckoutPage() {
             setAddress(data.short || '')
           }
         } catch { /* ignore */ }
+        // Vai direto para o mapa — usuário preenche rua/número lá
         setGpsLoading(false)
+        setFromGPS(true)
+        setAddressMode('select')
+        setStage('pin')
       },
       (err) => {
         console.warn('GPS error:', err)
@@ -116,6 +121,7 @@ export default function CheckoutPage() {
     setReference(saved.reference)
     setLatitude(saved.lat)
     setLongitude(saved.lng)
+    setFromGPS(false)
     setStage('pin')
   }
 
@@ -159,6 +165,17 @@ export default function CheckoutPage() {
   // ── Estágio 'pin' → 'payment' ─────────────────────────────────────────────
   // Recebe as coordenadas finais (após arrastar), verifica zona e avança
   const handlePinConfirm = async (lat: number, lng: number) => {
+    // Quando vem do GPS, exige nome da rua e número preenchidos
+    if (fromGPS) {
+      if (!address.trim()) {
+        toast.error('Preencha o nome da rua')
+        return
+      }
+      if (!addressNumber.trim()) {
+        toast.error('Preencha o número da residência')
+        return
+      }
+    }
     setLatitude(lat)
     setLongitude(lng)
     setPinLoading(true)
@@ -258,7 +275,19 @@ export default function CheckoutPage() {
               if (addressMode !== 'select') { setAddressMode('select'); return }
               router.back()
             }
-            if (stage === 'pin')     setStage('address')
+            if (stage === 'pin') {
+              setStage('address')
+              if (fromGPS) {
+                // Volta para seleção limpa — GPS será refeito se necessário
+                setFromGPS(false)
+                setAddress('')
+                setAddressNumber('')
+                setReference('')
+                setLatitude(null)
+                setLongitude(null)
+                setAddressMode('select')
+              }
+            }
             if (stage === 'payment') setStage('pin')
           }}
           className="flex items-center gap-2 text-gray-600 dark:text-gray-400 hover:text-primary-600 mb-4 transition-colors"
@@ -267,7 +296,8 @@ export default function CheckoutPage() {
           <span>
             {stage === 'address'
               ? (addressMode !== 'select' ? 'Voltar' : 'Voltar ao carrinho')
-              : stage === 'pin'     ? 'Editar endereço'
+              : stage === 'pin'
+                ? (fromGPS ? 'Refazer GPS' : 'Editar endereço')
               : 'Ajustar localização'}
           </span>
         </button>
@@ -367,82 +397,28 @@ export default function CheckoutPage() {
               </>
             )}
 
-            {/* ── sub-modo: GPS ── */}
+            {/* ── sub-modo: GPS — apenas spinner enquanto busca coordenadas ── */}
             {addressMode === 'gps' && (
               <div className="space-y-4">
                 <div className="card">
                   <div className="flex items-center justify-between mb-4">
                     <h2 className="text-base font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2">
                       <Navigation className="w-4 h-4 text-primary-600" />
-                      Minha localização
+                      Obtendo localização…
                     </h2>
                     <button onClick={() => { setAddressMode('select'); setGpsLoading(false) }}
                       className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300">
                       <X className="w-5 h-5" />
                     </button>
                   </div>
-
-                  {gpsLoading ? (
-                    <div className="flex flex-col items-center justify-center py-8 gap-3">
-                      <div className="w-12 h-12 rounded-full bg-primary-100 flex items-center justify-center">
-                        <Navigation className="w-6 h-6 text-primary-600 animate-pulse" />
-                      </div>
-                      <p className="text-sm text-gray-500 dark:text-gray-400">Obtendo sua localização GPS…</p>
-                      <p className="text-xs text-gray-400 dark:text-gray-500">Aguarde ou permita o acesso à localização</p>
+                  <div className="flex flex-col items-center justify-center py-8 gap-3">
+                    <div className="w-12 h-12 rounded-full bg-primary-100 dark:bg-primary-900/30 flex items-center justify-center">
+                      <Navigation className="w-6 h-6 text-primary-600 animate-pulse" />
                     </div>
-                  ) : (
-                    <div className="space-y-3">
-                      <div>
-                        <label className="label">Endereço detectado</label>
-                        <input
-                          type="text"
-                          value={address}
-                          onChange={(e) => setAddress(e.target.value)}
-                          placeholder="Rua detectada pelo GPS"
-                          className="input"
-                        />
-                        {latitude && longitude && (
-                          <p className="mt-1 text-xs text-green-600 flex items-center gap-1">
-                            <Navigation className="w-3 h-3" />
-                            GPS obtido com sucesso
-                          </p>
-                        )}
-                      </div>
-                      <div className="grid grid-cols-2 gap-3">
-                        <div>
-                          <label className="label">Número</label>
-                          <input
-                            type="text"
-                            value={addressNumber}
-                            onChange={(e) => setAddressNumber(e.target.value)}
-                            placeholder="Nº"
-                            className="input"
-                            autoFocus
-                          />
-                        </div>
-                        <div>
-                          <label className="label">Ponto de Referência</label>
-                          <input
-                            type="text"
-                            value={reference}
-                            onChange={(e) => setReference(e.target.value)}
-                            placeholder="Próximo ao..."
-                            className="input"
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  )}
+                    <p className="text-sm text-gray-500 dark:text-gray-400">Obtendo sua localização GPS…</p>
+                    <p className="text-xs text-gray-400 dark:text-gray-500">Aguarde ou permita o acesso à localização</p>
+                  </div>
                 </div>
-
-                {!gpsLoading && latitude && longitude && (
-                  <button
-                    onClick={() => setStage('pin')}
-                    className="btn-primary w-full py-3 text-base flex items-center justify-center gap-2"
-                  >
-                    Confirmar no mapa <ArrowRight className="w-5 h-5" />
-                  </button>
-                )}
               </div>
             )}
 
@@ -523,22 +499,104 @@ export default function CheckoutPage() {
         {/* ── Estágio 2: Pin no mapa ───────────────────────────────────────── */}
         {stage === 'pin' && latitude !== null && longitude !== null && (
           <div className="space-y-4">
-            <div className="card">
-              <h2 className="text-lg font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2 mb-1">
-                <MapPin className="w-5 h-5 text-primary-600" />
-                Confirmar Localização
-              </h2>
-              <p className="text-sm text-gray-500 dark:text-gray-400 mb-4">
-                {address}{addressNumber ? `, ${addressNumber}` : ''}
-              </p>
-            </div>
-            <PinConfirmMap
-              lat={latitude}
-              lng={longitude}
-              onConfirm={handlePinConfirm}
-              onBack={() => setStage('address')}
-              confirming={pinLoading}
-            />
+
+            {fromGPS ? (
+              /* ── GPS: o usuário vê o mapa primeiro e preenche o endereço abaixo ── */
+              <>
+                {/* Aviso GPS */}
+                <div className="flex items-center gap-2 bg-green-50 dark:bg-green-900/30 border border-green-200 dark:border-green-800 rounded-xl px-4 py-3 text-sm text-green-800 dark:text-green-300">
+                  <Navigation className="w-4 h-4 shrink-0" />
+                  <span>GPS obtido! Arraste o pin para o local exato e preencha seu endereço abaixo.</span>
+                </div>
+
+                {/* Mapa */}
+                <PinConfirmMap
+                  lat={latitude}
+                  lng={longitude}
+                  onConfirm={handlePinConfirm}
+                  onBack={() => {
+                    setStage('address')
+                    setFromGPS(false)
+                    setAddress('')
+                    setAddressNumber('')
+                    setReference('')
+                    setLatitude(null)
+                    setLongitude(null)
+                  }}
+                  confirming={pinLoading}
+                />
+
+                {/* Formulário de endereço — obrigatório para o entregador */}
+                <div className="card">
+                  <h2 className="text-base font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2 mb-3">
+                    <MapPin className="w-4 h-4 text-primary-600" />
+                    Confirme seu endereço
+                  </h2>
+                  <p className="text-xs text-gray-500 dark:text-gray-400 mb-4">
+                    O GPS posicionou o pin no mapa, mas preencha o endereço correto para o entregador.
+                  </p>
+                  <div className="space-y-3">
+                    <div>
+                      <label className="label">Nome da rua <span className="text-red-500">*</span></label>
+                      <input
+                        type="text"
+                        value={address}
+                        onChange={(e) => setAddress(e.target.value)}
+                        placeholder="Ex: Rua das Flores, Av. Boa Vista…"
+                        className="input"
+                        autoFocus
+                      />
+                      <p className="mt-1 text-xs text-gray-400 dark:text-gray-500">
+                        Sugerido pelo GPS — confirme ou corrija se necessário
+                      </p>
+                    </div>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="label">Número <span className="text-red-500">*</span></label>
+                        <input
+                          type="text"
+                          value={addressNumber}
+                          onChange={(e) => setAddressNumber(e.target.value)}
+                          placeholder="818"
+                          className="input"
+                        />
+                      </div>
+                      <div>
+                        <label className="label">Ponto de Referência</label>
+                        <input
+                          type="text"
+                          value={reference}
+                          onChange={(e) => setReference(e.target.value)}
+                          placeholder="Próximo ao…"
+                          className="input"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </>
+            ) : (
+              /* ── Manual/salvo: resumo do endereço + mapa ── */
+              <>
+                <div className="card">
+                  <h2 className="text-lg font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2 mb-1">
+                    <MapPin className="w-5 h-5 text-primary-600" />
+                    Confirmar Localização
+                  </h2>
+                  <p className="text-sm text-gray-500 dark:text-gray-400 mb-4">
+                    {address}{addressNumber ? `, ${addressNumber}` : ''}
+                  </p>
+                </div>
+                <PinConfirmMap
+                  lat={latitude}
+                  lng={longitude}
+                  onConfirm={handlePinConfirm}
+                  onBack={() => setStage('address')}
+                  confirming={pinLoading}
+                />
+              </>
+            )}
+
           </div>
         )}
 
