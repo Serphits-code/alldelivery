@@ -108,7 +108,7 @@ export default function PinConfirmMap({ lat, lng, onConfirm, onBack, confirming 
   return (
     <div className="space-y-3">
       {/* Instrução */}
-      <div className="flex items-start gap-2 bg-blue-50 border border-blue-200 rounded-xl px-4 py-3 text-sm text-blue-800">
+      <div className="flex items-start gap-2 bg-blue-50 dark:bg-blue-900/30 border border-blue-200 dark:border-blue-800 rounded-xl px-4 py-3 text-sm text-blue-800 dark:text-blue-300">
         <span className="text-lg leading-none">📍</span>
         <span>
           <strong>Arraste o pin</strong> para o local exato da sua casa.
@@ -117,7 +117,7 @@ export default function PinConfirmMap({ lat, lng, onConfirm, onBack, confirming 
       </div>
 
       {/* Mapa */}
-      <div className="rounded-xl overflow-hidden border border-gray-200 shadow-sm" style={{ height: 340 }}>
+      <div className="rounded-xl overflow-hidden border border-gray-200 dark:border-gray-700 shadow-sm" style={{ height: 340 }}>
         <div ref={containerRef} style={{ width: '100%', height: '100%' }} />
       </div>
 

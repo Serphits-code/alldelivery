@@ -261,7 +261,7 @@ export default function CheckoutPage() {
             if (stage === 'pin')     setStage('address')
             if (stage === 'payment') setStage('pin')
           }}
-          className="flex items-center gap-2 text-gray-600 hover:text-primary-600 mb-4 transition-colors"
+          className="flex items-center gap-2 text-gray-600 dark:text-gray-400 hover:text-primary-600 mb-4 transition-colors"
         >
           <ArrowLeft className="w-5 h-5" />
           <span>
@@ -279,9 +279,9 @@ export default function CheckoutPage() {
             { n: 2, label: 'Pagamento' },
           ].map(({ n, label }, i, arr) => (
             <div key={n} className="flex items-center gap-3 flex-1 last:flex-none">
-              <div className={`flex items-center gap-2 ${stepNum >= n ? 'text-primary-600' : 'text-gray-400'}`}>
+              <div className={`flex items-center gap-2 ${stepNum >= n ? 'text-primary-600' : 'text-gray-400 dark:text-gray-500'}`}>
                 <div className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold shrink-0 ${
-                  stepNum >= n ? 'bg-primary-600 text-white' : 'bg-gray-200 text-gray-500'
+                  stepNum >= n ? 'bg-primary-600 text-white' : 'bg-gray-200 dark:bg-gray-700 text-gray-500 dark:text-gray-400'
                 }`}>{n}</div>
                 <span className="text-sm font-medium hidden sm:block">{label}</span>
               </div>
@@ -304,7 +304,7 @@ export default function CheckoutPage() {
                 {/* Endereços salvos */}
                 {savedAddresses.length > 0 && (
                   <div className="card">
-                    <h2 className="text-base font-bold text-gray-900 flex items-center gap-2 mb-3">
+                    <h2 className="text-base font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2 mb-3">
                       <Clock className="w-4 h-4 text-primary-600" />
                       Endereços anteriores
                     </h2>
@@ -313,18 +313,18 @@ export default function CheckoutPage() {
                         <button
                           key={i}
                           onClick={() => handleSelectSavedAddress(saved)}
-                          className="w-full flex items-start gap-3 p-3 rounded-lg border border-gray-200 hover:border-primary-400 hover:bg-primary-50 transition-colors text-left group"
+                          className="w-full flex items-start gap-3 p-3 rounded-lg border border-gray-200 dark:border-gray-700 hover:border-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/30 transition-colors text-left group"
                         >
-                          <MapPin className="w-4 h-4 text-gray-400 group-hover:text-primary-500 mt-0.5 shrink-0" />
+                          <MapPin className="w-4 h-4 text-gray-400 dark:text-gray-500 group-hover:text-primary-500 mt-0.5 shrink-0" />
                           <div className="flex-1 min-w-0">
-                            <p className="text-sm font-medium text-gray-800 truncate">
+                            <p className="text-sm font-medium text-gray-800 dark:text-gray-200 truncate">
                               {saved.address}{saved.addressNumber ? `, ${saved.addressNumber}` : ''}
                             </p>
                             {saved.reference && (
-                              <p className="text-xs text-gray-500 truncate">{saved.reference}</p>
+                              <p className="text-xs text-gray-500 dark:text-gray-400 truncate">{saved.reference}</p>
                             )}
                           </div>
-                          <ChevronRight className="w-4 h-4 text-gray-300 group-hover:text-primary-400 shrink-0 mt-0.5" />
+                          <ChevronRight className="w-4 h-4 text-gray-300 dark:text-gray-600 group-hover:text-primary-400 shrink-0 mt-0.5" />
                         </button>
                       ))}
                     </div>
@@ -333,33 +333,33 @@ export default function CheckoutPage() {
 
                 {/* Novo endereço */}
                 <div className="card">
-                  <h2 className="text-base font-bold text-gray-900 flex items-center gap-2 mb-3">
+                  <h2 className="text-base font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2 mb-3">
                     <MapPin className="w-4 h-4 text-primary-600" />
                     {savedAddresses.length > 0 ? 'Novo endereço' : 'Endereço de Entrega'}
                   </h2>
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <button
                       onClick={handleUseGPS}
-                      className="flex items-center gap-3 p-4 rounded-xl border-2 border-dashed border-primary-300 bg-primary-50 hover:bg-primary-100 hover:border-primary-500 transition-colors text-left"
+                      className="flex items-center gap-3 p-4 rounded-xl border-2 border-dashed border-primary-300 dark:border-primary-600 bg-primary-50 dark:bg-primary-900/30 hover:bg-primary-100 dark:hover:bg-primary-900/50 hover:border-primary-500 transition-colors text-left"
                     >
                       <div className="w-10 h-10 rounded-full bg-primary-600 flex items-center justify-center shrink-0">
                         <Navigation className="w-5 h-5 text-white" />
                       </div>
                       <div>
-                        <p className="text-sm font-semibold text-primary-700">Usar minha localização</p>
-                        <p className="text-xs text-primary-500">GPS atual do celular</p>
+                        <p className="text-sm font-semibold text-primary-700 dark:text-primary-300">Usar minha localização</p>
+                        <p className="text-xs text-primary-500 dark:text-primary-400">GPS atual do celular</p>
                       </div>
                     </button>
                     <button
                       onClick={() => setAddressMode('manual')}
-                      className="flex items-center gap-3 p-4 rounded-xl border-2 border-dashed border-gray-300 bg-gray-50 hover:bg-gray-100 hover:border-gray-400 transition-colors text-left"
+                      className="flex items-center gap-3 p-4 rounded-xl border-2 border-dashed border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-800 hover:bg-gray-100 dark:hover:bg-gray-700 hover:border-gray-400 transition-colors text-left"
                     >
-                      <div className="w-10 h-10 rounded-full bg-gray-600 flex items-center justify-center shrink-0">
+                      <div className="w-10 h-10 rounded-full bg-gray-600 dark:bg-gray-500 flex items-center justify-center shrink-0">
                         <PenLine className="w-5 h-5 text-white" />
                       </div>
                       <div>
-                        <p className="text-sm font-semibold text-gray-700">Digitar endereço</p>
-                        <p className="text-xs text-gray-500">Rua, número e referência</p>
+                        <p className="text-sm font-semibold text-gray-700 dark:text-gray-200">Digitar endereço</p>
+                        <p className="text-xs text-gray-500 dark:text-gray-400">Rua, número e referência</p>
                       </div>
                     </button>
                   </div>
@@ -372,12 +372,12 @@ export default function CheckoutPage() {
               <div className="space-y-4">
                 <div className="card">
                   <div className="flex items-center justify-between mb-4">
-                    <h2 className="text-base font-bold text-gray-900 flex items-center gap-2">
+                    <h2 className="text-base font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2">
                       <Navigation className="w-4 h-4 text-primary-600" />
                       Minha localização
                     </h2>
                     <button onClick={() => { setAddressMode('select'); setGpsLoading(false) }}
-                      className="text-gray-400 hover:text-gray-600">
+                      className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300">
                       <X className="w-5 h-5" />
                     </button>
                   </div>
@@ -387,8 +387,8 @@ export default function CheckoutPage() {
                       <div className="w-12 h-12 rounded-full bg-primary-100 flex items-center justify-center">
                         <Navigation className="w-6 h-6 text-primary-600 animate-pulse" />
                       </div>
-                      <p className="text-sm text-gray-500">Obtendo sua localização GPS…</p>
-                      <p className="text-xs text-gray-400">Aguarde ou permita o acesso à localização</p>
+                      <p className="text-sm text-gray-500 dark:text-gray-400">Obtendo sua localização GPS…</p>
+                      <p className="text-xs text-gray-400 dark:text-gray-500">Aguarde ou permita o acesso à localização</p>
                     </div>
                   ) : (
                     <div className="space-y-3">
@@ -451,12 +451,12 @@ export default function CheckoutPage() {
               <div className="space-y-4">
                 <div className="card">
                   <div className="flex items-center justify-between mb-4">
-                    <h2 className="text-base font-bold text-gray-900 flex items-center gap-2">
+                    <h2 className="text-base font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2">
                       <PenLine className="w-4 h-4 text-primary-600" />
                       Digitar Endereço
                     </h2>
                     <button onClick={() => setAddressMode('select')}
-                      className="text-gray-400 hover:text-gray-600">
+                      className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300">
                       <X className="w-5 h-5" />
                     </button>
                   </div>
@@ -473,9 +473,9 @@ export default function CheckoutPage() {
                         autoFocus
                       />
                       {cityContext && (
-                        <p className="mt-1.5 text-xs text-gray-400 flex items-center gap-1">
+                        <p className="mt-1.5 text-xs text-gray-400 dark:text-gray-500 flex items-center gap-1">
                           <MapPin className="w-3 h-3" />
-                          Cidade de entrega: <strong className="text-gray-500">{cityContext}</strong> — não precisa digitar
+                          Cidade de entrega: <strong className="text-gray-500 dark:text-gray-400">{cityContext}</strong> — não precisa digitar
                         </p>
                       )}
                       {addressError && (
@@ -524,11 +524,11 @@ export default function CheckoutPage() {
         {stage === 'pin' && latitude !== null && longitude !== null && (
           <div className="space-y-4">
             <div className="card">
-              <h2 className="text-lg font-bold text-gray-900 flex items-center gap-2 mb-1">
+              <h2 className="text-lg font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2 mb-1">
                 <MapPin className="w-5 h-5 text-primary-600" />
                 Confirmar Localização
               </h2>
-              <p className="text-sm text-gray-500 mb-4">
+              <p className="text-sm text-gray-500 dark:text-gray-400 mb-4">
                 {address}{addressNumber ? `, ${addressNumber}` : ''}
               </p>
             </div>
@@ -546,17 +546,17 @@ export default function CheckoutPage() {
         {stage === 'payment' && (
           <div className="space-y-4">
             {/* Resumo do endereço + zona */}
-            <div className="card bg-gray-50 py-3">
+            <div className="card bg-gray-50 dark:bg-gray-800 py-3">
               <div className="flex items-start gap-2">
                 <MapPin className="w-4 h-4 text-primary-600 mt-0.5 shrink-0" />
                 <div className="text-sm">
-                  <p className="font-medium text-gray-800">
+                  <p className="font-medium text-gray-800 dark:text-gray-200">
                     {address}{addressNumber ? `, ${addressNumber}` : ''}
                     {reference ? ` — ${reference}` : ''}
                   </p>
                   {deliveryZone && (
-                    <p className="text-gray-500 mt-0.5">
-                      Zona <span className="font-medium text-gray-700">{deliveryZone.name}</span>
+                    <p className="text-gray-500 dark:text-gray-400 mt-0.5">
+                      Zona <span className="font-medium text-gray-700 dark:text-gray-300">{deliveryZone.name}</span>
                       {' • '}Taxa {formatCurrency(deliveryZone.fee)}
                     </p>
                   )}
@@ -571,7 +571,7 @@ export default function CheckoutPage() {
             </div>
 
             <div className="card">
-              <h2 className="text-lg font-bold text-gray-900 flex items-center gap-2 mb-4">
+              <h2 className="text-lg font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2 mb-4">
                 <CreditCard className="w-5 h-5 text-primary-600" />
                 Dados e Pagamento
               </h2>
@@ -603,8 +603,8 @@ export default function CheckoutPage() {
                       <button key={m.value} onClick={() => setPaymentMethod(m.value)}
                         className={`p-3 rounded-lg border text-sm font-medium transition-colors ${
                           paymentMethod === m.value
-                            ? 'border-primary-600 bg-primary-50 text-primary-700'
-                            : 'border-gray-200 text-gray-700 hover:bg-gray-50'
+                            ? 'border-primary-600 bg-primary-50 dark:bg-primary-900/30 text-primary-700 dark:text-primary-300'
+                            : 'border-gray-200 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800'
                         }`}>
                         {m.label}
                       </button>
@@ -623,7 +623,7 @@ export default function CheckoutPage() {
                         step="0.01"
                       />
                       {changeFor && parseFloat(changeFor) > total && (
-                        <p className="text-xs text-gray-500 mt-1">
+                        <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
                           Troco: <span className="font-bold text-primary-600">{formatCurrency(parseFloat(changeFor) - total)}</span>
                         </p>
                       )}
@@ -638,21 +638,21 @@ export default function CheckoutPage() {
 
             {/* Resumo do pedido */}
             <div className="card">
-              <h3 className="font-bold text-gray-900 mb-3">Resumo do Pedido</h3>
+              <h3 className="font-bold text-gray-900 dark:text-gray-100 mb-3">Resumo do Pedido</h3>
               <div className="space-y-2 text-sm">
                 {items.map((item) => {
                   const extrasTotal = item.extras.reduce((s, e) => s + e.price * e.quantity, 0)
                   return (
                     <div key={item.cartKey} className="flex justify-between">
-                      <span className="text-gray-600">{item.quantity}x {item.name}</span>
-                      <span className="text-gray-900">{formatCurrency((item.price + extrasTotal) * item.quantity)}</span>
+                      <span className="text-gray-600 dark:text-gray-400">{item.quantity}x {item.name}</span>
+                      <span className="text-gray-900 dark:text-gray-100">{formatCurrency((item.price + extrasTotal) * item.quantity)}</span>
                     </div>
                   )
                 })}
-                <div className="border-t pt-2 mt-2 space-y-1">
-                  <div className="flex justify-between"><span className="text-gray-600">Subtotal</span><span>{formatCurrency(subtotal)}</span></div>
-                  <div className="flex justify-between"><span className="text-gray-600">Taxa de entrega</span><span>{formatCurrency(deliveryFee)}</span></div>
-                  <div className="flex justify-between font-bold text-lg mt-1">
+                <div className="border-t dark:border-gray-700 pt-2 mt-2 space-y-1">
+                  <div className="flex justify-between"><span className="text-gray-600 dark:text-gray-400">Subtotal</span><span className="dark:text-gray-200">{formatCurrency(subtotal)}</span></div>
+                  <div className="flex justify-between"><span className="text-gray-600 dark:text-gray-400">Taxa de entrega</span><span className="dark:text-gray-200">{formatCurrency(deliveryFee)}</span></div>
+                  <div className="flex justify-between font-bold text-lg mt-1 text-gray-900 dark:text-gray-100">
                     <span>Total</span>
                     <span className="text-primary-600">{formatCurrency(total)}</span>
                   </div>

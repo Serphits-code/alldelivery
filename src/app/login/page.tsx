@@ -43,14 +43,14 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-100 flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl shadow-lg p-8 w-full max-w-md">
+    <div className="min-h-screen bg-gray-100 dark:bg-gray-950 flex items-center justify-center p-4">
+      <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-lg p-8 w-full max-w-md">
         <div className="text-center mb-8">
           <div className="w-16 h-16 bg-primary-600 rounded-2xl flex items-center justify-center mx-auto mb-4">
             <span className="text-white text-2xl font-bold">AD</span>
           </div>
-          <h1 className="text-2xl font-bold text-gray-900">AllDelivery</h1>
-          <p className="text-gray-500 mt-1">Acesse o painel administrativo</p>
+          <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">AllDelivery</h1>
+          <p className="text-gray-500 dark:text-gray-400 mt-1">Acesse o painel administrativo</p>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">

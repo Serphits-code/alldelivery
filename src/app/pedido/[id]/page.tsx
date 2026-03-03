@@ -111,7 +111,7 @@ export default function OrderTrackingPage() {
   if (!order) {
     return (
       <PublicLayout>
-        <div className="text-center py-20 text-gray-500">Pedido não encontrado</div>
+        <div className="text-center py-20 text-gray-500 dark:text-gray-400">Pedido não encontrado</div>
       </PublicLayout>
     )
   }
@@ -129,8 +129,8 @@ export default function OrderTrackingPage() {
         <div className="card">
           <div className="flex items-center justify-between mb-4">
             <div>
-              <h1 className="text-xl font-bold text-gray-900">Pedido #{order.orderNumber}</h1>
-              <p className="text-sm text-gray-500">{formatDate(order.createdAt)}</p>
+              <h1 className="text-xl font-bold text-gray-900 dark:text-gray-100">Pedido #{order.orderNumber}</h1>
+              <p className="text-sm text-gray-500 dark:text-gray-400">{formatDate(order.createdAt)}</p>
             </div>
             <span className={`badge ${getOrderStatusColor(order.status)}`}>
               {getOrderStatusLabel(order.status)}
@@ -147,16 +147,16 @@ export default function OrderTrackingPage() {
                   <div key={step.key} className="flex flex-col items-center flex-1">
                     <div className="relative flex items-center justify-center w-full">
                       {index > 0 && (
-                        <div className={`absolute left-0 right-1/2 h-0.5 ${isActive ? 'bg-primary-500' : 'bg-gray-200'}`} />
+                        <div className={`absolute left-0 right-1/2 h-0.5 ${isActive ? 'bg-primary-500' : 'bg-gray-200 dark:bg-gray-700'}`} />
                       )}
                       {index < statusSteps.length - 1 && (
-                        <div className={`absolute left-1/2 right-0 h-0.5 ${index < currentStepIndex ? 'bg-primary-500' : 'bg-gray-200'}`} />
+                        <div className={`absolute left-1/2 right-0 h-0.5 ${index < currentStepIndex ? 'bg-primary-500' : 'bg-gray-200 dark:bg-gray-700'}`} />
                       )}
-                      <div className={`relative z-10 w-10 h-10 rounded-full flex items-center justify-center ${isActive ? 'bg-primary-600 text-white' : 'bg-gray-200 text-gray-400'}`}>
+                      <div className={`relative z-10 w-10 h-10 rounded-full flex items-center justify-center ${isActive ? 'bg-primary-600 text-white' : 'bg-gray-200 dark:bg-gray-700 text-gray-400 dark:text-gray-500'}`}>
                         <Icon className="w-5 h-5" />
                       </div>
                     </div>
-                    <span className={`text-xs mt-2 text-center ${isActive ? 'text-primary-600 font-medium' : 'text-gray-400'}`}>
+                    <span className={`text-xs mt-2 text-center ${isActive ? 'text-primary-600 font-medium' : 'text-gray-400 dark:text-gray-500'}`}>
                       {step.label}
                     </span>
                   </div>
@@ -201,12 +201,12 @@ export default function OrderTrackingPage() {
                 />
               </div>
             ) : hasCustomerPos ? (
-              <div className="flex items-center justify-center gap-2 py-10 text-gray-400 text-sm">
+              <div className="flex items-center justify-center gap-2 py-10 text-gray-400 dark:text-gray-500 text-sm">
                 <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-blue-400" />
                 Aguardando localização do motorista…
               </div>
             ) : (
-              <div className="flex items-center gap-2 px-4 py-6 text-gray-400 text-sm">
+              <div className="flex items-center gap-2 px-4 py-6 text-gray-400 dark:text-gray-500 text-sm">
                 <MapPin className="w-4 h-4" />
                 Mapa não disponível para este endereço
               </div>
@@ -214,8 +214,8 @@ export default function OrderTrackingPage() {
 
             {/* Address */}
             {order.customerAddress && (
-              <div className="px-4 py-3 border-t text-sm text-gray-600 flex items-start gap-2">
-                <MapPin className="w-4 h-4 mt-0.5 text-gray-400 shrink-0" />
+              <div className="px-4 py-3 border-t border-gray-200 dark:border-gray-700 text-sm text-gray-600 dark:text-gray-400 flex items-start gap-2">
+                <MapPin className="w-4 h-4 mt-0.5 text-gray-400 dark:text-gray-500 shrink-0" />
                 {order.customerAddress}
               </div>
             )}
@@ -224,31 +224,31 @@ export default function OrderTrackingPage() {
 
         {/* Order items */}
         <div className="card">
-          <h3 className="font-bold text-gray-900 mb-3">Itens do Pedido</h3>
-          <div className="space-y-2 text-sm divide-y">
+          <h3 className="font-bold text-gray-900 dark:text-gray-100 mb-3">Itens do Pedido</h3>
+          <div className="space-y-2 text-sm divide-y divide-gray-200 dark:divide-gray-700">
             {order.items.map((item) => (
               <div key={item.id} className="py-2 first:pt-0">
                 <div className="flex justify-between">
-                  <span>{item.quantity}x {item.product.name}</span>
-                  <span className="font-medium">{formatCurrency(item.totalPrice)}</span>
+                  <span className="text-gray-800 dark:text-gray-200">{item.quantity}x {item.product.name}</span>
+                  <span className="font-medium text-gray-900 dark:text-gray-100">{formatCurrency(item.totalPrice)}</span>
                 </div>
                 {item.extras.map((e, i) => (
-                  <p key={i} className="text-xs text-gray-500 ml-4">+ {e.quantity}x {e.extra.name}</p>
+                  <p key={i} className="text-xs text-gray-500 dark:text-gray-400 ml-4">+ {e.quantity}x {e.extra.name}</p>
                 ))}
               </div>
             ))}
           </div>
 
-          <div className="border-t mt-3 pt-3 space-y-1 text-sm">
+          <div className="border-t dark:border-gray-700 mt-3 pt-3 space-y-1 text-sm">
             <div className="flex justify-between">
-              <span className="text-gray-600">Subtotal</span>
-              <span>{formatCurrency(order.subtotal)}</span>
+              <span className="text-gray-600 dark:text-gray-400">Subtotal</span>
+              <span className="dark:text-gray-200">{formatCurrency(order.subtotal)}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-gray-600">Taxa de entrega</span>
-              <span>{formatCurrency(order.deliveryFee)}</span>
+              <span className="text-gray-600 dark:text-gray-400">Taxa de entrega</span>
+              <span className="dark:text-gray-200">{formatCurrency(order.deliveryFee)}</span>
             </div>
-            <div className="flex justify-between font-bold text-base mt-2">
+            <div className="flex justify-between font-bold text-base mt-2 text-gray-900 dark:text-gray-100">
               <span>Total</span>
               <span className="text-primary-600">{formatCurrency(order.total)}</span>
             </div>

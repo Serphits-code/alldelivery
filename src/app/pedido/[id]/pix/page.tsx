@@ -77,23 +77,23 @@ export default function PixPaymentPage() {
     <PublicLayout>
       <div className="max-w-lg mx-auto px-4 py-8">
         <div className="card text-center">
-          <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
+          <div className="w-16 h-16 bg-green-100 dark:bg-green-900/30 rounded-full flex items-center justify-center mx-auto mb-4">
             {order.pixConfirmed ? (
-              <CheckCircle className="w-8 h-8 text-green-600" />
+              <CheckCircle className="w-8 h-8 text-green-600 dark:text-green-400" />
             ) : (
               <span className="text-3xl">💲</span>
             )}
           </div>
 
-          <h1 className="text-2xl font-bold text-gray-900 mb-2">
+          <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100 mb-2">
             {order.pixConfirmed ? 'PIX Confirmado!' : 'Pagamento via PIX'}
           </h1>
 
-          <p className="text-gray-600 mb-4">
+          <p className="text-gray-600 dark:text-gray-400 mb-4">
             Pedido #{order.orderNumber}
           </p>
 
-          <div className="bg-gray-50 rounded-lg p-4 mb-6">
+          <div className="bg-gray-50 dark:bg-gray-800 rounded-lg p-4 mb-6">
             <p className="text-3xl font-bold text-primary-600">
               {formatCurrency(order.total)}
             </p>
@@ -101,7 +101,7 @@ export default function PixPaymentPage() {
 
           {!order.pixConfirmed && (
             <>
-              <p className="text-sm text-gray-500 mb-6">
+              <p className="text-sm text-gray-500 dark:text-gray-400 mb-6">
                 Envie o comprovante do PIX via WhatsApp para confirmar seu pedido.
                 Estamos aguardando a confirmação do pagamento.
               </p>
@@ -127,8 +127,8 @@ export default function PixPaymentPage() {
                 Copiar detalhes
               </button>
 
-              <div className="mt-6 pt-6 border-t">
-                <div className="flex items-center justify-center gap-2 text-sm text-gray-500">
+              <div className="mt-6 pt-6 border-t dark:border-gray-700">
+                <div className="flex items-center justify-center gap-2 text-sm text-gray-500 dark:text-gray-400">
                   <div className="animate-spin rounded-full h-4 w-4 border-2 border-primary-600 border-t-transparent" />
                   Aguardando confirmação...
                 </div>

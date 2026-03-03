@@ -16,7 +16,7 @@ interface Product {
 export function SimilarProducts({ products }: { products: Product[] }) {
   return (
     <div className="mt-8">
-      <h2 className="text-xl font-bold text-gray-900 mb-4">
+      <h2 className="text-xl font-bold text-gray-900 dark:text-gray-100 mb-4">
         Produtos Similares
       </h2>
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
@@ -24,9 +24,9 @@ export function SimilarProducts({ products }: { products: Product[] }) {
           <Link
             key={product.id}
             href={`/cardapio/${product.slug}`}
-            className="group bg-white rounded-xl border border-gray-200 overflow-hidden hover:shadow-md transition-shadow"
+            className="group bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-700 overflow-hidden hover:shadow-md transition-shadow"
           >
-            <div className="aspect-square relative bg-gray-100">
+            <div className="aspect-square relative bg-gray-100 dark:bg-gray-800">
               {product.image ? (
                 <Image
                   src={product.image}
@@ -42,7 +42,7 @@ export function SimilarProducts({ products }: { products: Product[] }) {
               )}
             </div>
             <div className="p-3">
-              <h3 className="font-medium text-sm text-gray-900 line-clamp-2">
+              <h3 className="font-medium text-sm text-gray-900 dark:text-gray-100 line-clamp-2">
                 {product.name}
               </h3>
               <p className="text-primary-600 font-bold mt-1 text-sm">

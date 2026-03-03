@@ -39,11 +39,11 @@ export default function OrderHistoryPage() {
   return (
     <PublicLayout>
       <div className="max-w-2xl mx-auto px-4 py-6">
-        <h1 className="text-2xl font-bold text-gray-900 mb-6">Meus Pedidos</h1>
+        <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100 mb-6">Meus Pedidos</h1>
 
         {orders.length === 0 ? (
-          <div className="text-center py-12 text-gray-500">
-            <Package className="w-12 h-12 mx-auto mb-3 text-gray-300" />
+          <div className="text-center py-12 text-gray-500 dark:text-gray-400">
+            <Package className="w-12 h-12 mx-auto mb-3 text-gray-300 dark:text-gray-600" />
             <p>Você ainda não tem pedidos</p>
             <Link href="/" className="btn-primary mt-4 inline-flex">
               Ver Cardápio
@@ -54,16 +54,16 @@ export default function OrderHistoryPage() {
             {/* Latest order highlighted */}
             {latest && (
               <Link href={`/pedido/${latest.orderId}`}>
-                <div className="card border-primary-200 bg-primary-50/50 hover:shadow-md transition-shadow">
+                <div className="card border-primary-200 dark:border-primary-800 bg-primary-50/50 dark:bg-primary-900/20 hover:shadow-md transition-shadow">
                   <div className="flex items-center justify-between">
                     <div>
-                      <p className="text-xs text-primary-600 font-medium mb-1">
+                      <p className="text-xs text-primary-600 dark:text-primary-400 font-medium mb-1">
                         Pedido mais recente
                       </p>
-                      <p className="font-bold text-gray-900">
+                      <p className="font-bold text-gray-900 dark:text-gray-100">
                         Pedido #{latest.orderNumber}
                       </p>
-                      <p className="text-sm text-gray-500 flex items-center gap-1 mt-1">
+                      <p className="text-sm text-gray-500 dark:text-gray-400 flex items-center gap-1 mt-1">
                         <Clock className="w-3.5 h-3.5" />
                         {formatDate(latest.createdAt)}
                       </p>
@@ -72,7 +72,7 @@ export default function OrderHistoryPage() {
                       <span className={`badge ${getOrderStatusColor(latest.status)}`}>
                         {getOrderStatusLabel(latest.status)}
                       </span>
-                      <p className="font-bold text-gray-900 mt-2">
+                      <p className="font-bold text-gray-900 dark:text-gray-100 mt-2">
                         {formatCurrency(latest.total)}
                       </p>
                     </div>
@@ -87,10 +87,10 @@ export default function OrderHistoryPage() {
                 <div className="card hover:shadow-md transition-shadow">
                   <div className="flex items-center justify-between">
                     <div>
-                      <p className="font-semibold text-gray-900">
+                      <p className="font-semibold text-gray-900 dark:text-gray-100">
                         Pedido #{order.orderNumber}
                       </p>
-                      <p className="text-sm text-gray-500">
+                      <p className="text-sm text-gray-500 dark:text-gray-400">
                         {formatDate(order.createdAt)}
                       </p>
                     </div>
@@ -98,7 +98,7 @@ export default function OrderHistoryPage() {
                       <span className={`badge ${getOrderStatusColor(order.status)}`}>
                         {getOrderStatusLabel(order.status)}
                       </span>
-                      <p className="font-medium text-gray-700 mt-1">
+                      <p className="font-medium text-gray-700 dark:text-gray-300 mt-1">
                         {formatCurrency(order.total)}
                       </p>
                     </div>

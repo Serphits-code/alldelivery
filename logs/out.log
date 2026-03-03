@@ -1859,3 +1859,25 @@
 2026-03-03T20:34:55: 
 2026-03-03T20:34:55:  ✓ Starting...
 2026-03-03T20:34:55:  ✓ Ready in 788ms
+2026-03-03T20:37:21: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-03-03T20:37:21: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-03-03T20:37:23: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-03-03T20:37:23: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-03-03T20:37:24: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-03-03T20:37:24: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-03-03T20:37:34: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-03-03T20:37:34: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-03-03T20:37:45: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-03-03T20:37:45: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-03-03T20:43:06: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-03-03T20:43:06: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-03-03T20:43:10: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-03-03T20:43:10: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-03-03T20:43:15: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-03-03T20:43:15: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-03-03T20:48:02:    ▲ Next.js 15.5.12
+2026-03-03T20:48:02:    - Local:        http://localhost:3002
+2026-03-03T20:48:02:    - Network:      http://212.85.1.187:3002
+2026-03-03T20:48:02: 
+2026-03-03T20:48:02:  ✓ Starting...
+2026-03-03T20:48:03:  ✓ Ready in 877ms
