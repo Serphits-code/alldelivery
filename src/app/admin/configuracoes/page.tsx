@@ -3,7 +3,6 @@
 import { useEffect, useState, useRef } from 'react'
 import { Save, Globe, Palette, MapPin, Image as ImageIcon, Sun, Moon, Upload, X } from 'lucide-react'
 import toast from 'react-hot-toast'
-import Image from 'next/image'
 
 const ESTADOS_BR = [
   { sigla: 'AC', nome: 'Acre' }, { sigla: 'AL', nome: 'Alagoas' }, { sigla: 'AP', nome: 'Amapá' },
@@ -144,8 +143,8 @@ export default function SettingsPage() {
           <div className="flex items-center gap-6">
             {settings.store_logo ? (
               <div className="relative group">
-                <div className="w-24 h-24 rounded-xl overflow-hidden border-2 border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 relative">
-                  <Image src={settings.store_logo} alt="Logo" fill className="object-contain" />
+                <div className="w-24 h-24 rounded-xl overflow-hidden border-2 border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 flex items-center justify-center">
+                  <img src={settings.store_logo} alt="Logo" className="w-full h-full object-contain" />
                 </div>
                 <button
                   onClick={() => update('store_logo', '')}

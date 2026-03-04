@@ -1,7 +1,6 @@
 'use client'
 
 import Link from 'next/link'
-import Image from 'next/image'
 import { ShoppingCart, Menu, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useCartStore } from '@/store/cart'
@@ -26,13 +25,12 @@ export function PublicLayout({ children }: { children: React.ReactNode }) {
         <div className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between">
           <Link href="/" className="flex items-center gap-2.5">
             {storeLogo ? (
-              <div className="relative w-9 h-9 rounded-lg overflow-hidden">
-                <Image src={storeLogo} alt={storeName || 'Logo'} fill className="object-contain" />
-              </div>
-            ) : null}
-            <span className="text-xl font-bold text-primary-600">
-              {storeName || 'AllDelivery'}
-            </span>
+              <img src={storeLogo} alt={storeName || 'Logo'} className="w-9 h-9 rounded-lg object-contain" />
+            ) : (
+              <span className="text-xl font-bold text-primary-600">
+                {storeName || 'AllDelivery'}
+              </span>
+            )}
           </Link>
 
           <nav className="hidden md:flex items-center gap-6">

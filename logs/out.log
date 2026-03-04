@@ -1914,3 +1914,17 @@
 2026-03-03T21:29:54: 
 2026-03-03T21:29:54:  ✓ Starting...
 2026-03-03T21:29:54:  ✓ Ready in 866ms
+2026-03-03T21:33:47:    ▲ Next.js 15.5.12
+2026-03-03T21:33:47:    - Local:        http://localhost:3002
+2026-03-03T21:33:47:    - Network:      http://212.85.1.187:3002
+2026-03-03T21:33:47: 
+2026-03-03T21:33:47:  ✓ Starting...
+2026-03-03T21:33:48:  ✓ Ready in 754ms
+2026-03-03T21:35:25: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-03-03T21:35:25: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-03-03T21:35:27: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-03-03T21:35:27: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-03-03T21:35:29: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-03-03T21:35:29: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-03-03T21:36:04: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-03-03T21:36:04: [Webhook] Event: messages.upsert | Instance: alldelivery
