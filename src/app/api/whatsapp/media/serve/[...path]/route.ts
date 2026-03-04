@@ -42,6 +42,28 @@ export async function GET(
     const fileBuffer = await fs.promises.readFile(filePath)
     const filename = pathSegments[pathSegments.length - 1]
     const contentType = getMimetypeFromExtension(filename)
+    const totalSize = fileBuffer.length
+
+    // Handle Range requests (required for audio/video metadata and seeking)
+    const rangeHeader = req.headers.get('range')
+    if (rangeHeader) {
+      const match = rangeHeader.match(/bytes=(\d+)-(\d*)/)
+      if (match) {
+        const start = parseInt(match[1], 10)
+        const end = match[2] ? parseInt(match[2], 10) : totalSize - 1
+        const chunkSize = end - start + 1
+        return new NextResponse(fileBuffer.subarray(start, end + 1), {
+          status: 206,
+          headers: {
+            'Content-Type': contentType,
+            'Content-Range': `bytes ${start}-${end}/${totalSize}`,
+            'Content-Length': String(chunkSize),
+            'Accept-Ranges': 'bytes',
+            'Cache-Control': 'public, max-age=86400, immutable',
+          },
+        })
+      }
+    }
 
     return new NextResponse(fileBuffer, {
       status: 200,

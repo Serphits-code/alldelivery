@@ -150,6 +150,8 @@ export function WhatsAppPanel({ onSelectContact, selectedContactId, prefillPhone
 
   const qrPollRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const messagesEndRef = useRef<HTMLDivElement>(null)
+  const messagesContainerRef = useRef<HTMLDivElement>(null)
+  const isAtBottomRef = useRef(true)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const activeContactRef = useRef<Contact | null>(null)
 
@@ -292,7 +294,9 @@ export function WhatsAppPanel({ onSelectContact, selectedContactId, prefillPhone
   }, [prefillPhone, prefillMessage, contacts.length])
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+    if (isAtBottomRef.current) {
+      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+    }
   }, [messages])
 
   // ---- Sync ----
@@ -422,6 +426,7 @@ export function WhatsAppPanel({ onSelectContact, selectedContactId, prefillPhone
   // ---- Contact select ----
 
   const handleSelectContact = (contact: Contact) => {
+    isAtBottomRef.current = true  // always scroll to bottom when switching contacts
     setActiveContact(contact)
     setShowContactList(false)
     onSelectContact({ id: contact.id, name: contact.name, phone: contact.phone })
@@ -983,7 +988,14 @@ export function WhatsAppPanel({ onSelectContact, selectedContactId, prefillPhone
             </div>
 
             {/* Messages */}
-            <div className="flex-1 overflow-y-auto relative">
+            <div
+              ref={messagesContainerRef}
+              className="flex-1 overflow-y-auto relative"
+              onScroll={(e) => {
+                const el = e.currentTarget
+                isAtBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80
+              }}
+            >
               {/* + pattern — subtle in light, invisible in dark */}
               <div
                 className="absolute inset-0 pointer-events-none dark:opacity-0"
