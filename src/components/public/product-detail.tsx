@@ -93,25 +93,22 @@ export function ProductDetail({ product }: { product: Product }) {
         <span>Voltar</span>
       </button>
 
-      <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-700 overflow-hidden">
-        <div className="md:flex">
-          {/* Image */}
-          <div className="md:w-1/2 aspect-square relative bg-gray-100 dark:bg-gray-800">
-            {product.image ? (
-              <img
-                src={product.image}
-                alt={product.name}
-                className="absolute inset-0 w-full h-full object-contain"
-              />
-            ) : (
-              <div className="w-full h-full flex items-center justify-center text-gray-400">
-                <span className="text-8xl">🍔</span>
-              </div>
-            )}
-          </div>
+      <div className="md:grid md:grid-cols-2 gap-6 flex flex-col">
+        {/* Card: Image */}
+        <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-700 overflow-hidden flex items-center justify-center aspect-square">
+          {product.image ? (
+            <img
+              src={product.image}
+              alt={product.name}
+              className="w-full h-full object-contain"
+            />
+          ) : (
+            <span className="text-8xl">🍔</span>
+          )}
+        </div>
 
-          {/* Details */}
-          <div className="md:w-1/2 p-6">
+        {/* Card: Details */}
+        <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-700 p-6 overflow-y-auto">
             <span className="text-sm text-primary-600 font-medium">
               {product.category.name}
             </span>
@@ -222,7 +219,6 @@ export function ProductDetail({ product }: { product: Product }) {
                 Adicionar {formatCurrency(totalPrice)}
               </button>
             </div>
-          </div>
         </div>
       </div>
     </div>
