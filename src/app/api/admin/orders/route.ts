@@ -19,6 +19,14 @@ export async function GET(req: NextRequest) {
     }
   }
 
+  // Only show orders from the current delivery session (after last close)
+  if (!phone) {
+    const lastClosedSetting = await prisma.setting.findUnique({ where: { key: 'delivery_last_closed_at' } })
+    if (lastClosedSetting?.value) {
+      where.createdAt = { gte: new Date(lastClosedSetting.value) }
+    }
+  }
+
   const orders = await prisma.order.findMany({
     where,
     include: {

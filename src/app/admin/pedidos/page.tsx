@@ -142,6 +142,7 @@ export default function OrdersKanbanPage() {
         setDeliveryOpen(false)
         setShowCloseModal(false)
         toast.success('Delivery fechado')
+        fetchOrders()
       }
     } catch {
       toast.error('Erro ao alterar status do delivery')
