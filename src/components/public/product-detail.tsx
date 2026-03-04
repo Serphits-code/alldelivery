@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import Image from 'next/image'
 import { ArrowLeft, Minus, Plus, ShoppingCart } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import toast from 'react-hot-toast'
@@ -99,12 +98,10 @@ export function ProductDetail({ product }: { product: Product }) {
           {/* Image */}
           <div className="md:w-1/2 aspect-square relative bg-gray-100 dark:bg-gray-800">
             {product.image ? (
-              <Image
+              <img
                 src={product.image}
                 alt={product.name}
-                fill
-                className="object-cover"
-                priority
+                className="absolute inset-0 w-full h-full object-cover"
               />
             ) : (
               <div className="w-full h-full flex items-center justify-center text-gray-400">

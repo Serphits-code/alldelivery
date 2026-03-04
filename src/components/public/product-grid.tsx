@@ -1,7 +1,6 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import Image from 'next/image'
 import Link from 'next/link'
 import { Search } from 'lucide-react'
 import { formatCurrency } from '@/lib/utils'
@@ -72,12 +71,10 @@ export function ProductGrid({ products }: Props) {
           >
             <div className="aspect-square relative bg-gray-100 dark:bg-gray-800">
               {product.image ? (
-                <Image
+                <img
                   src={product.image}
                   alt={product.name}
-                  fill
-                  className="object-cover group-hover:scale-105 transition-transform duration-300"
-                  sizes="(max-width: 640px) 50vw, (max-width: 768px) 33vw, 20vw"
+                  className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                 />
               ) : (
                 <div className="w-full h-full flex items-center justify-center text-gray-400">

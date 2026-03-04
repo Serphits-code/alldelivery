@@ -4,7 +4,6 @@ import { useEffect, useState } from 'react'
 import { Plus, Pencil, Trash2, Search, ChevronDown } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { formatCurrency } from '@/lib/utils'
-import Image from 'next/image'
 
 interface Product {
   id: string
@@ -224,8 +223,8 @@ export default function ProductsPage() {
                 <p className="text-xs text-gray-400 dark:text-gray-500 mb-1.5">Qualquer formato — será convertida automaticamente para WebP</p>
                 <input type="file" accept="image/*" onChange={handleImageChange} className="input" />
                 {imagePreview && (
-                  <div className="mt-2 w-32 h-32 relative rounded-lg overflow-hidden bg-gray-100 dark:bg-gray-800">
-                    <Image src={imagePreview} alt="Preview" fill className="object-cover" />
+                  <div className="mt-2 w-32 h-32 rounded-lg overflow-hidden bg-gray-100 dark:bg-gray-800">
+                    <img src={imagePreview} alt="Preview" className="w-full h-full object-cover" />
                   </div>
                 )}
               </div>
@@ -361,9 +360,9 @@ export default function ProductsPage() {
               <tr key={product.id} className="hover:bg-gray-50 dark:hover:bg-gray-800">
                 <td className="py-3">
                   <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-lg bg-gray-100 dark:bg-gray-800 overflow-hidden relative flex-shrink-0">
+                    <div className="w-10 h-10 rounded-lg bg-gray-100 dark:bg-gray-800 overflow-hidden flex-shrink-0">
                       {product.image ? (
-                        <Image src={product.image} alt={product.name} fill className="object-cover" />
+                        <img src={product.image} alt={product.name} className="w-full h-full object-cover" />
                       ) : (
                         <span className="flex items-center justify-center h-full text-lg">🍔</span>
                       )}

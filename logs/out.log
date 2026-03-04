@@ -1948,3 +1948,18 @@
 2026-03-03T21:44:59: 
 2026-03-03T21:44:59:  ✓ Starting...
 2026-03-03T21:45:00:  ✓ Ready in 880ms
+2026-03-03T21:46:36:    ▲ Next.js 15.5.12
+2026-03-03T21:46:36:    - Local:        http://localhost:3002
+2026-03-03T21:46:36:    - Network:      http://212.85.1.187:3002
+2026-03-03T21:46:36: 
+2026-03-03T21:46:36:  ✓ Starting...
+2026-03-03T21:46:36:  ✓ Ready in 786ms
+2026-03-03T21:49:23: [OSRM] Trying https://routing.openstreetmap.de/routed-bike/route/v1/driving/-36.240929,-8.4874821;-36.23956203460694,-8.490517951353944;-36.23833894729615,-8.490114723590615;-36.23741626739503,-8.489000539410696;-36.23767375946046,-8.48952049243045;-36.23813509941102,-8.491016679843618
+2026-03-03T21:49:24: [OSRM] Got 48 geometry points
+2026-03-03T21:51:18: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-03-03T21:51:18: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-03-03T21:51:18: [Webhook] Message ACEA4CD2C673B364FB1B466DBA584FD5 | type=image | mediaType=image | hasBase64=false | fromMe=true
+2026-03-03T21:51:18: [Webhook] Fetching media for ACEA4CD2C673B364FB1B466DBA584FD5 via getBase64FromMediaMessage...
+2026-03-03T21:51:18: [Webhook] Media fetched OK for ACEA4CD2C673B364FB1B466DBA584FD5 (image/jpeg, 146680 chars)
+2026-03-03T21:51:19: [Webhook] ► Received POST — raw event: messages.update, instance: alldelivery
+2026-03-03T21:51:19: [Webhook] Event: messages.update | Instance: alldelivery

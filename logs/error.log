@@ -48,3 +48,5 @@ ReferenceError: location is not defined
 2026-03-03T21:36:53:  ⨯ The requested resource isn't a valid image for /uploads/4743d545-9ec9-4bf5-9c94-32f7afbe4d60.webp received null
 2026-03-03T21:38:18:  ⨯ The requested resource isn't a valid image for /uploads/4743d545-9ec9-4bf5-9c94-32f7afbe4d60.webp received null
 2026-03-03T21:39:32:  ⨯ The requested resource isn't a valid image for /uploads/4743d545-9ec9-4bf5-9c94-32f7afbe4d60.webp received null
+2026-03-03T21:48:13:  ⨯ The requested resource isn't a valid image for /uploads/5a2c70a7-e474-410f-967c-b10a7947277d.webp received null
+2026-03-03T21:49:23: [VROOM] Unreachable: fetch failed
