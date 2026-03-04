@@ -1,12 +1,16 @@
 'use client'
 
 import { useState } from 'react'
-import { signIn, getSession } from 'next-auth/react'
-import { useRouter } from 'next/navigation'
+import { signIn, signOut, getSession, useSession } from 'next-auth/react'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { LogIn } from 'lucide-react'
+import { Suspense } from 'react'
 
-export default function LoginPage() {
+function LoginForm() {
   const router = useRouter()
+  const searchParams = useSearchParams()
+  const callbackUrl = searchParams.get('callbackUrl') || '/admin'
+  const { data: session } = useSession()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
@@ -16,6 +20,9 @@ export default function LoginPage() {
     e.preventDefault()
     setError('')
     setLoading(true)
+
+    // Sign out existing session before signing in with new credentials
+    if (session) await signOut({ redirect: false })
 
     const result = await signIn('credentials', {
       email,
@@ -28,15 +35,14 @@ export default function LoginPage() {
     if (result?.error) {
       setError('Email ou senha inválidos')
     } else {
-      // Fetch session to determine role-based redirect
-      const session = await getSession()
-      const role = (session?.user as any)?.role as string | undefined
+      const newSession = await getSession()
+      const role = (newSession?.user as any)?.role as string | undefined
       if (role === 'entregador') {
         router.push('/entregador')
       } else if (role === 'garcom') {
         router.push('/garcom')
       } else {
-        router.push('/admin')
+        router.push(callbackUrl)
       }
       router.refresh()
     }
@@ -91,5 +97,12 @@ export default function LoginPage() {
         </form>
       </div>
     </div>
+  )
+}
+export default function LoginPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-gray-100 dark:bg-gray-950" />}>
+      <LoginForm />
+    </Suspense>
   )
 }

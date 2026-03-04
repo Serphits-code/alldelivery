@@ -35,7 +35,9 @@ export async function middleware(request: NextRequest) {
   const role = token.role as string
 
   if (pathname.startsWith('/admin') && !pathname.startsWith('/api/admin') && role !== 'admin') {
-    return NextResponse.redirect(new URL('/', request.url))
+    const loginUrl = new URL('/login', request.url)
+    loginUrl.searchParams.set('callbackUrl', pathname)
+    return NextResponse.redirect(loginUrl)
   }
 
   // /api/admin/* requires admin role
@@ -47,14 +49,18 @@ export async function middleware(request: NextRequest) {
     if (pathname.startsWith('/api/')) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
-    return NextResponse.redirect(new URL('/', request.url))
+    const loginUrl = new URL('/login', request.url)
+    loginUrl.searchParams.set('callbackUrl', pathname)
+    return NextResponse.redirect(loginUrl)
   }
 
   if ((pathname.startsWith('/entregador') || pathname.startsWith('/api/entregador')) && role !== 'entregador' && role !== 'admin') {
     if (pathname.startsWith('/api/')) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
-    return NextResponse.redirect(new URL('/', request.url))
+    const loginUrl = new URL('/login', request.url)
+    loginUrl.searchParams.set('callbackUrl', pathname)
+    return NextResponse.redirect(loginUrl)
   }
 
   return NextResponse.next()
