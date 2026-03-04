@@ -59,11 +59,10 @@ export async function POST(req: NextRequest) {
       const inst = await prisma.whatsAppInstance.findUnique({ where: { id: instanceId } })
       if (!inst) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
-      await evo.logoutInstance(inst.name)
-      await prisma.whatsAppInstance.update({
-        where: { id: instanceId },
-        data: { status: 'disconnected' },
-      })
+      // Logout first (graceful), then delete entirely so Evolution API can't auto-reconnect
+      await evo.logoutInstance(inst.name).catch(() => {})
+      await evo.deleteInstance(inst.name).catch(() => {})
+      await prisma.whatsAppInstance.delete({ where: { id: instanceId } })
       return NextResponse.json({ ok: true })
     }
 
