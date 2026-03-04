@@ -145,6 +145,7 @@ export function WhatsAppPanel({ onSelectContact, selectedContactId, prefillPhone
   const [syncing, setSyncing] = useState(false)
   const [showContactList, setShowContactList] = useState(true)
   const [instances, setInstances] = useState<{ id: string; name: string; status: string }[]>([])
+  const [instancesLoaded, setInstancesLoaded] = useState(false)
   const [qrCode, setQrCode] = useState<string | null>(null)
   const [connectingWA, setConnectingWA] = useState(false)
   const [connectError, setConnectError] = useState<string | null>(null)
@@ -197,19 +198,32 @@ export function WhatsAppPanel({ onSelectContact, selectedContactId, prefillPhone
     } catch {}
   }, [])
 
-  const fetchInstances = useCallback(async () => {
+  const fetchInstances = useCallback(async (): Promise<boolean> => {
     try {
       const res = await fetch('/api/whatsapp/instances')
-      if (res.ok) setInstances(await res.json())
+      if (res.ok) {
+        const list = await res.json()
+        setInstances(list)
+        const connected = list.some((i: { status: string }) => i.status === 'connected')
+        isConnectedRef.current = connected
+        setInstancesLoaded(true)
+        return connected
+      }
     } catch {}
+    setInstancesLoaded(true)
+    return false
   }, [])
 
   // ---- Effects ----
 
   useEffect(() => {
     ;(async () => {
-      await Promise.all([fetchContacts(), fetchInstances()])
-      syncContacts()
+      // Fetch instances first — only load contacts if already connected
+      const connected = await fetchInstances()
+      if (connected) {
+        await fetchContacts()
+        syncContacts()
+      }
     })()
 
     // Polling fallback (backup if SSE drops)
@@ -272,7 +286,7 @@ export function WhatsAppPanel({ onSelectContact, selectedContactId, prefillPhone
 
   // Clear data when WhatsApp disconnects (e.g. SSE connection_update or polling)
   useEffect(() => {
-    if (instances.length === 0) return
+    if (!instancesLoaded) return
     const isConnected = instances.some((i) => i.status === 'connected')
     isConnectedRef.current = isConnected
     if (!isConnected) {
@@ -280,7 +294,7 @@ export function WhatsAppPanel({ onSelectContact, selectedContactId, prefillPhone
       setMessages([])
       setActiveContact(null)
     }
-  }, [instances])
+  }, [instances, instancesLoaded])
 
   // Handle phone-only prefill (deep link from pedidos)
   useEffect(() => {
