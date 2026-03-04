@@ -841,7 +841,7 @@ export function WhatsAppPanel({ onSelectContact, selectedContactId, prefillPhone
               onClick={() => handleSelectContact(contact)}
               className={cn(
                 'flex items-center gap-3 px-4 py-3 cursor-pointer border-b border-gray-50 dark:border-gray-800 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors',
-                activeContact?.id === contact.id && 'bg-primary-100 dark:bg-primary-900/40'
+                activeContact?.id === contact.id && 'bg-primary-100 dark:bg-gray-700'
               )}
             >
               <div className="w-10 h-10 rounded-full bg-gray-200 dark:bg-gray-700 flex items-center justify-center text-gray-500 dark:text-gray-400 flex-shrink-0 text-sm font-bold overflow-hidden">

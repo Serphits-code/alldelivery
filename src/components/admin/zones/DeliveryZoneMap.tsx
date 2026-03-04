@@ -46,8 +46,10 @@ function parseGeometry(g: string): [number, number][] {
 }
 
 export default function DeliveryZoneMap({ zones, drawingMode, drawingColor, onPolygonComplete, onDrawingCancel }: Props) {
-  const containerRef = useRef<HTMLDivElement>(null)
-  const mapRef       = useRef<LType.Map | null>(null)
+  const containerRef    = useRef<HTMLDivElement>(null)
+  const mapRef           = useRef<LType.Map | null>(null)
+  const zoneLayerRef     = useRef<LType.LayerGroup | null>(null)
+  const leafletRef       = useRef<typeof LType | null>(null)
 
   // Refs so Leaflet handlers always see latest values without re-running the init effect
   const drawingRef      = useRef(drawingMode)
@@ -186,25 +188,8 @@ export default function DeliveryZoneMap({ zones, drawingMode, drawingColor, onPo
       }).addTo(map)
 
       vertexGroup = L.layerGroup().addTo(map)
-
-      // Desenha polígonos das zonas existentes
-      const allBounds: LType.LatLngBounds[] = []
-      for (const zone of zonesRef.current) {
-        const c = parseGeometry(zone.geometry)
-        if (c.length >= 3) {
-          const poly = L.polygon(c, { color: zone.color, fillColor: zone.color, fillOpacity: 0.2, weight: 2 }).addTo(map)
-          allBounds.push(poly.getBounds())
-        }
-      }
-
-      // Fit map to existing zones if any
-      if (allBounds.length > 0) {
-        const combined = allBounds[0]
-        for (let i = 1; i < allBounds.length; i++) {
-          combined.extend(allBounds[i])
-        }
-        map.fitBounds(combined, { padding: [30, 30] })
-      }
+      zoneLayerRef.current = L.layerGroup().addTo(map)
+      leafletRef.current = L
 
       // ── Eventos do mapa ───────────────────────────────────────────────────
       map.on('click', (e: LType.LeafletMouseEvent) => {
@@ -256,6 +241,28 @@ export default function DeliveryZoneMap({ zones, drawingMode, drawingColor, onPo
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  // ── Effect 2b: redesenha zonas e ajusta bounds sempre que zones mudar ──────
+  useEffect(() => {
+    const L = leafletRef.current
+    const map = mapRef.current
+    const group = zoneLayerRef.current
+    if (!L || !map || !group) return
+
+    group.clearLayers()
+    const allBounds: LType.LatLngBounds[] = []
+    for (const zone of zones) {
+      const c = parseGeometry(zone.geometry)
+      if (c.length >= 3) {
+        const poly = L.polygon(c, { color: zone.color, fillColor: zone.color, fillOpacity: 0.2, weight: 2 }).addTo(group)
+        allBounds.push(poly.getBounds())
+      }
+    }
+    if (allBounds.length > 0) {
+      const combined = allBounds.reduce((acc, b) => acc.extend(b))
+      map.fitBounds(combined, { padding: [40, 40] })
+    }
+  }, [zones])
 
   // ── Effect 2: reage a mudanças de drawingMode ─────────────────────────────
   useEffect(() => {
