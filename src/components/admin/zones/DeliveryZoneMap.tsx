@@ -228,6 +228,21 @@ export default function DeliveryZoneMap({ zones, drawingMode, drawingColor, onPo
 
       cancelDrawRef.current = cancelDrawing
       mapRef.current = map
+
+      // Draw initial zones and fit bounds (zones effect may have run before map was ready)
+      const group = zoneLayerRef.current!
+      const initBounds: LType.LatLngBounds[] = []
+      for (const zone of zonesRef.current) {
+        const c = parseGeometry(zone.geometry)
+        if (c.length >= 3) {
+          const poly = L.polygon(c, { color: zone.color, fillColor: zone.color, fillOpacity: 0.2, weight: 2 }).addTo(group)
+          initBounds.push(poly.getBounds())
+        }
+      }
+      if (initBounds.length > 0) {
+        const combined = initBounds.reduce((acc, b) => acc.extend(b))
+        map.fitBounds(combined, { padding: [40, 40] })
+      }
     })()
 
     return () => {

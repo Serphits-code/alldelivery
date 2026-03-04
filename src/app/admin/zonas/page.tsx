@@ -105,13 +105,19 @@ export default function DeliveryZonesPage() {
   // While editing:
   //   - drawingMode=true  → hide the old polygon so the user draws a fresh replacement
   //   - drawingMode=false + new geometry drawn → show the new geometry in place of the saved one
-  const zonesForMap: ZoneForMap[] = zones.map(z => {
-    if (editing && z.id === editing.id) {
-      if (drawingMode) return null  // hide while redrawing
-      if (geometry.length >= 3) return { id: z.id, name: z.name, color: z.color, geometry: JSON.stringify(geometry) }
-    }
-    return { id: z.id, name: z.name, color: z.color, geometry: z.geometry }
-  }).filter(Boolean) as ZoneForMap[]
+  const zonesForMap: ZoneForMap[] = [
+    ...zones.map(z => {
+      if (editing && z.id === editing.id) {
+        if (drawingMode) return null  // hide while redrawing
+        if (geometry.length >= 3) return { id: z.id, name: z.name, color: z.color, geometry: JSON.stringify(geometry) }
+      }
+      return { id: z.id, name: z.name, color: z.color, geometry: z.geometry }
+    }).filter(Boolean) as ZoneForMap[],
+    // Preview: new zone polygon drawn but not yet saved
+    ...(!editing && !drawingMode && geometry.length >= 3
+      ? [{ id: '_preview', name: 'Nova zona', color, geometry: JSON.stringify(geometry) }]
+      : []),
+  ]
 
   const panelOpen = panel !== null
 

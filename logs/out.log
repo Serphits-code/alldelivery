@@ -2633,3 +2633,27 @@
 2026-03-04T13:46:32: [Webhook] Event: messages.update | Instance: alldelivery
 2026-03-04T13:46:59: [Webhook] ► Received POST — raw event: messages.update, instance: alldelivery
 2026-03-04T13:46:59: [Webhook] Event: messages.update | Instance: alldelivery
+2026-03-04T13:52:56:    ▲ Next.js 15.5.12
+2026-03-04T13:52:56:    - Local:        http://localhost:3002
+2026-03-04T13:52:56:    - Network:      http://212.85.1.187:3002
+2026-03-04T13:52:56: 
+2026-03-04T13:52:56:  ✓ Starting...
+2026-03-04T13:52:57:  ✓ Ready in 2s
+2026-03-04T13:55:41: [Webhook] ► Received POST — raw event: messages.update, instance: alldelivery
+2026-03-04T13:55:41: [Webhook] Event: messages.update | Instance: alldelivery
+2026-03-04T13:59:20: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-03-04T13:59:20: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-03-04T13:59:30: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-03-04T13:59:30: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-03-04T14:00:22: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-03-04T14:00:22: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-03-04T14:00:31: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-03-04T14:00:31: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-03-04T14:00:47: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-03-04T14:00:47: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-03-04T14:00:48: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-03-04T14:00:48: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-03-04T14:01:18: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-03-04T14:01:18: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-03-04T14:01:25: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-03-04T14:01:25: [Webhook] Event: messages.upsert | Instance: alldelivery
