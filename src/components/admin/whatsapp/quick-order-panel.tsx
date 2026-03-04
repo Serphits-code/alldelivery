@@ -574,7 +574,7 @@ export function QuickOrderPanel({ contact }: Props) {
         <div className="fixed inset-0 bg-black/60 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
           <div className="bg-white dark:bg-gray-900 rounded-t-2xl sm:rounded-2xl w-full sm:max-w-md max-h-[90vh] flex flex-col shadow-2xl">
             {/* Header */}
-            <div className="flex items-center justify-between px-4 py-3 border-b">
+            <div className="flex items-center justify-between px-4 py-3 border-b dark:border-gray-700">
               <div>
                 <h3 className="font-bold text-gray-900 dark:text-white">{modalProduct.name}</h3>
                 <p className="text-sm text-primary-600 font-medium">{formatCurrency(modalProduct.price)}</p>
@@ -631,7 +631,7 @@ export function QuickOrderPanel({ contact }: Props) {
 
               {/* Price summary */}
               {modalExtras.some((e) => e.quantity > 0) && (
-                <div className="bg-primary-50 dark:bg-primary-900/20 border border-primary-100 dark:border-primary-800/40 rounded-lg p-3">
+                <div className="bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg p-3">
                   <div className="flex justify-between text-sm">
                     <span className="text-gray-600 dark:text-gray-400">Base</span>
                     <span className="text-gray-900 dark:text-gray-100">{formatCurrency(modalProduct.price)}</span>
@@ -642,7 +642,7 @@ export function QuickOrderPanel({ contact }: Props) {
                       <span className="text-gray-900 dark:text-gray-100">+ {formatCurrency(e.price * e.quantity)}</span>
                     </div>
                   ))}
-                  <div className="flex justify-between font-bold border-t border-primary-200 dark:border-primary-700 mt-2 pt-2 text-gray-900 dark:text-white">
+                  <div className="flex justify-between font-bold border-t border-gray-300 dark:border-gray-600 mt-2 pt-2 text-gray-900 dark:text-white">
                     <span>Total</span>
                     <span className="text-primary-600">
                       {formatCurrency(modalProduct.price + modalExtras.reduce((s, e) => s + e.price * e.quantity, 0))}

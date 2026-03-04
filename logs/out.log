@@ -1985,3 +1985,19 @@
 2026-03-03T21:59:08:  ✓ Ready in 831ms
 2026-03-03T22:00:55: [Webhook] ► Received POST — raw event: messages.update, instance: alldelivery
 2026-03-03T22:00:55: [Webhook] Event: messages.update | Instance: alldelivery
+2026-03-03T22:01:17:    ▲ Next.js 15.5.12
+2026-03-03T22:01:17:    - Local:        http://localhost:3002
+2026-03-03T22:01:17:    - Network:      http://212.85.1.187:3002
+2026-03-03T22:01:17: 
+2026-03-03T22:01:17:  ✓ Starting...
+2026-03-03T22:01:18:  ✓ Ready in 1060ms
+2026-03-03T22:01:18: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-03-03T22:01:18: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-03-03T22:01:19: [Webhook] Message AC89975390FDCFEC4F7DE15F57402FF4 | type=text | mediaType=null | hasBase64=false | fromMe=false
+2026-03-03T22:03:01: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-03-03T22:03:01: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-03-03T22:03:01: [Webhook] Message ACDDA643A99CF553CF24F9BE143CBCC7 | type=text | mediaType=null | hasBase64=false | fromMe=false
+2026-03-03T22:09:44: [Webhook] ► Received POST — raw event: connection.update, instance: alldelivery
+2026-03-03T22:09:44: [Webhook] Event: connection.update | Instance: alldelivery
+2026-03-03T22:09:45: [Webhook] ► Received POST — raw event: connection.update, instance: alldelivery
+2026-03-03T22:09:45: [Webhook] Event: connection.update | Instance: alldelivery
