@@ -2764,3 +2764,29 @@
 2026-03-04T15:02:00: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
 2026-03-04T15:02:00: [Webhook] Event: messages.upsert | Instance: alldelivery
 2026-03-04T15:02:00: [Webhook] Message A58D09570C930AC655BD99356C625977 | type=text | mediaType=null | hasBase64=false | fromMe=false
+2026-03-04T15:04:45:    ▲ Next.js 15.5.12
+2026-03-04T15:04:45:    - Local:        http://localhost:3002
+2026-03-04T15:04:45:    - Network:      http://212.85.1.187:3002
+2026-03-04T15:04:45: 
+2026-03-04T15:04:45:  ✓ Starting...
+2026-03-04T15:04:46:  ✓ Ready in 1775ms
+2026-03-04T15:05:03: [Webhook] ► Received POST — raw event: messages.update, instance: alldelivery
+2026-03-04T15:05:03: [Webhook] Event: messages.update | Instance: alldelivery
+2026-03-04T15:05:03: [Webhook] ► Received POST — raw event: messages.update, instance: alldelivery
+2026-03-04T15:05:03: [Webhook] Event: messages.update | Instance: alldelivery
+2026-03-04T15:05:03: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-03-04T15:05:03: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-03-04T15:05:03: [Webhook] Message AC8A89083169A44769A1E4DB9ADE6076 | type=text | mediaType=null | hasBase64=false | fromMe=true
+2026-03-04T15:05:04: [Webhook] ► Received POST — raw event: messages.update, instance: alldelivery
+2026-03-04T15:05:04: [Webhook] Event: messages.update | Instance: alldelivery
+2026-03-04T15:06:59: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-03-04T15:06:59: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-03-04T15:06:59: [Webhook] Message ACDA13FEAFEF1101976AF849E7727BAC | type=audio | mediaType=audio | hasBase64=false | fromMe=false
+2026-03-04T15:06:59: [Webhook] Fetching media for ACDA13FEAFEF1101976AF849E7727BAC via getBase64FromMediaMessage...
+2026-03-04T15:06:59: [Webhook] Media fetched OK for ACDA13FEAFEF1101976AF849E7727BAC (audio/ogg; codecs=opus, 10960 chars)
+2026-03-04T15:08:10:    ▲ Next.js 15.5.12
+2026-03-04T15:08:10:    - Local:        http://localhost:3002
+2026-03-04T15:08:10:    - Network:      http://212.85.1.187:3002
+2026-03-04T15:08:10: 
+2026-03-04T15:08:10:  ✓ Starting...
+2026-03-04T15:08:10:  ✓ Ready in 693ms

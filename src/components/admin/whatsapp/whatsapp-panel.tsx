@@ -46,8 +46,9 @@ interface Props {
 function AudioPlayer({ src, fromMe }: { src: string; fromMe: boolean }) {
   const audioRef = useRef<HTMLAudioElement>(null)
   const [playing, setPlaying] = useState(false)
-  const [progress, setProgress] = useState(0)
+  const [currentTime, setCurrentTime] = useState(0)
   const [duration, setDuration] = useState(0)
+  const infiniteDuration = duration === Infinity || duration === 0
 
   const toggle = () => {
     const a = audioRef.current
@@ -59,17 +60,24 @@ function AudioPlayer({ src, fromMe }: { src: string; fromMe: boolean }) {
   useEffect(() => {
     const a = audioRef.current
     if (!a) return
-    const onTime = () => { if (a.duration) setProgress((a.currentTime / a.duration) * 100) }
-    const onMeta = () => setDuration(a.duration || 0)
-    const onEnd = () => { setPlaying(false); setProgress(0) }
+    const onTime = () => {
+      setCurrentTime(a.currentTime)
+      if (a.duration && isFinite(a.duration)) {
+        setDuration(a.duration)
+      }
+    }
+    const onMeta = () => { if (a.duration && isFinite(a.duration)) setDuration(a.duration) }
+    const onEnd = () => { setPlaying(false); setCurrentTime(0) }
     const onError = () => { console.warn('Audio load error for:', src) }
     a.addEventListener('timeupdate', onTime)
     a.addEventListener('loadedmetadata', onMeta)
+    a.addEventListener('durationchange', onMeta)
     a.addEventListener('ended', onEnd)
     a.addEventListener('error', onError)
     return () => {
       a.removeEventListener('timeupdate', onTime)
       a.removeEventListener('loadedmetadata', onMeta)
+      a.removeEventListener('durationchange', onMeta)
       a.removeEventListener('ended', onEnd)
       a.removeEventListener('error', onError)
     }
@@ -84,11 +92,13 @@ function AudioPlayer({ src, fromMe }: { src: string; fromMe: boolean }) {
 
   const handleSeek = (e: React.MouseEvent<HTMLDivElement>) => {
     const a = audioRef.current
-    if (!a || !a.duration) return
+    if (!a || !isFinite(a.duration) || !a.duration) return
     const rect = e.currentTarget.getBoundingClientRect()
     const pct = (e.clientX - rect.left) / rect.width
     a.currentTime = pct * a.duration
   }
+
+  const progress = infiniteDuration ? 0 : (currentTime / duration) * 100
 
   return (
     <div className="flex items-center gap-2 min-w-[200px]">
@@ -108,12 +118,15 @@ function AudioPlayer({ src, fromMe }: { src: string; fromMe: boolean }) {
           onClick={handleSeek}
         >
           <div
-            className={cn('h-full rounded-full transition-all', fromMe ? 'bg-green-600' : 'bg-gray-600')}
-            style={{ width: `${progress}%` }}
+            className={cn('h-full rounded-full transition-all', fromMe ? 'bg-green-600' : 'bg-gray-500 dark:bg-gray-400')}
+            style={{
+              width: infiniteDuration && playing ? '100%' : `${progress}%`,
+              transition: infiniteDuration ? 'none' : undefined,
+            }}
           />
         </div>
         <span className="text-[10px] text-gray-500 dark:text-gray-400 mt-0.5 block">
-          {formatDur(duration)}
+          {playing ? formatDur(currentTime) : (infiniteDuration ? '0:00' : formatDur(duration))}
         </span>
       </div>
     </div>

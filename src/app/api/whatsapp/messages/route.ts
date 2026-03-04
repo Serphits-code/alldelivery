@@ -29,7 +29,10 @@ export async function GET(req: NextRequest) {
   }
 
   const messages = await prisma.whatsAppMessage.findMany({
-    where: { contactId },
+    where: {
+      contactId,
+      NOT: { remoteMessageId: { startsWith: 'preview_' } },
+    },
     orderBy: { timestamp: 'asc' },
     take: limit,
   })
