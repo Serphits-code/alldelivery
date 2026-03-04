@@ -2,9 +2,9 @@
 
 import { useState, useEffect } from 'react'
 import dynamic from 'next/dynamic'
-import { Search, Plus, Minus, ShoppingCart, Send, User, Phone, MapPin, Trash2, X, ChevronRight, Navigation, History } from 'lucide-react'
+import { Search, Plus, Minus, ShoppingCart, Send, User, Phone, MapPin, Trash2, X, ChevronRight, Navigation, History, Package, Clock } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { formatCurrency } from '@/lib/utils'
+import { formatCurrency, getOrderStatusLabel, getPaymentMethodLabel } from '@/lib/utils'
 
 interface Product {
   id: string
@@ -24,6 +24,18 @@ interface CartItem {
 
 interface Props {
   contact: { id: string; name: string | null; phone: string } | null
+}
+
+interface ContactOrder {
+  id: string
+  orderNumber: number
+  status: string
+  paymentMethod: string
+  subtotal: number
+  deliveryFee: number
+  total: number
+  createdAt: string
+  items: { id: string; quantity: number; product: { name: string } }[]
 }
 
 const AdminMapPicker = dynamic(() => import('./AdminMapPicker'), { ssr: false })
@@ -62,6 +74,11 @@ export function QuickOrderPanel({ contact }: Props) {
     customerLng: number | null
   }[]>([])
 
+  // Tabs for contact orders
+  const [activeTab, setActiveTab] = useState<'criar' | 'historico' | 'andamento'>('criar')
+  const [contactOrders, setContactOrders] = useState<ContactOrder[]>([])
+  const [loadingOrders, setLoadingOrders] = useState(false)
+
   useEffect(() => {
     fetchProducts()
   }, [])
@@ -72,7 +89,13 @@ export function QuickOrderPanel({ contact }: Props) {
       setCustomerPhone(contact.phone || '')
       // Fetch previous addresses for this customer
       fetchPreviousAddresses(contact.phone)
+      fetchContactOrders(contact.phone)
+      setActiveTab('criar')
+    } else {
+      setContactOrders([])
+      setActiveTab('criar')
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [contact])
 
   const fetchPreviousAddresses = async (phone: string) => {
@@ -83,6 +106,16 @@ export function QuickOrderPanel({ contact }: Props) {
         setPreviousAddresses(data)
       }
     } catch { /* ignore */ }
+  }
+
+  const fetchContactOrders = async (phone: string) => {
+    setLoadingOrders(true)
+    try {
+      const res = await fetch(`/api/admin/orders?phone=${encodeURIComponent(phone)}`)
+      if (res.ok) setContactOrders(await res.json())
+    } catch { /* ignore */ } finally {
+      setLoadingOrders(false)
+    }
   }
 
   const fetchProducts = async () => {
@@ -216,6 +249,9 @@ export function QuickOrderPanel({ contact }: Props) {
         setCustomerLng(null)
         setShowMap(false)
 
+        // Refresh this contact's order history
+        if (contact) fetchContactOrders(contact.phone)
+
         // Optionally send WhatsApp message
         if (contact) {
           const msg = `✅ *Pedido #${data.orderNumber} criado!*\nTotal: ${formatCurrency(data.total)}\nStatus: Em Preparo`
@@ -240,19 +276,61 @@ export function QuickOrderPanel({ contact }: Props) {
     (p) => !search || p.name.toLowerCase().includes(search.toLowerCase())
   )
 
+  const ACTIVE_STATUSES = ['novo', 'em_preparo', 'em_rota']
+  const DONE_STATUSES   = ['entregue', 'cancelado']
+  const activeOrders  = contactOrders.filter(o => ACTIVE_STATUSES.includes(o.status))
+  const historyOrders = contactOrders.filter(o => DONE_STATUSES.includes(o.status))
+
+  const statusColor = (s: string) => {
+    if (s === 'novo')        return 'bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300'
+    if (s === 'em_preparo')  return 'bg-yellow-100 dark:bg-yellow-900/30 text-yellow-700 dark:text-yellow-300'
+    if (s === 'em_rota')     return 'bg-orange-100 dark:bg-orange-900/30 text-orange-700 dark:text-orange-300'
+    if (s === 'entregue')    return 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-300'
+    return 'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300'
+  }
+
   return (
     <div className="flex flex-col h-full">
       {/* Contact info bar */}
       {contact && (
-        <div className="bg-primary-50 border-b border-primary-100 px-4 py-2 flex items-center gap-2">
+        <div className="bg-primary-600/10 dark:bg-primary-900/20 border-b border-primary-200 dark:border-primary-800/40 px-4 py-2 flex items-center gap-2">
           <User className="w-4 h-4 text-primary-600" />
-          <span className="text-sm font-medium text-primary-700">
+          <span className="text-sm font-medium text-primary-700 dark:text-primary-400">
             {contact.name || contact.phone}
           </span>
         </div>
       )}
 
-      {step === 'products' ? (
+      {/* Tab bar — only when contact is selected */}
+      {contact && (
+        <div className="flex border-b dark:border-gray-700 bg-white dark:bg-gray-900">
+          {(['criar', 'historico', 'andamento'] as const)
+            .filter(t => t !== 'andamento' || activeOrders.length > 0)
+            .map(t => (
+              <button
+                key={t}
+                onClick={() => setActiveTab(t)}
+                className={`flex-1 py-2 text-xs font-semibold transition-colors relative ${
+                  activeTab === t
+                    ? 'text-primary-600 border-b-2 border-primary-600'
+                    : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200'
+                }`}
+              >
+                {t === 'criar'     && 'Criar Pedido'}
+                {t === 'historico' && 'Histórico'}
+                {t === 'andamento' && (
+                  <span className="flex items-center justify-center gap-1">
+                    Em Andamento
+                    <span className="inline-flex items-center justify-center w-4 h-4 text-[10px] font-bold rounded-full bg-orange-500 text-white">{activeOrders.length}</span>
+                  </span>
+                )}
+              </button>
+            ))
+          }
+        </div>
+      )}
+
+      {(!contact || activeTab === 'criar') && (step === 'products' ? (
         <>
           {/* Product Search */}
           <div className="p-3 border-b">
@@ -568,7 +646,79 @@ export function QuickOrderPanel({ contact }: Props) {
             {loading ? 'Criando...' : 'Criar Pedido'}
           </button>
         </div>
+      ))}
+
+      {/* Histórico Tab */}
+      {contact && activeTab === 'historico' && (
+        <div className="flex-1 overflow-y-auto p-4 space-y-3">
+          {loadingOrders ? (
+            <div className="text-center py-8 text-gray-400 text-sm">Carregando...</div>
+          ) : historyOrders.length === 0 ? (
+            <div className="text-center py-8 text-gray-400">
+              <Clock className="w-10 h-10 mx-auto mb-2 opacity-40" />
+              <p className="text-sm">Nenhum pedido finalizado</p>
+            </div>
+          ) : historyOrders.map(order => (
+            <div key={order.id} className="border border-gray-200 dark:border-gray-700 rounded-xl p-3 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-sm text-gray-900 dark:text-white">#{order.orderNumber}</span>
+                <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${statusColor(order.status)}`}>
+                  {getOrderStatusLabel(order.status)}
+                </span>
+              </div>
+              <div className="text-xs text-gray-500 dark:text-gray-400 space-y-0.5">
+                {order.items.map((item, i) => (
+                  <p key={i}>{item.quantity}× {item.product.name}</p>
+                ))}
+              </div>
+              <div className="flex items-center justify-between text-xs">
+                <span className="text-gray-400 dark:text-gray-500 flex items-center gap-1">
+                  <Clock className="w-3 h-3" />
+                  {new Date(order.createdAt).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
+                </span>
+                <span className="font-bold text-primary-600">{formatCurrency(order.total)}</span>
+              </div>
+            </div>
+          ))}
+        </div>
       )}
+
+      {/* Em Andamento Tab */}
+      {contact && activeTab === 'andamento' && (
+        <div className="flex-1 overflow-y-auto p-4 space-y-3">
+          {activeOrders.length === 0 ? (
+            <div className="text-center py-8 text-gray-400">
+              <Package className="w-10 h-10 mx-auto mb-2 opacity-40" />
+              <p className="text-sm">Nenhum pedido em andamento</p>
+            </div>
+          ) : activeOrders.map(order => (
+            <div key={order.id} className="border-2 border-orange-300 dark:border-orange-700 rounded-xl p-3 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-sm text-gray-900 dark:text-white">#{order.orderNumber}</span>
+                <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${statusColor(order.status)}`}>
+                  {getOrderStatusLabel(order.status)}
+                </span>
+              </div>
+              <div className="text-xs text-gray-500 dark:text-gray-400 space-y-0.5">
+                {order.items.map((item, i) => (
+                  <p key={i}>{item.quantity}× {item.product.name}</p>
+                ))}
+              </div>
+              <div className="flex items-center justify-between text-xs">
+                <span className="text-gray-400 dark:text-gray-500 flex items-center gap-1">
+                  <Clock className="w-3 h-3" />
+                  {new Date(order.createdAt).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
+                </span>
+                <span className="font-bold text-primary-600">{formatCurrency(order.total)}</span>
+              </div>
+              <div className="text-xs font-medium text-gray-500 dark:text-gray-400">
+                {getPaymentMethodLabel(order.paymentMethod)}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
       {/* Product Detail Modal */}
       {modalProduct && (
         <div className="fixed inset-0 bg-black/60 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">

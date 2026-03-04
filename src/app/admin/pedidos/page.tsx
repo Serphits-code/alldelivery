@@ -1,7 +1,8 @@
 'use client'
 
 import { useEffect, useState, useCallback, useRef } from 'react'
-import { formatCurrency, formatDate, formatPhone, getOrderStatusLabel, getPaymentMethodLabel, generateWhatsAppLink } from '@/lib/utils'
+import { useRouter } from 'next/navigation'
+import { formatCurrency, formatDate, formatPhone, getOrderStatusLabel, getPaymentMethodLabel } from '@/lib/utils'
 import { Phone, MapPin, Clock, X, ToggleLeft, ToggleRight } from 'lucide-react'
 import toast from 'react-hot-toast'
 
@@ -43,6 +44,7 @@ const columns = [
 ]
 
 export default function OrdersKanbanPage() {
+  const router = useRouter()
   const [orders, setOrders] = useState<Order[]>([])
   const [deliveryOpen, setDeliveryOpen] = useState(false)
 
@@ -262,15 +264,13 @@ export default function OrdersKanbanPage() {
                     {/* Customer */}
                     <p className="font-medium text-sm text-gray-900 dark:text-white">{order.customerName}</p>
                     {order.customerPhone && (
-                      <a
-                        href={generateWhatsAppLink(order.customerPhone, '')}
-                        target="_blank"
-                        rel="noopener noreferrer"
+                      <button
+                        onClick={() => router.push(`/admin/whatsapp?phone=${encodeURIComponent(order.customerPhone)}`)}
                         className="text-xs text-green-600 hover:underline flex items-center gap-1"
                       >
                         <Phone className="w-3 h-3" />
                         {formatPhone(order.customerPhone)}
-                      </a>
+                      </button>
                     )}
                     {order.customerAddress && (
                       <p className="text-xs text-gray-500 dark:text-gray-400 mt-1 flex items-start gap-1">

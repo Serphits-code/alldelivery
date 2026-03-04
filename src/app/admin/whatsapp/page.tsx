@@ -1,6 +1,7 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, Suspense } from 'react'
+import { useSearchParams } from 'next/navigation'
 import { WhatsAppPanel } from '@/components/admin/whatsapp/whatsapp-panel'
 import { QuickOrderPanel } from '@/components/admin/whatsapp/quick-order-panel'
 import { MessageCircle, ShoppingBag, ChevronLeft, ChevronRight, CreditCard, Check } from 'lucide-react'
@@ -16,7 +17,8 @@ interface PixOrder {
   items: { quantity: number; product: { name: string } }[]
 }
 
-export default function WhatsAppPage() {
+function WhatsAppPageContent() {
+  const searchParams = useSearchParams()
   const [orderPanelOpen, setOrderPanelOpen] = useState(true)
   const [selectedContact, setSelectedContact] = useState<{
     id: string
@@ -27,7 +29,7 @@ export default function WhatsAppPage() {
 
   // Reference to WhatsAppPanel for programmatic contact selection + message prefill
   const [prefillMessage, setPrefillMessage] = useState('')
-  const [prefillPhone, setPrefillPhone] = useState('')
+  const [prefillPhone, setPrefillPhone] = useState(() => searchParams.get('phone') || '')
 
   const fetchPixOrders = useCallback(async () => {
     try {
@@ -171,5 +173,13 @@ export default function WhatsAppPage() {
         )}
       </div>
     </div>
+  )
+}
+
+export default function WhatsAppPage() {
+  return (
+    <Suspense fallback={<div className="flex-1" />}>
+      <WhatsAppPageContent />
+    </Suspense>
   )
 }

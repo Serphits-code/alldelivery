@@ -7,6 +7,8 @@ export async function GET(req: NextRequest) {
 
   const where: Record<string, unknown> = {}
   if (status) where.status = status
+  const phone = searchParams.get('phone')
+  if (phone) where.customerPhone = phone
 
   const orders = await prisma.order.findMany({
     where,
