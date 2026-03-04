@@ -318,11 +318,16 @@ export function QuickOrderPanel({ contact }: Props) {
                           <Plus className="w-3 h-3" />
                         </button>
                       </div>
-                      <span className="truncate">{item.product.name}</span>
+                      <div className="flex-1 min-w-0">
+                        <span className="truncate block">{item.product.name}</span>
+                        {item.extras.filter(e => e.quantity > 0).map((e, i) => (
+                          <span key={i} className="block text-xs text-gray-400 dark:text-gray-500 truncate">+ {e.quantity}× {e.name}</span>
+                        ))}
+                      </div>
                     </div>
                     <div className="flex items-center gap-2">
                       <span className="font-medium">
-                        {formatCurrency(item.product.price * item.quantity)}
+                        {formatCurrency((item.product.price + item.extras.reduce((s, e) => s + e.price * e.quantity, 0)) * item.quantity)}
                       </span>
                       <button onClick={() => removeFromCart(index)} className="text-red-400 hover:text-red-600">
                         <Trash2 className="w-3.5 h-3.5" />
@@ -626,18 +631,18 @@ export function QuickOrderPanel({ contact }: Props) {
 
               {/* Price summary */}
               {modalExtras.some((e) => e.quantity > 0) && (
-                <div className="bg-primary-50 rounded-lg p-3">
+                <div className="bg-primary-50 dark:bg-primary-900/20 border border-primary-100 dark:border-primary-800/40 rounded-lg p-3">
                   <div className="flex justify-between text-sm">
                     <span className="text-gray-600 dark:text-gray-400">Base</span>
-                    <span>{formatCurrency(modalProduct.price)}</span>
+                    <span className="text-gray-900 dark:text-gray-100">{formatCurrency(modalProduct.price)}</span>
                   </div>
                   {modalExtras.filter((e) => e.quantity > 0).map((e) => (
                     <div key={e.extraId} className="flex justify-between text-sm">
                       <span className="text-gray-600 dark:text-gray-400">{e.name} ×{e.quantity}</span>
-                      <span>+ {formatCurrency(e.price * e.quantity)}</span>
+                      <span className="text-gray-900 dark:text-gray-100">+ {formatCurrency(e.price * e.quantity)}</span>
                     </div>
                   ))}
-                  <div className="flex justify-between font-bold border-t mt-2 pt-2">
+                  <div className="flex justify-between font-bold border-t border-primary-200 dark:border-primary-700 mt-2 pt-2 text-gray-900 dark:text-white">
                     <span>Total</span>
                     <span className="text-primary-600">
                       {formatCurrency(modalProduct.price + modalExtras.reduce((s, e) => s + e.price * e.quantity, 0))}
