@@ -1977,3 +1977,11 @@
 2026-03-03T21:54:48:  ✓ Ready in 705ms
 2026-03-03T21:56:03: [OSRM] Trying https://routing.openstreetmap.de/routed-bike/route/v1/driving/-36.2409511,-8.4875315;-36.23956203460694,-8.490517951353944;-36.23833894729615,-8.490114723590615;-36.23741626739503,-8.489000539410696;-36.23767375946046,-8.48952049243045;-36.23813509941102,-8.491016679843618
 2026-03-03T21:56:04: [OSRM] Got 48 geometry points
+2026-03-03T21:59:08:    ▲ Next.js 15.5.12
+2026-03-03T21:59:08:    - Local:        http://localhost:3002
+2026-03-03T21:59:08:    - Network:      http://212.85.1.187:3002
+2026-03-03T21:59:08: 
+2026-03-03T21:59:08:  ✓ Starting...
+2026-03-03T21:59:08:  ✓ Ready in 831ms
+2026-03-03T22:00:55: [Webhook] ► Received POST — raw event: messages.update, instance: alldelivery
+2026-03-03T22:00:55: [Webhook] Event: messages.update | Instance: alldelivery
