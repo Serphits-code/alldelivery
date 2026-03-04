@@ -4,6 +4,8 @@ import { PublicLayout } from '@/components/public/public-layout'
 import { ProductDetail } from '@/components/public/product-detail'
 import { SimilarProducts } from '@/components/public/similar-products'
 
+export const dynamic = 'force-dynamic'
+
 interface Props {
   params: Promise<{ slug: string }>
 }

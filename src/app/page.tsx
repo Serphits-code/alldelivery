@@ -4,6 +4,8 @@ import { ProductGrid } from '@/components/public/product-grid'
 import { CategoryFilter } from '@/components/public/category-filter'
 import { DeliveryBanner } from '@/components/public/delivery-banner'
 
+export const dynamic = 'force-dynamic'
+
 export default async function HomePage() {
   const categories = await prisma.category.findMany({
     where: { active: true },
