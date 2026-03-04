@@ -167,6 +167,7 @@ export function WhatsAppPanel({ onSelectContact, selectedContactId, prefillPhone
   const isAtBottomRef = useRef(true)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const activeContactRef = useRef<Contact | null>(null)
+  const isConnectedRef = useRef(false)
 
   // Keep ref in sync so intervals can use latest
   activeContactRef.current = activeContact
@@ -213,8 +214,8 @@ export function WhatsAppPanel({ onSelectContact, selectedContactId, prefillPhone
 
     // Polling fallback (backup if SSE drops)
     const interval = setInterval(() => {
-      fetchContacts()
       fetchInstances()
+      if (isConnectedRef.current) fetchContacts()
     }, 8000)
 
     // ---- SSE: real-time push from webhook ----
@@ -268,6 +269,18 @@ export function WhatsAppPanel({ onSelectContact, selectedContactId, prefillPhone
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeContact?.id])
+
+  // Clear data when WhatsApp disconnects (e.g. SSE connection_update or polling)
+  useEffect(() => {
+    if (instances.length === 0) return
+    const isConnected = instances.some((i) => i.status === 'connected')
+    isConnectedRef.current = isConnected
+    if (!isConnected) {
+      setContacts([])
+      setMessages([])
+      setActiveContact(null)
+    }
+  }, [instances])
 
   // Handle phone-only prefill (deep link from pedidos)
   useEffect(() => {
@@ -433,6 +446,10 @@ export function WhatsAppPanel({ onSelectContact, selectedContactId, prefillPhone
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action: 'disconnect', instanceId: inst.id }),
     }).catch(() => {})
+    // Clear all conversation state immediately so a new account doesn't see stale data
+    setContacts([])
+    setMessages([])
+    setActiveContact(null)
     fetchInstances()
   }
 

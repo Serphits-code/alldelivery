@@ -2790,3 +2790,11 @@
 2026-03-04T15:08:10: 
 2026-03-04T15:08:10:  ✓ Starting...
 2026-03-04T15:08:10:  ✓ Ready in 693ms
+2026-03-04T15:15:05:    ▲ Next.js 15.5.12
+2026-03-04T15:15:05:    - Local:        http://localhost:3002
+2026-03-04T15:15:05:    - Network:      http://212.85.1.187:3002
+2026-03-04T15:15:05: 
+2026-03-04T15:15:05:  ✓ Starting...
+2026-03-04T15:15:06:  ✓ Ready in 721ms
+2026-03-04T15:15:33: [Webhook] ► Received POST — raw event: connection.update, instance: alldelivery
+2026-03-04T15:15:33: [Webhook] Event: connection.update | Instance: alldelivery
