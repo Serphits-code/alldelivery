@@ -112,7 +112,7 @@ export default function DeliveryZonesPage() {
     <div>
       {/* Header */}
       <div className="flex items-center justify-between mb-5">
-        <h1 className="text-2xl font-bold text-gray-900">Zonas de Entrega</h1>
+        <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Zonas de Entrega</h1>
         {!panelOpen && (
           <button onClick={openNew} className="btn-primary">+ Nova Zona</button>
         )}
@@ -124,17 +124,17 @@ export default function DeliveryZonesPage() {
         {/* Mapa */}
         <div className={`card flex-1 p-3 overflow-hidden transition-all`} style={{ height: 520 }}>
           <div className="flex items-center justify-between mb-2">
-            <span className="text-sm font-semibold text-gray-700">Mapa de Zonas</span>
+            <span className="text-sm font-semibold text-gray-700 dark:text-gray-300">Mapa de Zonas</span>
             {panelOpen && !drawingMode && (
               <button
                 onClick={() => setDrawingMode(true)}
-                className="text-xs px-3 py-1.5 rounded-lg font-medium bg-blue-50 text-blue-700 hover:bg-blue-100 transition-colors"
+                className="text-xs px-3 py-1.5 rounded-lg font-medium bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/50 transition-colors"
               >
                 ✏️ Redesenhar polígono
               </button>
             )}
             {panelOpen && drawingMode && (
-              <span className="text-xs font-medium text-blue-600 bg-blue-50 px-3 py-1.5 rounded-lg">
+              <span className="text-xs font-medium text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/30 px-3 py-1.5 rounded-lg">
                 ✏️ Desenhando…
               </span>
             )}
@@ -154,7 +154,7 @@ export default function DeliveryZonesPage() {
         {/* Painel lateral */}
         {panelOpen && (
           <div className="card w-80 shrink-0" style={{ minHeight: 520 }}>
-            <h2 className="text-base font-bold text-gray-800 mb-4">
+            <h2 className="text-base font-bold text-gray-800 dark:text-gray-100 mb-4">
               {editing ? 'Editar Zona' : 'Nova Zona'}
             </h2>
 
@@ -162,8 +162,8 @@ export default function DeliveryZonesPage() {
               {/* Polígono status */}
               <div className={`rounded-lg px-4 py-3 text-sm flex items-center gap-2 ${
                 geometry.length >= 3
-                  ? 'bg-green-50 text-green-700 border border-green-200'
-                  : 'bg-amber-50 text-amber-700 border border-amber-200'
+                  ? 'bg-green-50 dark:bg-green-900/20 text-green-700 dark:text-green-400 border border-green-200 dark:border-green-800'
+                  : 'bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800'
               }`}>
                 {geometry.length >= 3 ? (
                   <><span>✓</span><span>Polígono com <b>{geometry.length}</b> vértices</span></>
@@ -190,14 +190,14 @@ export default function DeliveryZonesPage() {
                     onChange={e => setColor(e.target.value)}
                     className="w-10 h-10 rounded cursor-pointer border border-gray-200"
                   />
-                  <span className="text-sm text-gray-500">{color}</span>
+                  <span className="text-sm text-gray-500 dark:text-gray-400">{color}</span>
                 </div>
               </div>
 
               <div>
                 <label className="label">Prioridade</label>
                 <input type="number" value={priority} onChange={e => setPriority(Number(e.target.value))} className="input" min={0} />
-                <p className="text-xs text-gray-400 mt-1">Menor número = maior prioridade</p>
+                <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">Menor número = maior prioridade</p>
               </div>
 
               <label className="flex items-center gap-2 text-sm cursor-pointer select-none">
@@ -205,7 +205,7 @@ export default function DeliveryZonesPage() {
                 Zona ativa
               </label>
 
-              <div className="flex flex-col gap-2 pt-2 border-t border-gray-100 mt-auto">
+              <div className="flex flex-col gap-2 pt-2 border-t border-gray-100 dark:border-gray-700 mt-auto">
                 <button
                   type="submit"
                   disabled={geometry.length < 3}
@@ -226,7 +226,7 @@ export default function DeliveryZonesPage() {
       {!panelOpen && (
         <div className="space-y-3">
           {zones.length === 0 && (
-            <p className="text-sm text-gray-400 text-center py-8">
+            <p className="text-sm text-gray-400 dark:text-gray-500 text-center py-8">
               Nenhuma zona cadastrada. Clique em &quot;Nova Zona&quot; para começar.
             </p>
           )}
@@ -235,12 +235,12 @@ export default function DeliveryZonesPage() {
               <div className="flex items-center gap-3">
                 <div className="w-6 h-6 rounded-full border-2 shrink-0" style={{ background: zone.color, borderColor: zone.color }} />
                 <div>
-                  <p className="font-medium text-gray-900">{zone.name}</p>
-                  <p className="text-sm text-gray-500">Taxa: R$ {zone.fee.toFixed(2)} — Prioridade: {zone.priority}</p>
+                  <p className="font-medium text-gray-900 dark:text-white">{zone.name}</p>
+                  <p className="text-sm text-gray-500 dark:text-gray-400">Taxa: R$ {zone.fee.toFixed(2)} — Prioridade: {zone.priority}</p>
                 </div>
               </div>
               <div className="flex items-center gap-2">
-                <span className={`badge ${zone.active ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-600'}`}>
+                <span className={`badge ${zone.active ? 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400' : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400'}`}>
                   {zone.active ? 'Ativa' : 'Inativa'}
                 </span>
                 <button onClick={() => openEdit(zone)} className="btn-secondary text-xs py-1 px-2">Editar</button>

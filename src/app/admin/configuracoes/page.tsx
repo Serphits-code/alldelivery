@@ -105,7 +105,7 @@ export default function SettingsPage() {
   return (
     <div>
       <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-bold text-gray-900">Configurações</h1>
+        <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Configurações</h1>
         <button onClick={handleSave} className="btn-primary">
           <Save className="w-4 h-4 mr-2" /> Salvar
         </button>
@@ -114,7 +114,7 @@ export default function SettingsPage() {
       <div className="space-y-6">
         {/* Store info */}
         <div className="card">
-          <h2 className="font-bold text-gray-900 mb-4 flex items-center gap-2">
+          <h2 className="font-bold text-gray-900 dark:text-white mb-4 flex items-center gap-2">
             <Globe className="w-5 h-5 text-primary-600" /> Dados do Estabelecimento
           </h2>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -135,16 +135,16 @@ export default function SettingsPage() {
 
         {/* Logo */}
         <div className="card">
-          <h2 className="font-bold text-gray-900 mb-4 flex items-center gap-2">
+          <h2 className="font-bold text-gray-900 dark:text-white mb-4 flex items-center gap-2">
             <ImageIcon className="w-5 h-5 text-primary-600" /> Logo do Estabelecimento
           </h2>
-          <p className="text-sm text-gray-500 mb-4">
+          <p className="text-sm text-gray-500 dark:text-gray-400 mb-4">
             A logo aparecerá no cardápio, checkout e em todas as páginas visíveis ao cliente.
           </p>
           <div className="flex items-center gap-6">
             {settings.store_logo ? (
               <div className="relative group">
-                <div className="w-24 h-24 rounded-xl overflow-hidden border-2 border-gray-200 bg-gray-50 relative">
+                <div className="w-24 h-24 rounded-xl overflow-hidden border-2 border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 relative">
                   <Image src={settings.store_logo} alt="Logo" fill className="object-contain" />
                 </div>
                 <button
@@ -155,8 +155,8 @@ export default function SettingsPage() {
                 </button>
               </div>
             ) : (
-              <div className="w-24 h-24 rounded-xl border-2 border-dashed border-gray-300 bg-gray-50 flex items-center justify-center">
-                <ImageIcon className="w-8 h-8 text-gray-300" />
+              <div className="w-24 h-24 rounded-xl border-2 border-dashed border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-800 flex items-center justify-center">
+                <ImageIcon className="w-8 h-8 text-gray-300 dark:text-gray-600" />
               </div>
             )}
             <div>
@@ -169,14 +169,14 @@ export default function SettingsPage() {
                 <Upload className="w-4 h-4 mr-2" />
                 {uploading ? 'Enviando...' : settings.store_logo ? 'Trocar Logo' : 'Enviar Logo'}
               </button>
-              <p className="text-xs text-gray-400 mt-2">Qualquer formato — será convertida para WebP automaticamente</p>
+              <p className="text-xs text-gray-400 dark:text-gray-500 mt-2">Qualquer formato — será convertida para WebP automaticamente</p>
             </div>
           </div>
         </div>
 
         {/* Appearance */}
         <div className="card">
-          <h2 className="font-bold text-gray-900 mb-4 flex items-center gap-2">
+          <h2 className="font-bold text-gray-900 dark:text-white mb-4 flex items-center gap-2">
             <Palette className="w-5 h-5 text-primary-600" /> Aparência
           </h2>
 
@@ -190,7 +190,7 @@ export default function SettingsPage() {
                   onClick={() => update('primary_color', preset.value)}
                   className={`w-10 h-10 rounded-xl border-2 transition-all ${
                     settings.primary_color === preset.value
-                      ? 'border-gray-900 scale-110 shadow-lg'
+                      ? 'border-gray-900 dark:border-white scale-110 shadow-lg'
                       : 'border-transparent hover:scale-105'
                   }`}
                   style={{ backgroundColor: preset.value }}
@@ -224,32 +224,32 @@ export default function SettingsPage() {
                 onClick={() => update('theme_mode', 'light')}
                 className={`flex items-center gap-3 p-4 rounded-xl border-2 transition-all ${
                   settings.theme_mode === 'light'
-                    ? 'border-primary-500 bg-primary-50'
-                    : 'border-gray-200 hover:border-gray-300'
+                    ? 'border-primary-500 bg-primary-50 dark:bg-primary-900/20'
+                    : 'border-gray-200 dark:border-gray-700 hover:border-gray-300 dark:hover:border-gray-600'
                 }`}
               >
-                <div className="w-10 h-10 rounded-full bg-white border border-gray-200 flex items-center justify-center">
+                <div className="w-10 h-10 rounded-full bg-white border border-gray-200 dark:border-gray-600 flex items-center justify-center">
                   <Sun className="w-5 h-5 text-yellow-500" />
                 </div>
                 <div className="text-left">
-                  <p className="font-medium text-gray-900">Light</p>
-                  <p className="text-xs text-gray-500">Tema claro</p>
+                  <p className="font-medium text-gray-900 dark:text-white">Light</p>
+                  <p className="text-xs text-gray-500 dark:text-gray-400">Tema claro</p>
                 </div>
               </button>
               <button
                 onClick={() => update('theme_mode', 'dark')}
                 className={`flex items-center gap-3 p-4 rounded-xl border-2 transition-all ${
                   settings.theme_mode === 'dark'
-                    ? 'border-primary-500 bg-primary-50'
-                    : 'border-gray-200 hover:border-gray-300'
+                    ? 'border-primary-500 bg-primary-50 dark:bg-primary-900/20'
+                    : 'border-gray-200 dark:border-gray-700 hover:border-gray-300 dark:hover:border-gray-600'
                 }`}
               >
                 <div className="w-10 h-10 rounded-full bg-gray-900 flex items-center justify-center">
                   <Moon className="w-5 h-5 text-yellow-300" />
                 </div>
                 <div className="text-left">
-                  <p className="font-medium text-gray-900">Dark</p>
-                  <p className="text-xs text-gray-500">Tema escuro</p>
+                  <p className="font-medium text-gray-900 dark:text-white">Dark</p>
+                  <p className="text-xs text-gray-500 dark:text-gray-400">Tema escuro</p>
                 </div>
               </button>
             </div>
@@ -258,10 +258,10 @@ export default function SettingsPage() {
 
         {/* City */}
         <div className="card">
-          <h2 className="font-bold text-gray-900 mb-1 flex items-center gap-2">
+          <h2 className="font-bold text-gray-900 dark:text-white mb-1 flex items-center gap-2">
             <MapPin className="w-5 h-5 text-primary-600" /> Cidade de Operação
           </h2>
-          <p className="text-sm text-gray-500 mb-4">
+          <p className="text-sm text-gray-500 dark:text-gray-400 mb-4">
             Os clientes não precisam digitar a cidade — ela será adicionada automaticamente ao buscar o endereço.
           </p>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -292,7 +292,7 @@ export default function SettingsPage() {
             </div>
           </div>
           {settings.city_name && settings.city_state && (
-            <p className="mt-3 text-sm text-green-700 bg-green-50 rounded-lg px-3 py-2">
+            <p className="mt-3 text-sm text-green-700 dark:text-green-400 bg-green-50 dark:bg-green-900/20 rounded-lg px-3 py-2">
               ✓ Os endereços serão geocodificados como:{' '}
               <strong>
                 {'{endereço}'}, {settings.city_name} - {settings.city_state}
@@ -303,8 +303,8 @@ export default function SettingsPage() {
 
         {/* System info */}
         <div className="card">
-          <h2 className="font-bold text-gray-900 mb-4">Informações do Sistema</h2>
-          <div className="text-sm text-gray-600 space-y-1">
+          <h2 className="font-bold text-gray-900 dark:text-white mb-4">Informações do Sistema</h2>
+          <div className="text-sm text-gray-600 dark:text-gray-400 space-y-1">
             <p><strong>Runtime:</strong> Bun + Next.js 15</p>
             <p><strong>Database:</strong> PostgreSQL + Prisma</p>
             <p><strong>Versão:</strong> 1.0.0</p>

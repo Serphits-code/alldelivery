@@ -59,7 +59,7 @@ export default function CategoriesPage() {
   return (
     <div>
       <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-bold text-gray-900">Categorias</h1>
+        <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Categorias</h1>
         <button onClick={() => { resetForm(); setShowForm(true) }} className="btn-primary">
           <Plus className="w-4 h-4 mr-2" /> Nova Categoria
         </button>
@@ -91,30 +91,30 @@ export default function CategoriesPage() {
       <div className="card">
         <table className="w-full text-sm">
           <thead>
-            <tr className="border-b text-left">
-              <th className="pb-3 font-medium text-gray-500">Nome</th>
-              <th className="pb-3 font-medium text-gray-500">Ordem</th>
-              <th className="pb-3 font-medium text-gray-500">Produtos</th>
-              <th className="pb-3 font-medium text-gray-500">Status</th>
-              <th className="pb-3 font-medium text-gray-500 text-right">Ações</th>
+            <tr className="border-b dark:border-gray-700 text-left">
+              <th className="pb-3 font-medium text-gray-500 dark:text-gray-400">Nome</th>
+              <th className="pb-3 font-medium text-gray-500 dark:text-gray-400">Ordem</th>
+              <th className="pb-3 font-medium text-gray-500 dark:text-gray-400">Produtos</th>
+              <th className="pb-3 font-medium text-gray-500 dark:text-gray-400">Status</th>
+              <th className="pb-3 font-medium text-gray-500 dark:text-gray-400 text-right">Ações</th>
             </tr>
           </thead>
-          <tbody className="divide-y">
+          <tbody className="divide-y dark:divide-gray-700">
             {categories.map((cat) => (
-              <tr key={cat.id} className="hover:bg-gray-50">
-                <td className="py-3 font-medium text-gray-900">{cat.name}</td>
-                <td className="py-3 text-gray-600">{cat.order}</td>
-                <td className="py-3 text-gray-600">{cat._count.products}</td>
+              <tr key={cat.id} className="hover:bg-gray-50 dark:hover:bg-gray-800">
+                <td className="py-3 font-medium text-gray-900 dark:text-white">{cat.name}</td>
+                <td className="py-3 text-gray-600 dark:text-gray-400">{cat.order}</td>
+                <td className="py-3 text-gray-600 dark:text-gray-400">{cat._count.products}</td>
                 <td className="py-3">
-                  <span className={`badge ${cat.active ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-600'}`}>
+                  <span className={`badge ${cat.active ? 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400' : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400'}`}>
                     {cat.active ? 'Ativa' : 'Inativa'}
                   </span>
                 </td>
                 <td className="py-3 text-right">
-                  <button onClick={() => { setEditing(cat); setName(cat.name); setOrder(cat.order); setActive(cat.active); setShowForm(true) }} className="p-1.5 hover:bg-gray-100 rounded">
-                    <Pencil className="w-4 h-4 text-gray-500" />
+                  <button onClick={() => { setEditing(cat); setName(cat.name); setOrder(cat.order); setActive(cat.active); setShowForm(true) }} className="p-1.5 hover:bg-gray-100 dark:hover:bg-gray-800 rounded">
+                    <Pencil className="w-4 h-4 text-gray-500 dark:text-gray-400" />
                   </button>
-                  <button onClick={() => handleDelete(cat.id)} className="p-1.5 hover:bg-red-50 rounded">
+                  <button onClick={() => handleDelete(cat.id)} className="p-1.5 hover:bg-red-50 dark:hover:bg-red-900/20 rounded">
                     <Trash2 className="w-4 h-4 text-red-500" />
                   </button>
                 </td>

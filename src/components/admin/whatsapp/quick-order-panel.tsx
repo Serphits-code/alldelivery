@@ -257,7 +257,7 @@ export function QuickOrderPanel({ contact }: Props) {
           {/* Product Search */}
           <div className="p-3 border-b">
             <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 dark:text-gray-500" />
               <input
                 type="text"
                 placeholder="Buscar produto..."
@@ -274,13 +274,13 @@ export function QuickOrderPanel({ contact }: Props) {
               {filtered.map((product) => (
                 <div
                   key={product.id}
-                  className="flex items-center justify-between p-3 bg-gray-50 rounded-lg hover:bg-gray-100 transition-colors"
+                  className="flex items-center justify-between p-3 bg-gray-50 dark:bg-gray-800 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
                 >
                   <div className="flex-1 min-w-0">
-                    <p className="font-medium text-sm text-gray-900 truncate">
+                    <p className="font-medium text-sm text-gray-900 dark:text-white truncate">
                       {product.name}
                     </p>
-                    <p className="text-xs text-gray-500">{product.category.name}</p>
+                    <p className="text-xs text-gray-500 dark:text-gray-400">{product.category.name}</p>
                     <p className="text-sm font-bold text-primary-600">
                       {formatCurrency(product.price)}
                     </p>
@@ -298,7 +298,7 @@ export function QuickOrderPanel({ contact }: Props) {
 
           {/* Cart summary */}
           {cart.length > 0 && (
-            <div className="border-t bg-white p-3">
+            <div className="border-t bg-white dark:bg-gray-900 p-3">
               <div className="max-h-40 overflow-y-auto space-y-2 mb-3">
                 {cart.map((item, index) => (
                   <div key={index} className="flex items-center justify-between text-sm">
@@ -306,14 +306,14 @@ export function QuickOrderPanel({ contact }: Props) {
                       <div className="flex items-center gap-1">
                         <button
                           onClick={() => updateCartQuantity(index, -1)}
-                          className="w-6 h-6 rounded border text-xs flex items-center justify-center hover:bg-gray-50"
+                          className="w-6 h-6 rounded border text-xs flex items-center justify-center hover:bg-gray-50 dark:hover:bg-gray-800"
                         >
                           <Minus className="w-3 h-3" />
                         </button>
                         <span className="w-6 text-center font-medium">{item.quantity}</span>
                         <button
                           onClick={() => updateCartQuantity(index, 1)}
-                          className="w-6 h-6 rounded border text-xs flex items-center justify-center hover:bg-gray-50"
+                          className="w-6 h-6 rounded border text-xs flex items-center justify-center hover:bg-gray-50 dark:hover:bg-gray-800"
                         >
                           <Plus className="w-3 h-3" />
                         </button>
@@ -390,7 +390,7 @@ export function QuickOrderPanel({ contact }: Props) {
               <button
                 onClick={() => setOrderType('delivery')}
                 className={`p-2 rounded-lg border text-sm font-medium ${
-                  orderType === 'delivery' ? 'border-primary-600 bg-primary-50 text-primary-700' : 'border-gray-200'
+                  orderType === 'delivery' ? 'border-primary-600 bg-primary-50 text-primary-700' : 'border-gray-200 dark:border-gray-700'
                 }`}
               >
                 🛵 Delivery
@@ -398,7 +398,7 @@ export function QuickOrderPanel({ contact }: Props) {
               <button
                 onClick={() => setOrderType('local')}
                 className={`p-2 rounded-lg border text-sm font-medium ${
-                  orderType === 'local' ? 'border-primary-600 bg-primary-50 text-primary-700' : 'border-gray-200'
+                  orderType === 'local' ? 'border-primary-600 bg-primary-50 text-primary-700' : 'border-gray-200 dark:border-gray-700'
                 }`}
               >
                 🍽️ Local
@@ -415,7 +415,7 @@ export function QuickOrderPanel({ contact }: Props) {
               {/* Previous addresses */}
               {previousAddresses.length > 0 && (
                 <div className="space-y-1">
-                  <p className="text-xs text-gray-500 flex items-center gap-1">
+                  <p className="text-xs text-gray-500 dark:text-gray-400 flex items-center gap-1">
                     <History className="w-3 h-3" /> Endereços anteriores
                   </p>
                   {previousAddresses.map((addr, i) => (
@@ -434,11 +434,11 @@ export function QuickOrderPanel({ contact }: Props) {
                           setShowMap(true)
                         }
                       }}
-                      className="w-full text-left p-2 rounded-lg border border-gray-200 hover:border-primary-300 hover:bg-primary-50 transition-colors text-xs"
+                      className="w-full text-left p-2 rounded-lg border border-gray-200 dark:border-gray-700 hover:border-primary-300 hover:bg-primary-50 transition-colors text-xs"
                     >
-                      <span className="font-medium text-gray-800">{addr.customerAddress}</span>
-                      {addr.addressNumber && <span className="text-gray-500">, {addr.addressNumber}</span>}
-                      {addr.reference && <span className="text-gray-400 block">Ref: {addr.reference}</span>}
+                      <span className="font-medium text-gray-800 dark:text-gray-100">{addr.customerAddress}</span>
+                      {addr.addressNumber && <span className="text-gray-500 dark:text-gray-400">, {addr.addressNumber}</span>}
+                      {addr.reference && <span className="text-gray-400 dark:text-gray-500 block">Ref: {addr.reference}</span>}
                     </button>
                   ))}
                 </div>
@@ -494,14 +494,14 @@ export function QuickOrderPanel({ contact }: Props) {
               {/* Map picker modal */}
               {showMap && (
                 <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
-                  <div className="bg-white rounded-2xl w-full max-w-lg flex flex-col shadow-2xl" style={{ height: 480 }}>
+                  <div className="bg-white dark:bg-gray-900 rounded-2xl w-full max-w-lg flex flex-col shadow-2xl" style={{ height: 480 }}>
                     <div className="flex items-center justify-between px-4 py-3 border-b">
                       <div>
-                        <h3 className="font-bold text-gray-900">Ajustar localização</h3>
-                        <p className="text-xs text-gray-500">Arraste o pin ou clique no mapa para reposicionar</p>
+                        <h3 className="font-bold text-gray-900 dark:text-white">Ajustar localização</h3>
+                        <p className="text-xs text-gray-500 dark:text-gray-400">Arraste o pin ou clique no mapa para reposicionar</p>
                       </div>
-                      <button onClick={() => setShowMap(false)} className="p-1 hover:bg-gray-100 rounded-full">
-                        <X className="w-5 h-5 text-gray-500" />
+                      <button onClick={() => setShowMap(false)} className="p-1 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-full">
+                        <X className="w-5 h-5 text-gray-500 dark:text-gray-400" />
                       </button>
                     </div>
                     <div className="flex-1 relative">
@@ -512,7 +512,7 @@ export function QuickOrderPanel({ contact }: Props) {
                       />
                     </div>
                     {customerLat && (
-                      <div className="px-4 py-2 bg-gray-50 border-t text-xs text-gray-500 font-mono">
+                      <div className="px-4 py-2 bg-gray-50 dark:bg-gray-800 border-t text-xs text-gray-500 dark:text-gray-400 font-mono">
                         {customerLat.toFixed(6)}, {customerLng?.toFixed(6)}
                       </div>
                     )}
@@ -541,7 +541,7 @@ export function QuickOrderPanel({ contact }: Props) {
           </div>
 
           {/* Order summary */}
-          <div className="bg-gray-50 rounded-lg p-3 space-y-1">
+          <div className="bg-gray-50 dark:bg-gray-800 rounded-lg p-3 space-y-1">
             {cart.map((item, i) => (
               <div key={i} className="flex justify-between text-sm">
                 <span>{item.quantity}x {item.product.name}</span>
@@ -567,15 +567,15 @@ export function QuickOrderPanel({ contact }: Props) {
       {/* Product Detail Modal */}
       {modalProduct && (
         <div className="fixed inset-0 bg-black/60 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
-          <div className="bg-white rounded-t-2xl sm:rounded-2xl w-full sm:max-w-md max-h-[90vh] flex flex-col shadow-2xl">
+          <div className="bg-white dark:bg-gray-900 rounded-t-2xl sm:rounded-2xl w-full sm:max-w-md max-h-[90vh] flex flex-col shadow-2xl">
             {/* Header */}
             <div className="flex items-center justify-between px-4 py-3 border-b">
               <div>
-                <h3 className="font-bold text-gray-900">{modalProduct.name}</h3>
+                <h3 className="font-bold text-gray-900 dark:text-white">{modalProduct.name}</h3>
                 <p className="text-sm text-primary-600 font-medium">{formatCurrency(modalProduct.price)}</p>
               </div>
-              <button onClick={() => setModalProduct(null)} className="p-1 hover:bg-gray-100 rounded-full">
-                <X className="w-5 h-5 text-gray-500" />
+              <button onClick={() => setModalProduct(null)} className="p-1 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-full">
+                <X className="w-5 h-5 text-gray-500 dark:text-gray-400" />
               </button>
             </div>
 
@@ -583,25 +583,25 @@ export function QuickOrderPanel({ contact }: Props) {
               {/* Extras */}
               {modalProduct.extras.length > 0 && (
                 <div>
-                  <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Adicionais</p>
+                  <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-2">Adicionais</p>
                   <div className="space-y-2">
                     {modalExtras.map((extra, idx) => (
-                      <div key={extra.extraId} className="flex items-center justify-between p-2.5 bg-gray-50 rounded-lg">
+                      <div key={extra.extraId} className="flex items-center justify-between p-2.5 bg-gray-50 dark:bg-gray-800 rounded-lg">
                         <div>
-                          <p className="text-sm font-medium text-gray-800">{extra.name}</p>
+                          <p className="text-sm font-medium text-gray-800 dark:text-gray-100">{extra.name}</p>
                           <p className="text-xs text-green-600">+ {formatCurrency(extra.price)}</p>
                         </div>
                         <div className="flex items-center gap-2">
                           <button
                             onClick={() => setModalExtras((prev) => prev.map((e, i) => i === idx ? { ...e, quantity: Math.max(0, e.quantity - 1) } : e))}
-                            className="w-7 h-7 rounded-full border border-gray-300 flex items-center justify-center hover:bg-gray-100"
+                            className="w-7 h-7 rounded-full border border-gray-300 dark:border-gray-600 flex items-center justify-center hover:bg-gray-100 dark:hover:bg-gray-700"
                           >
                             <Minus className="w-3 h-3" />
                           </button>
                           <span className="w-5 text-center text-sm font-medium">{extra.quantity}</span>
                           <button
                             onClick={() => setModalExtras((prev) => prev.map((e, i) => i === idx ? { ...e, quantity: e.quantity + 1 } : e))}
-                            className="w-7 h-7 rounded-full border border-gray-300 flex items-center justify-center hover:bg-gray-100"
+                            className="w-7 h-7 rounded-full border border-gray-300 dark:border-gray-600 flex items-center justify-center hover:bg-gray-100 dark:hover:bg-gray-700"
                           >
                             <Plus className="w-3 h-3" />
                           </button>
@@ -614,7 +614,7 @@ export function QuickOrderPanel({ contact }: Props) {
 
               {/* Observations */}
               <div>
-                <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Observações</p>
+                <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-2">Observações</p>
                 <textarea
                   value={modalObs}
                   onChange={(e) => setModalObs(e.target.value)}
@@ -628,12 +628,12 @@ export function QuickOrderPanel({ contact }: Props) {
               {modalExtras.some((e) => e.quantity > 0) && (
                 <div className="bg-primary-50 rounded-lg p-3">
                   <div className="flex justify-between text-sm">
-                    <span className="text-gray-600">Base</span>
+                    <span className="text-gray-600 dark:text-gray-400">Base</span>
                     <span>{formatCurrency(modalProduct.price)}</span>
                   </div>
                   {modalExtras.filter((e) => e.quantity > 0).map((e) => (
                     <div key={e.extraId} className="flex justify-between text-sm">
-                      <span className="text-gray-600">{e.name} ×{e.quantity}</span>
+                      <span className="text-gray-600 dark:text-gray-400">{e.name} ×{e.quantity}</span>
                       <span>+ {formatCurrency(e.price * e.quantity)}</span>
                     </div>
                   ))}

@@ -85,7 +85,7 @@ export default function WhatsAppPage() {
         <div className="flex-shrink-0">
           <div className="flex items-center gap-2 mb-2">
             <CreditCard className="w-4 h-4 text-yellow-600" />
-            <span className="text-sm font-bold text-gray-800">
+            <span className="text-sm font-bold text-gray-800 dark:text-gray-200">
               PIX Pendentes ({pixOrders.length})
             </span>
           </div>
@@ -93,14 +93,14 @@ export default function WhatsAppPage() {
             {pixOrders.map((order) => (
               <div
                 key={order.id}
-                className="flex-shrink-0 w-64 bg-yellow-50 border border-yellow-200 rounded-xl p-3 shadow-sm hover:shadow-md transition-shadow"
+                className="flex-shrink-0 w-64 bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-xl p-3 shadow-sm hover:shadow-md transition-shadow"
               >
                 <div className="flex items-center justify-between mb-1">
-                  <span className="font-bold text-gray-900 text-sm">#{order.orderNumber}</span>
-                  <span className="badge bg-yellow-100 text-yellow-800 text-xs animate-pulse">PIX ⏳</span>
+                  <span className="font-bold text-gray-900 dark:text-white text-sm">#{order.orderNumber}</span>
+                  <span className="badge bg-yellow-100 dark:bg-yellow-900/30 text-yellow-800 dark:text-yellow-400 text-xs animate-pulse">PIX ⏳</span>
                 </div>
-                <p className="text-sm font-medium text-gray-800 truncate">{order.customerName}</p>
-                <p className="text-xs text-gray-500 truncate">
+                <p className="text-sm font-medium text-gray-800 dark:text-gray-200 truncate">{order.customerName}</p>
+                <p className="text-xs text-gray-500 dark:text-gray-400 truncate">
                   {order.items.map((i) => `${i.quantity}x ${i.product.name}`).join(', ')}
                 </p>
                 <p className="text-sm font-bold text-primary-600 mt-1">{formatCurrency(order.total)}</p>
@@ -129,7 +129,7 @@ export default function WhatsAppPage() {
         {/* WhatsApp Panel */}
         <div className={`${orderPanelOpen ? 'w-[60%]' : 'w-full'} flex flex-col transition-all duration-300`}>
           <div className="flex items-center justify-between mb-3">
-            <h1 className="text-xl font-bold text-gray-900 flex items-center gap-2">
+            <h1 className="text-xl font-bold text-gray-900 dark:text-white flex items-center gap-2">
               <MessageCircle className="w-6 h-6 text-green-600" />
               WhatsApp
             </h1>
@@ -144,7 +144,7 @@ export default function WhatsAppPage() {
               )}
             </button>
           </div>
-          <div className="flex-1 overflow-hidden rounded-xl border border-gray-200 bg-white">
+          <div className="flex-1 overflow-hidden rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900">
             <WhatsAppPanel
               onSelectContact={(contact) => setSelectedContact(contact)}
               selectedContactId={selectedContact?.id || null}
@@ -159,12 +159,12 @@ export default function WhatsAppPage() {
         {orderPanelOpen && (
           <div className="w-[40%] flex flex-col transition-all duration-300">
             <div className="flex items-center justify-between mb-3">
-              <h2 className="text-lg font-bold text-gray-900 flex items-center gap-2">
+              <h2 className="text-lg font-bold text-gray-900 dark:text-white flex items-center gap-2">
                 <ShoppingBag className="w-5 h-5 text-primary-600" />
                 Criar Pedido
               </h2>
             </div>
-            <div className="flex-1 overflow-hidden rounded-xl border border-gray-200 bg-white">
+            <div className="flex-1 overflow-hidden rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900">
               <QuickOrderPanel contact={selectedContact} />
             </div>
           </div>

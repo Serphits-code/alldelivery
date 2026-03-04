@@ -13,6 +13,13 @@ export async function GET(req: NextRequest) {
       gte: new Date(start),
       lte: new Date(end + 'T23:59:59.999Z'),
     }
+  } else if (searchParams.get('from') && searchParams.get('to')) {
+    const from = searchParams.get('from')!
+    const to = searchParams.get('to')!
+    where.createdAt = {
+      gte: new Date(from),
+      lte: new Date(to + 'T23:59:59.999Z'),
+    }
   } else {
     // Default: today
     const today = new Date()
@@ -37,23 +44,30 @@ export async function GET(req: NextRequest) {
   const totalOrders = orders.length
   const avgTicket = totalOrders > 0 ? totalSales / totalOrders : 0
 
-  // Get product names for top-selling products
+  // Get product names + revenue for top-selling products
   const productIds = topProducts.map((p) => p.productId)
   const products = await prisma.product.findMany({
     where: { id: { in: productIds } },
-    select: { id: true, name: true },
+    select: { id: true, name: true, price: true },
   })
 
-  const topProductsList = topProducts.map((tp) => ({
-    name: products.find((p) => p.id === tp.productId)?.name || 'Desconhecido',
-    quantity: tp._sum.quantity || 0,
-  }))
+  const topProductsList = topProducts.map((tp) => {
+    const prod = products.find((p) => p.id === tp.productId)
+    const qty = tp._sum.quantity || 0
+    return {
+      name: prod?.name || 'Desconhecido',
+      totalSold: qty,
+      revenue: qty * (prod?.price || 0),
+    }
+  })
 
   return NextResponse.json({
-    totalSales,
-    totalOrders,
-    avgTicket,
-    totalItems: orders.length,
+    kpis: {
+      totalSales: totalSales,
+      orderCount: totalOrders,
+      averageTicket: avgTicket,
+      itemsSold: topProducts.reduce((s, tp) => s + (tp._sum.quantity || 0), 0),
+    },
     topProducts: topProductsList,
   })
 }

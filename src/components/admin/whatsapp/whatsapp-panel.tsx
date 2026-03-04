@@ -104,7 +104,7 @@ function AudioPlayer({ src, fromMe }: { src: string; fromMe: boolean }) {
       </button>
       <div className="flex-1 min-w-0">
         <div
-          className="h-1.5 bg-gray-300 rounded-full cursor-pointer relative"
+          className="h-1.5 bg-gray-300 dark:bg-gray-600 rounded-full cursor-pointer relative"
           onClick={handleSeek}
         >
           <div
@@ -112,7 +112,7 @@ function AudioPlayer({ src, fromMe }: { src: string; fromMe: boolean }) {
             style={{ width: `${progress}%` }}
           />
         </div>
-        <span className="text-[10px] text-gray-500 mt-0.5 block">
+        <span className="text-[10px] text-gray-500 dark:text-gray-400 mt-0.5 block">
           {formatDur(duration)}
         </span>
       </div>
@@ -716,7 +716,7 @@ export function WhatsAppPanel({ onSelectContact, selectedContactId, prefillPhone
           rel="noopener noreferrer"
           className={cn(
             'flex items-center gap-2 px-3 py-2 rounded-lg mb-1 text-sm',
-            msg.fromMe ? 'bg-green-200/60' : 'bg-gray-100'
+            msg.fromMe ? 'bg-green-200/60' : 'bg-gray-100 dark:bg-gray-800'
           )}
         >
           <FileText className="w-5 h-5 text-blue-500 flex-shrink-0" />
@@ -732,10 +732,10 @@ export function WhatsAppPanel({ onSelectContact, selectedContactId, prefillPhone
       return (
         <div className={cn(
           'flex items-center gap-2 px-3 py-2 rounded-lg mb-1 text-sm',
-          msg.fromMe ? 'bg-green-200/30' : 'bg-gray-50'
+          msg.fromMe ? 'bg-green-200/30' : 'bg-gray-50 dark:bg-gray-800'
         )}>
-          <Mic className="w-5 h-5 text-gray-400 flex-shrink-0" />
-          <span className="text-gray-500 italic">Áudio (mídia indisponível)</span>
+          <Mic className="w-5 h-5 text-gray-400 dark:text-gray-500 flex-shrink-0" />
+          <span className="text-gray-500 dark:text-gray-400 italic">Áudio (mídia indisponível)</span>
         </div>
       )
     }
@@ -743,10 +743,10 @@ export function WhatsAppPanel({ onSelectContact, selectedContactId, prefillPhone
       return (
         <div className={cn(
           'flex items-center gap-2 px-3 py-2 rounded-lg mb-1 text-sm',
-          msg.fromMe ? 'bg-green-200/30' : 'bg-gray-50'
+          msg.fromMe ? 'bg-green-200/30' : 'bg-gray-50 dark:bg-gray-800'
         )}>
-          <ImageIcon className="w-5 h-5 text-gray-400 flex-shrink-0" />
-          <span className="text-gray-500 italic">Imagem (mídia indisponível)</span>
+          <ImageIcon className="w-5 h-5 text-gray-400 dark:text-gray-500 flex-shrink-0" />
+          <span className="text-gray-500 dark:text-gray-400 italic">Imagem (mídia indisponível)</span>
         </div>
       )
     }
@@ -754,16 +754,16 @@ export function WhatsAppPanel({ onSelectContact, selectedContactId, prefillPhone
       return (
         <div className={cn(
           'flex items-center gap-2 px-3 py-2 rounded-lg mb-1 text-sm',
-          msg.fromMe ? 'bg-green-200/30' : 'bg-gray-50'
+          msg.fromMe ? 'bg-green-200/30' : 'bg-gray-50 dark:bg-gray-800'
         )}>
-          <Video className="w-5 h-5 text-gray-400 flex-shrink-0" />
-          <span className="text-gray-500 italic">Vídeo (mídia indisponível)</span>
+          <Video className="w-5 h-5 text-gray-400 dark:text-gray-500 flex-shrink-0" />
+          <span className="text-gray-500 dark:text-gray-400 italic">Vídeo (mídia indisponível)</span>
         </div>
       )
     }
     if (type === 'sticker') {
       return (
-        <div className="w-32 h-32 bg-gray-100 rounded-lg flex items-center justify-center">
+        <div className="w-32 h-32 bg-gray-100 dark:bg-gray-800 rounded-lg flex items-center justify-center">
           <span className="text-3xl">🏷️</span>
         </div>
       )
@@ -772,10 +772,10 @@ export function WhatsAppPanel({ onSelectContact, selectedContactId, prefillPhone
       return (
         <div className={cn(
           'flex items-center gap-2 px-3 py-2 rounded-lg mb-1 text-sm',
-          msg.fromMe ? 'bg-green-200/30' : 'bg-gray-50'
+          msg.fromMe ? 'bg-green-200/30' : 'bg-gray-50 dark:bg-gray-800'
         )}>
-          <FileText className="w-5 h-5 text-gray-400 flex-shrink-0" />
-          <span className="text-gray-500 italic">{msg.mediaFileName || 'Documento'} (mídia indisponível)</span>
+          <FileText className="w-5 h-5 text-gray-400 dark:text-gray-500 flex-shrink-0" />
+          <span className="text-gray-500 dark:text-gray-400 italic">{msg.mediaFileName || 'Documento'} (mídia indisponível)</span>
         </div>
       )
     }
@@ -809,12 +809,12 @@ export function WhatsAppPanel({ onSelectContact, selectedContactId, prefillPhone
     <div className="flex h-full">
       {/* ===== Contact List ===== */}
       <div className={cn(
-        'w-80 border-r border-gray-200 flex flex-col bg-white',
+        'w-80 border-r border-gray-200 dark:border-gray-700 flex flex-col bg-white dark:bg-gray-900',
         !showContactList && 'hidden md:flex'
       )}>
         <div className="p-3 border-b">
           <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 dark:text-gray-500" />
             <input
               type="text"
               placeholder="Buscar conversa..."
@@ -840,11 +840,11 @@ export function WhatsAppPanel({ onSelectContact, selectedContactId, prefillPhone
               key={contact.id}
               onClick={() => handleSelectContact(contact)}
               className={cn(
-                'flex items-center gap-3 px-4 py-3 cursor-pointer border-b border-gray-50 hover:bg-gray-50 transition-colors',
+                'flex items-center gap-3 px-4 py-3 cursor-pointer border-b border-gray-50 dark:border-gray-800 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors',
                 activeContact?.id === contact.id && 'bg-primary-50'
               )}
             >
-              <div className="w-10 h-10 rounded-full bg-gray-200 flex items-center justify-center text-gray-500 flex-shrink-0 text-sm font-bold overflow-hidden">
+              <div className="w-10 h-10 rounded-full bg-gray-200 dark:bg-gray-700 flex items-center justify-center text-gray-500 dark:text-gray-400 flex-shrink-0 text-sm font-bold overflow-hidden">
                 {contact.profilePicUrl ? (
                   <img src={contact.profilePicUrl} alt="" className="w-full h-full object-cover rounded-full" onError={(e) => { (e.target as HTMLImageElement).style.display = 'none' }} />
                 ) : (
@@ -853,17 +853,17 @@ export function WhatsAppPanel({ onSelectContact, selectedContactId, prefillPhone
               </div>
               <div className="flex-1 min-w-0">
                 <div className="flex items-center justify-between">
-                  <p className="font-medium text-sm text-gray-900 truncate">
+                  <p className="font-medium text-sm text-gray-900 dark:text-white truncate">
                     {contact.name || formatPhone(contact.phone)}
                   </p>
                   {contact.lastMessageAt && (
-                    <span className="text-xs text-gray-400 flex-shrink-0 ml-2">
+                    <span className="text-xs text-gray-400 dark:text-gray-500 flex-shrink-0 ml-2">
                       {formatTime(contact.lastMessageAt)}
                     </span>
                   )}
                 </div>
                 <div className="flex items-center justify-between">
-                  <p className="text-xs text-gray-500 truncate">{getContactPreview(contact)}</p>
+                  <p className="text-xs text-gray-500 dark:text-gray-400 truncate">{getContactPreview(contact)}</p>
                   {contact.unreadCount > 0 && (
                     <span className="bg-green-500 text-white text-xs font-bold rounded-full w-5 h-5 flex items-center justify-center flex-shrink-0 ml-2">
                       {contact.unreadCount}
@@ -875,7 +875,7 @@ export function WhatsAppPanel({ onSelectContact, selectedContactId, prefillPhone
           ))}
 
           {filteredContacts.length === 0 && !syncing && (
-            <div className="text-center py-8 text-gray-400 text-sm">
+            <div className="text-center py-8 text-gray-400 dark:text-gray-500 text-sm">
               Nenhuma conversa encontrada
             </div>
           )}
@@ -885,7 +885,7 @@ export function WhatsAppPanel({ onSelectContact, selectedContactId, prefillPhone
         {(() => {
           const connected = instances.find((i) => i.status === 'connected')
           return (
-            <div className="border-t p-3 bg-gray-50">
+            <div className="border-t p-3 bg-gray-50 dark:bg-gray-800">
               {connected ? (
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
@@ -941,14 +941,14 @@ export function WhatsAppPanel({ onSelectContact, selectedContactId, prefillPhone
         {activeContact ? (
           <>
             {/* Chat Header */}
-            <div className="h-14 border-b border-gray-200 flex items-center px-4 gap-3 bg-gray-50">
+            <div className="h-14 border-b border-gray-200 dark:border-gray-700 flex items-center px-4 gap-3 bg-gray-50 dark:bg-gray-800">
               <button
                 onClick={() => { setShowContactList(true); setActiveContact(null) }}
                 className="md:hidden p-1"
               >
                 <ArrowLeft className="w-5 h-5" />
               </button>
-              <div className="w-9 h-9 rounded-full bg-gray-200 flex items-center justify-center text-gray-500 text-sm font-bold overflow-hidden">
+              <div className="w-9 h-9 rounded-full bg-gray-200 dark:bg-gray-700 flex items-center justify-center text-gray-500 dark:text-gray-400 text-sm font-bold overflow-hidden">
                 {activeContact.profilePicUrl ? (
                   <img src={activeContact.profilePicUrl} alt="" className="w-full h-full object-cover rounded-full" />
                 ) : (
@@ -959,10 +959,10 @@ export function WhatsAppPanel({ onSelectContact, selectedContactId, prefillPhone
                 <p className="font-medium text-sm">
                   {activeContact.name || formatPhone(activeContact.phone)}
                 </p>
-                <p className="text-xs text-gray-500">{formatPhone(activeContact.phone)}</p>
+                <p className="text-xs text-gray-500 dark:text-gray-400">{formatPhone(activeContact.phone)}</p>
               </div>
-              <a href={`tel:${activeContact.phone}`} className="p-2 hover:bg-gray-200 rounded-full">
-                <Phone className="w-4 h-4 text-gray-500" />
+              <a href={`tel:${activeContact.phone}`} className="p-2 hover:bg-gray-200 dark:hover:bg-gray-700 rounded-full">
+                <Phone className="w-4 h-4 text-gray-500 dark:text-gray-400" />
               </a>
             </div>
 
@@ -974,7 +974,7 @@ export function WhatsAppPanel({ onSelectContact, selectedContactId, prefillPhone
               {groupedMessages.map((group) => (
                 <div key={group.date}>
                   <div className="flex justify-center mb-3">
-                    <span className="bg-white text-gray-500 text-xs px-3 py-1 rounded-full shadow-sm">
+                    <span className="bg-white dark:bg-gray-800 text-gray-500 dark:text-gray-400 text-xs px-3 py-1 rounded-full shadow-sm">
                       {group.date}
                     </span>
                   </div>
@@ -988,8 +988,8 @@ export function WhatsAppPanel({ onSelectContact, selectedContactId, prefillPhone
                           className={cn(
                             'max-w-[75%] rounded-lg px-3 py-2 shadow-sm',
                             msg.fromMe
-                              ? 'bg-green-100 text-gray-900 rounded-br-none'
-                              : 'bg-white text-gray-900 rounded-bl-none'
+                              ? 'bg-green-100 dark:bg-green-900/30 text-gray-900 dark:text-gray-100 rounded-br-none'
+                              : 'bg-white dark:bg-gray-800 text-gray-900 dark:text-white rounded-bl-none'
                           )}
                         >
                           {renderMedia(msg)}
@@ -997,11 +997,11 @@ export function WhatsAppPanel({ onSelectContact, selectedContactId, prefillPhone
                             <p className="text-sm whitespace-pre-wrap break-words">{msg.content}</p>
                           )}
                           <div className="flex items-center justify-end gap-1 mt-0.5">
-                            <span className="text-[10px] text-gray-500">
+                            <span className="text-[10px] text-gray-500 dark:text-gray-400">
                               {formatTime(msg.timestamp)}
                             </span>
                             {msg.fromMe && (
-                              <span className={cn('text-[10px]', msg.status === 'read' ? 'text-blue-500' : 'text-gray-400')}>
+                              <span className={cn('text-[10px]', msg.status === 'read' ? 'text-blue-500' : 'text-gray-400 dark:text-gray-500')}>
                                 {msg.status === 'read' ? '✓✓' : msg.status === 'delivered' ? '✓✓' : '✓'}
                               </span>
                             )}
@@ -1017,31 +1017,31 @@ export function WhatsAppPanel({ onSelectContact, selectedContactId, prefillPhone
 
             {/* Attachment preview bar */}
             {attachFile && (
-              <div className="border-t border-gray-200 bg-gray-100 px-4 py-2 flex items-center gap-3">
+              <div className="border-t border-gray-200 dark:border-gray-700 bg-gray-100 dark:bg-gray-800 px-4 py-2 flex items-center gap-3">
                 {attachPreview ? (
                   <img src={attachPreview} alt="" className="w-16 h-16 rounded-lg object-cover" />
                 ) : (
-                  <div className="w-16 h-16 rounded-lg bg-gray-200 flex items-center justify-center">
-                    {attachType === 'video' && <Video className="w-6 h-6 text-gray-500" />}
-                    {attachType === 'audio' && <Mic className="w-6 h-6 text-gray-500" />}
-                    {attachType === 'document' && <FileText className="w-6 h-6 text-gray-500" />}
-                    {attachType === 'image' && <ImageIcon className="w-6 h-6 text-gray-500" />}
+                  <div className="w-16 h-16 rounded-lg bg-gray-200 dark:bg-gray-700 flex items-center justify-center">
+                    {attachType === 'video' && <Video className="w-6 h-6 text-gray-500 dark:text-gray-400" />}
+                    {attachType === 'audio' && <Mic className="w-6 h-6 text-gray-500 dark:text-gray-400" />}
+                    {attachType === 'document' && <FileText className="w-6 h-6 text-gray-500 dark:text-gray-400" />}
+                    {attachType === 'image' && <ImageIcon className="w-6 h-6 text-gray-500 dark:text-gray-400" />}
                   </div>
                 )}
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium text-gray-700 truncate">{attachFile.name}</p>
-                  <p className="text-xs text-gray-500">
+                  <p className="text-sm font-medium text-gray-700 dark:text-gray-300 truncate">{attachFile.name}</p>
+                  <p className="text-xs text-gray-500 dark:text-gray-400">
                     {(attachFile.size / 1024).toFixed(0)} KB &middot; {attachType}
                   </p>
                 </div>
-                <button onClick={clearAttachment} className="p-2 hover:bg-gray-200 rounded-full">
+                <button onClick={clearAttachment} className="p-2 hover:bg-gray-200 dark:hover:bg-gray-700 rounded-full">
                   <Trash2 className="w-4 h-4 text-red-500" />
                 </button>
               </div>
             )}
 
             {/* Input area */}
-            <div className="border-t border-gray-200 p-3 bg-gray-50">
+            <div className="border-t border-gray-200 dark:border-gray-700 p-3 bg-gray-50 dark:bg-gray-800">
               {/* Hidden file input */}
               <input
                 ref={fileInputRef}
@@ -1080,10 +1080,10 @@ export function WhatsAppPanel({ onSelectContact, selectedContactId, prefillPhone
                 <div className="flex items-center gap-2">
                   <button
                     onClick={() => fileInputRef.current?.click()}
-                    className="p-2 hover:bg-gray-200 rounded-full transition-colors"
+                    className="p-2 hover:bg-gray-200 dark:hover:bg-gray-700 rounded-full transition-colors"
                     title="Anexar arquivo"
                   >
-                    <Paperclip className="w-5 h-5 text-gray-500" />
+                    <Paperclip className="w-5 h-5 text-gray-500 dark:text-gray-400" />
                   </button>
                   <input
                     type="text"
@@ -1117,7 +1117,7 @@ export function WhatsAppPanel({ onSelectContact, selectedContactId, prefillPhone
             </div>
           </>
         ) : (
-          <div className="flex-1 flex items-center justify-center text-gray-400">
+          <div className="flex-1 flex items-center justify-center text-gray-400 dark:text-gray-500">
             <div className="text-center">
               <MessageCircle className="w-16 h-16 mx-auto mb-3 opacity-50" />
               <p className="text-lg">Selecione um contato para iniciar</p>
@@ -1129,22 +1129,22 @@ export function WhatsAppPanel({ onSelectContact, selectedContactId, prefillPhone
       {/* QR Code Modal */}
       {qrCode && (
         <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl p-6 max-w-sm w-full text-center shadow-2xl relative">
+          <div className="bg-white dark:bg-gray-900 rounded-2xl p-6 max-w-sm w-full text-center shadow-2xl relative">
             <button
               onClick={() => { setQrCode(null); if (qrPollRef.current) { clearInterval(qrPollRef.current); qrPollRef.current = null } }}
-              className="absolute top-3 right-3 p-1 hover:bg-gray-100 rounded-full"
+              className="absolute top-3 right-3 p-1 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-full"
             >
-              <X className="w-5 h-5 text-gray-500" />
+              <X className="w-5 h-5 text-gray-500 dark:text-gray-400" />
             </button>
-            <div className="w-12 h-12 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-3">
+            <div className="w-12 h-12 bg-green-100 dark:bg-green-900/30 rounded-full flex items-center justify-center mx-auto mb-3">
               <MessageCircle className="w-6 h-6 text-green-600" />
             </div>
             <h3 className="font-bold text-lg mb-1">Escanear QR Code</h3>
-            <p className="text-xs text-gray-500 mb-4">
+            <p className="text-xs text-gray-500 dark:text-gray-400 mb-4">
               Abra o WhatsApp → <strong>Dispositivos Conectados</strong> → <strong>Conectar dispositivo</strong>
             </p>
             <img src={qrCode} alt="QR Code WhatsApp" className="mx-auto w-64 h-64 rounded-xl border" />
-            <p className="text-xs text-gray-400 mt-4 flex items-center justify-center gap-1">
+            <p className="text-xs text-gray-400 dark:text-gray-500 mt-4 flex items-center justify-center gap-1">
               <span className="w-2 h-2 rounded-full bg-green-400 animate-pulse inline-block" />
               Aguardando conexão…
             </p>

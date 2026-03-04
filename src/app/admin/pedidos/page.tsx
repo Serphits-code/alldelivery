@@ -166,13 +166,13 @@ export default function OrdersKanbanPage() {
   return (
     <div>
       <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-bold text-gray-900">Pedidos</h1>
+        <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Pedidos</h1>
         <button
           onClick={toggleDelivery}
           className={`flex items-center gap-2 px-4 py-2 rounded-lg font-medium text-sm transition-colors ${
             deliveryOpen
-              ? 'bg-green-100 text-green-700 hover:bg-green-200'
-              : 'bg-red-100 text-red-700 hover:bg-red-200'
+              ? 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400 hover:bg-green-200 dark:hover:bg-green-900/50'
+              : 'bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400 hover:bg-red-200 dark:hover:bg-red-900/50'
           }`}
         >
           {deliveryOpen ? (
@@ -196,16 +196,16 @@ export default function OrdersKanbanPage() {
             <div
               key={col.key}
               className={`rounded-xl p-4 transition-colors duration-150 ${
-                isOver ? 'bg-blue-50 ring-2 ring-blue-300' : 'bg-gray-50'
+                isOver ? 'bg-blue-50 dark:bg-blue-900/20 ring-2 ring-blue-300' : 'bg-gray-50 dark:bg-gray-800/50'
               }`}
               onDragOver={(e) => handleDragOver(e, col.key)}
               onDragLeave={() => setDragOverCol(null)}
               onDrop={(e) => handleDrop(e, col.key)}
             >
               <div className={`border-b-2 ${col.color} pb-3 mb-4`}>
-                <h2 className="font-bold text-gray-800 flex items-center justify-between">
+                <h2 className="font-bold text-gray-800 dark:text-gray-100 flex items-center justify-between">
                   {col.label}
-                  <span className="text-xs bg-gray-200 text-gray-700 px-2 py-0.5 rounded-full">
+                  <span className="text-xs bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300 px-2 py-0.5 rounded-full">
                     {columnOrders.length}
                   </span>
                 </h2>
@@ -218,19 +218,19 @@ export default function OrdersKanbanPage() {
                     draggable
                     onDragStart={(e) => handleDragStart(e, order)}
                     onDragEnd={handleDragEnd}
-                    className={`bg-white rounded-lg border border-gray-200 p-4 shadow-sm cursor-grab active:cursor-grabbing select-none transition-opacity duration-150 ${
+                    className={`bg-white dark:bg-gray-900 rounded-lg border border-gray-200 dark:border-gray-700 p-4 shadow-sm cursor-grab active:cursor-grabbing select-none transition-opacity duration-150 ${
                       draggingId === order.id ? 'opacity-40 scale-95' : 'opacity-100'
                     }`}
                   >
                     {/* Header */}
                     <div className="flex items-center justify-between mb-2">
-                      <span className="font-bold text-gray-900">#{order.orderNumber}</span>
+                      <span className="font-bold text-gray-900 dark:text-white">#{order.orderNumber}</span>
                       <div className="flex items-center gap-1 flex-wrap justify-end">
                         {/* Payment method badge (always shown) */}
                         <span className={`badge text-xs ${
-                          order.paymentMethod === 'pix' ? (order.pixConfirmed ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800 animate-pulse') :
-                          order.paymentMethod === 'dinheiro' ? 'bg-amber-100 text-amber-800' :
-                          'bg-blue-100 text-blue-800'
+                          order.paymentMethod === 'pix' ? (order.pixConfirmed ? 'bg-green-100 dark:bg-green-900/30 text-green-800 dark:text-green-400' : 'bg-yellow-100 dark:bg-yellow-900/30 text-yellow-800 dark:text-yellow-400 animate-pulse') :
+                          order.paymentMethod === 'dinheiro' ? 'bg-amber-100 dark:bg-amber-900/30 text-amber-800 dark:text-amber-400' :
+                          'bg-blue-100 dark:bg-blue-900/30 text-blue-800 dark:text-blue-400'
                         }`}>
                           {order.paymentMethod === 'pix' && !order.pixConfirmed && 'PIX ⏳'}
                           {order.paymentMethod === 'pix' && order.pixConfirmed && 'PIX ✓'}
@@ -239,10 +239,10 @@ export default function OrdersKanbanPage() {
                           {order.paymentMethod === 'cartao_debito' && '💳 Débito'}
                         </span>
                         {order.type === 'local' && (
-                          <span className="badge bg-blue-100 text-blue-800">Local</span>
+                          <span className="badge bg-blue-100 dark:bg-blue-900/30 text-blue-800 dark:text-blue-400">Local</span>
                         )}
                         {order.comanda && (
-                          <span className="badge bg-purple-100 text-purple-800">
+                          <span className="badge bg-purple-100 dark:bg-purple-900/30 text-purple-800 dark:text-purple-400">
                             Mesa #{order.comanda.number}
                           </span>
                         )}
@@ -251,16 +251,16 @@ export default function OrdersKanbanPage() {
 
                     {/* Troco info for dinheiro */}
                     {order.paymentMethod === 'dinheiro' && order.changeFor && order.changeFor > order.total && (
-                      <div className="bg-amber-50 border border-amber-200 rounded-lg px-3 py-1.5 mb-2 text-xs">
-                        <span className="text-amber-700">Troco para {formatCurrency(order.changeFor)}</span>
-                        <span className="font-bold text-amber-900 ml-1">
+                      <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg px-3 py-1.5 mb-2 text-xs">
+                        <span className="text-amber-700 dark:text-amber-400">Troco para {formatCurrency(order.changeFor)}</span>
+                        <span className="font-bold text-amber-900 dark:text-amber-300 ml-1">
                           → Dar {formatCurrency(order.changeFor - order.total)} de troco
                         </span>
                       </div>
                     )}
 
                     {/* Customer */}
-                    <p className="font-medium text-sm text-gray-900">{order.customerName}</p>
+                    <p className="font-medium text-sm text-gray-900 dark:text-white">{order.customerName}</p>
                     {order.customerPhone && (
                       <a
                         href={generateWhatsAppLink(order.customerPhone, '')}
@@ -273,31 +273,31 @@ export default function OrdersKanbanPage() {
                       </a>
                     )}
                     {order.customerAddress && (
-                      <p className="text-xs text-gray-500 mt-1 flex items-start gap-1">
+                      <p className="text-xs text-gray-500 dark:text-gray-400 mt-1 flex items-start gap-1">
                         <MapPin className="w-3 h-3 mt-0.5 flex-shrink-0" />
                         {order.customerAddress}
                       </p>
                     )}
                     {order.observations && (
-                      <p className="text-xs text-gray-500 italic mt-1">
+                      <p className="text-xs text-gray-500 dark:text-gray-400 italic mt-1">
                         Obs: {order.observations}
                       </p>
                     )}
 
                     {/* Items */}
-                    <div className="mt-3 pt-3 border-t space-y-1">
+                    <div className="mt-3 pt-3 border-t dark:border-gray-700 space-y-1">
                       {order.items.map((item) => (
                         <div key={item.id} className="text-xs">
-                          <span className="text-gray-800">
+                          <span className="text-gray-800 dark:text-gray-200">
                             {item.quantity}x {item.product.name}
                           </span>
                           {item.extras.map((e, i) => (
-                            <span key={i} className="text-gray-500 block ml-3">
+                            <span key={i} className="text-gray-500 dark:text-gray-400 block ml-3">
                               + {e.quantity}x {e.extra.name}
                             </span>
                           ))}
                           {item.observations && (
-                            <span className="text-gray-400 block ml-3 italic">
+                            <span className="text-gray-400 dark:text-gray-500 block ml-3 italic">
                               {item.observations}
                             </span>
                           )}
@@ -306,32 +306,32 @@ export default function OrdersKanbanPage() {
                     </div>
 
                     {/* Totals */}
-                    <div className="mt-3 pt-3 border-t text-xs space-y-0.5">
-                      <div className="flex justify-between text-gray-500">
+                    <div className="mt-3 pt-3 border-t dark:border-gray-700 text-xs space-y-0.5">
+                      <div className="flex justify-between text-gray-500 dark:text-gray-400">
                         <span>Subtotal</span>
                         <span>{formatCurrency(order.subtotal)}</span>
                       </div>
                       {order.deliveryFee > 0 && (
-                        <div className="flex justify-between text-gray-500">
+                        <div className="flex justify-between text-gray-500 dark:text-gray-400">
                           <span>Entrega</span>
                           <span>{formatCurrency(order.deliveryFee)}</span>
                         </div>
                       )}
-                      <div className="flex justify-between font-bold text-gray-900 text-sm">
+                      <div className="flex justify-between font-bold text-gray-900 dark:text-white text-sm">
                         <span>Total</span>
                         <span>{formatCurrency(order.total)}</span>
                       </div>
                     </div>
 
                     {/* Time */}
-                    <p className="text-xs text-gray-400 mt-2 flex items-center gap-1">
+                    <p className="text-xs text-gray-400 dark:text-gray-500 mt-2 flex items-center gap-1">
                       <Clock className="w-3 h-3" />
                       {formatDate(order.createdAt)}
                     </p>
 
                     {/* Actions */}
-                    <div className="mt-3 pt-3 border-t flex items-center justify-between">
-                      <span className="text-xs text-gray-400 select-none">
+                    <div className="mt-3 pt-3 border-t dark:border-gray-700 flex items-center justify-between">
+                      <span className="text-xs text-gray-400 dark:text-gray-500 select-none">
                         ⠿ Arraste para mudar status
                       </span>
                       <button

@@ -47,7 +47,7 @@ export default function AdminDashboardPage() {
   return (
     <div>
       <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-bold text-gray-900">Dashboard</h1>
+        <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Dashboard</h1>
         <div className="flex items-center gap-2">
           <input
             type="date"
@@ -55,7 +55,7 @@ export default function AdminDashboardPage() {
             onChange={(e) => setDateFrom(e.target.value)}
             className="input w-auto"
           />
-          <span className="text-gray-400">até</span>
+          <span className="text-gray-400 dark:text-gray-500">até</span>
           <input
             type="date"
             value={dateTo}
@@ -69,12 +69,12 @@ export default function AdminDashboardPage() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
         <div className="card">
           <div className="flex items-center gap-3">
-            <div className="p-2.5 bg-green-100 rounded-lg">
-              <DollarSign className="w-5 h-5 text-green-600" />
+            <div className="p-2.5 bg-green-100 dark:bg-green-900/30 rounded-lg">
+              <DollarSign className="w-5 h-5 text-green-600 dark:text-green-400" />
             </div>
             <div>
-              <p className="text-sm text-gray-500">Total de Vendas</p>
-              <p className="text-xl font-bold text-gray-900">
+              <p className="text-sm text-gray-500 dark:text-gray-400">Total de Vendas</p>
+              <p className="text-xl font-bold text-gray-900 dark:text-white">
                 {kpis ? formatCurrency(kpis.totalSales) : '—'}
               </p>
             </div>
@@ -82,12 +82,12 @@ export default function AdminDashboardPage() {
         </div>
         <div className="card">
           <div className="flex items-center gap-3">
-            <div className="p-2.5 bg-blue-100 rounded-lg">
-              <ShoppingBag className="w-5 h-5 text-blue-600" />
+            <div className="p-2.5 bg-blue-100 dark:bg-blue-900/30 rounded-lg">
+              <ShoppingBag className="w-5 h-5 text-blue-600 dark:text-blue-400" />
             </div>
             <div>
-              <p className="text-sm text-gray-500">Pedidos</p>
-              <p className="text-xl font-bold text-gray-900">
+              <p className="text-sm text-gray-500 dark:text-gray-400">Pedidos</p>
+              <p className="text-xl font-bold text-gray-900 dark:text-white">
                 {kpis?.orderCount ?? '—'}
               </p>
             </div>
@@ -95,12 +95,12 @@ export default function AdminDashboardPage() {
         </div>
         <div className="card">
           <div className="flex items-center gap-3">
-            <div className="p-2.5 bg-purple-100 rounded-lg">
-              <TrendingUp className="w-5 h-5 text-purple-600" />
+            <div className="p-2.5 bg-purple-100 dark:bg-purple-900/30 rounded-lg">
+              <TrendingUp className="w-5 h-5 text-purple-600 dark:text-purple-400" />
             </div>
             <div>
-              <p className="text-sm text-gray-500">Ticket Médio</p>
-              <p className="text-xl font-bold text-gray-900">
+              <p className="text-sm text-gray-500 dark:text-gray-400">Ticket Médio</p>
+              <p className="text-xl font-bold text-gray-900 dark:text-white">
                 {kpis ? formatCurrency(kpis.averageTicket) : '—'}
               </p>
             </div>
@@ -108,12 +108,12 @@ export default function AdminDashboardPage() {
         </div>
         <div className="card">
           <div className="flex items-center gap-3">
-            <div className="p-2.5 bg-orange-100 rounded-lg">
-              <Package className="w-5 h-5 text-orange-600" />
+            <div className="p-2.5 bg-orange-100 dark:bg-orange-900/30 rounded-lg">
+              <Package className="w-5 h-5 text-orange-600 dark:text-orange-400" />
             </div>
             <div>
-              <p className="text-sm text-gray-500">Itens Vendidos</p>
-              <p className="text-xl font-bold text-gray-900">
+              <p className="text-sm text-gray-500 dark:text-gray-400">Itens Vendidos</p>
+              <p className="text-xl font-bold text-gray-900 dark:text-white">
                 {kpis?.itemsSold ?? '—'}
               </p>
             </div>
@@ -123,7 +123,7 @@ export default function AdminDashboardPage() {
 
       {/* Top Products */}
       <div className="card">
-        <h2 className="text-lg font-bold text-gray-900 mb-4">
+        <h2 className="text-lg font-bold text-gray-900 dark:text-white mb-4">
           Top 6 Produtos Mais Vendidos
         </h2>
         {topProducts.length > 0 ? (
@@ -131,16 +131,16 @@ export default function AdminDashboardPage() {
             {topProducts.map((product, index) => (
               <div
                 key={product.name}
-                className="flex items-center gap-3 p-3 bg-gray-50 rounded-lg"
+                className="flex items-center gap-3 p-3 bg-gray-50 dark:bg-gray-800 rounded-lg"
               >
-                <div className="w-8 h-8 rounded-full bg-primary-100 text-primary-700 flex items-center justify-center text-sm font-bold">
+                <div className="w-8 h-8 rounded-full bg-primary-100 dark:bg-primary-900/30 text-primary-700 dark:text-primary-400 flex items-center justify-center text-sm font-bold">
                   {index + 1}
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="font-medium text-sm text-gray-900 truncate">
+                  <p className="font-medium text-sm text-gray-900 dark:text-white truncate">
                     {product.name}
                   </p>
-                  <p className="text-xs text-gray-500">
+                  <p className="text-xs text-gray-500 dark:text-gray-400">
                     {product.totalSold} vendidos — {formatCurrency(product.revenue)}
                   </p>
                 </div>
@@ -148,7 +148,7 @@ export default function AdminDashboardPage() {
             ))}
           </div>
         ) : (
-          <p className="text-gray-500 text-sm">Nenhum dado disponível para o período</p>
+          <p className="text-gray-500 dark:text-gray-400 text-sm">Nenhum dado disponível para o período</p>
         )}
       </div>
     </div>

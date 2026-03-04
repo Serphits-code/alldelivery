@@ -52,12 +52,12 @@ export default function UsersPage() {
   }
 
   const roleLabels: Record<string, string> = { admin: 'Admin', garcom: 'Garçom', entregador: 'Entregador' }
-  const roleColors: Record<string, string> = { admin: 'bg-purple-100 text-purple-700', garcom: 'bg-blue-100 text-blue-700', entregador: 'bg-orange-100 text-orange-700' }
+  const roleColors: Record<string, string> = { admin: 'bg-purple-100 dark:bg-purple-900/30 text-purple-700 dark:text-purple-400', garcom: 'bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400', entregador: 'bg-orange-100 dark:bg-orange-900/30 text-orange-700 dark:text-orange-400' }
 
   return (
     <div>
       <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-bold text-gray-900">Usuários</h1>
+        <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Usuários</h1>
         <button onClick={() => { resetForm(); setShowForm(true) }} className="btn-primary">
           <Plus className="w-4 h-4 mr-2" /> Novo Usuário
         </button>
@@ -85,23 +85,23 @@ export default function UsersPage() {
       )}
       <div className="card">
         <table className="w-full text-sm">
-          <thead><tr className="border-b text-left">
-            <th className="pb-3 font-medium text-gray-500">Nome</th>
-            <th className="pb-3 font-medium text-gray-500">Email</th>
-            <th className="pb-3 font-medium text-gray-500">Papel</th>
-            <th className="pb-3 font-medium text-gray-500">Status</th>
-            <th className="pb-3 font-medium text-gray-500 text-right">Ações</th>
+          <thead><tr className="border-b dark:border-gray-700 text-left">
+            <th className="pb-3 font-medium text-gray-500 dark:text-gray-400">Nome</th>
+            <th className="pb-3 font-medium text-gray-500 dark:text-gray-400">Email</th>
+            <th className="pb-3 font-medium text-gray-500 dark:text-gray-400">Papel</th>
+            <th className="pb-3 font-medium text-gray-500 dark:text-gray-400">Status</th>
+            <th className="pb-3 font-medium text-gray-500 dark:text-gray-400 text-right">Ações</th>
           </tr></thead>
-          <tbody className="divide-y">
+          <tbody className="divide-y dark:divide-gray-700">
             {users.map((user) => (
-              <tr key={user.id} className="hover:bg-gray-50">
-                <td className="py-3 font-medium text-gray-900">{user.name}</td>
-                <td className="py-3 text-gray-600">{user.email}</td>
+              <tr key={user.id} className="hover:bg-gray-50 dark:hover:bg-gray-800">
+                <td className="py-3 font-medium text-gray-900 dark:text-white">{user.name}</td>
+                <td className="py-3 text-gray-600 dark:text-gray-400">{user.email}</td>
                 <td className="py-3"><span className={`badge ${roleColors[user.role] || ''}`}>{roleLabels[user.role] || user.role}</span></td>
-                <td className="py-3"><span className={`badge ${user.active ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-600'}`}>{user.active ? 'Ativo' : 'Inativo'}</span></td>
+                <td className="py-3"><span className={`badge ${user.active ? 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400' : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400'}`}>{user.active ? 'Ativo' : 'Inativo'}</span></td>
                 <td className="py-3 text-right">
-                  <button onClick={() => { setEditing(user); setName(user.name); setEmail(user.email); setRole(user.role); setActive(user.active); setPassword(''); setShowForm(true) }} className="p-1.5 hover:bg-gray-100 rounded"><Pencil className="w-4 h-4 text-gray-500" /></button>
-                  <button onClick={() => handleDelete(user)} className="p-1.5 hover:bg-red-50 rounded"><Trash2 className="w-4 h-4 text-red-500" /></button>
+                  <button onClick={() => { setEditing(user); setName(user.name); setEmail(user.email); setRole(user.role); setActive(user.active); setPassword(''); setShowForm(true) }} className="p-1.5 hover:bg-gray-100 dark:hover:bg-gray-800 rounded"><Pencil className="w-4 h-4 text-gray-500 dark:text-gray-400" /></button>
+                  <button onClick={() => handleDelete(user)} className="p-1.5 hover:bg-red-50 dark:hover:bg-red-900/20 rounded"><Trash2 className="w-4 h-4 text-red-500" /></button>
                 </td>
               </tr>
             ))}

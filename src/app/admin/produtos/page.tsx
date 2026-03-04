@@ -177,7 +177,7 @@ export default function ProductsPage() {
   return (
     <div>
       <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-bold text-gray-900">Produtos</h1>
+        <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Produtos</h1>
         <button
           onClick={() => { resetForm(); setShowForm(true) }}
           className="btn-primary"
@@ -189,8 +189,8 @@ export default function ProductsPage() {
       {/* Form Modal */}
       {showForm && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl shadow-xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6">
-            <h2 className="text-lg font-bold mb-4">
+          <div className="bg-white dark:bg-gray-900 rounded-xl shadow-xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6">
+            <h2 className="text-lg font-bold dark:text-white mb-4">
               {editing ? 'Editar Produto' : 'Novo Produto'}
             </h2>
             <form onSubmit={handleSubmit} className="space-y-4">
@@ -221,10 +221,10 @@ export default function ProductsPage() {
               {/* Image */}
               <div>
                 <label className="label">Imagem do produto</label>
-                <p className="text-xs text-gray-400 mb-1.5">Qualquer formato — será convertida automaticamente para WebP</p>
+                <p className="text-xs text-gray-400 dark:text-gray-500 mb-1.5">Qualquer formato — será convertida automaticamente para WebP</p>
                 <input type="file" accept="image/*" onChange={handleImageChange} className="input" />
                 {imagePreview && (
-                  <div className="mt-2 w-32 h-32 relative rounded-lg overflow-hidden bg-gray-100">
+                  <div className="mt-2 w-32 h-32 relative rounded-lg overflow-hidden bg-gray-100 dark:bg-gray-800">
                     <Image src={imagePreview} alt="Preview" fill className="object-cover" />
                   </div>
                 )}
@@ -247,8 +247,8 @@ export default function ProductsPage() {
               </div>
 
               {/* Ingredients */}
-              <div className="rounded-lg border border-gray-200 overflow-hidden">
-                <button type="button" className="w-full flex items-center justify-between px-4 py-3 bg-gray-50 text-sm font-medium text-gray-700 hover:bg-gray-100 transition-colors"
+              <div className="rounded-lg border border-gray-200 dark:border-gray-700 overflow-hidden">
+                <button type="button" className="w-full flex items-center justify-between px-4 py-3 bg-gray-50 dark:bg-gray-800 text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
                   onClick={() => {
                     const el = document.getElementById('ingredients-panel')
                     el?.classList.toggle('hidden')
@@ -256,14 +256,14 @@ export default function ProductsPage() {
                   <span>🧅 Ingredientes ({selectedIngredients.length} selecionados)</span>
                   <ChevronDown className="w-4 h-4 text-gray-400" />
                 </button>
-                <div id="ingredients-panel" className="p-3 border-t border-gray-200">
+                <div id="ingredients-panel" className="p-3 border-t border-gray-200 dark:border-gray-700">
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-48 overflow-y-auto">
                     {ingredients.map((ing) => {
                       const checked = selectedIngredients.includes(ing.id)
                       return (
                         <label key={ing.id}
                           className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-sm cursor-pointer transition-colors ${
-                            checked ? 'border-primary-400 bg-primary-50 text-primary-700' : 'border-gray-200 hover:bg-gray-50'
+                            checked ? 'border-primary-400 bg-primary-50 dark:bg-primary-900/20 text-primary-700 dark:text-primary-400' : 'border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800'
                           }`}>
                           <input type="checkbox" checked={checked}
                             onChange={(e) => {
@@ -282,8 +282,8 @@ export default function ProductsPage() {
 
               {/* Extras selection */}
               {hasExtras && (
-                <div className="rounded-lg border border-gray-200 overflow-hidden">
-                  <button type="button" className="w-full flex items-center justify-between px-4 py-3 bg-gray-50 text-sm font-medium text-gray-700 hover:bg-gray-100 transition-colors"
+                <div className="rounded-lg border border-gray-200 dark:border-gray-700 overflow-hidden">
+                  <button type="button" className="w-full flex items-center justify-between px-4 py-3 bg-gray-50 dark:bg-gray-800 text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
                     onClick={() => {
                       const el = document.getElementById('extras-panel')
                       el?.classList.toggle('hidden')
@@ -291,14 +291,14 @@ export default function ProductsPage() {
                     <span>➕ Adicionais ({selectedExtras.length} selecionados)</span>
                     <ChevronDown className="w-4 h-4 text-gray-400" />
                   </button>
-                  <div id="extras-panel" className="p-3 border-t border-gray-200">
+                  <div id="extras-panel" className="p-3 border-t border-gray-200 dark:border-gray-700">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto">
                       {extras.map((ext) => {
                         const checked = selectedExtras.includes(ext.id)
                         return (
                           <label key={ext.id}
                             className={`flex items-center justify-between px-3 py-2 rounded-lg border text-sm cursor-pointer transition-colors ${
-                              checked ? 'border-green-400 bg-green-50 text-green-700' : 'border-gray-200 hover:bg-gray-50'
+                              checked ? 'border-green-400 bg-green-50 dark:bg-green-900/20 text-green-700 dark:text-green-400' : 'border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800'
                             }`}>
                             <span className="flex items-center gap-2">
                               <input type="checkbox" checked={checked}
@@ -310,7 +310,7 @@ export default function ProductsPage() {
                               />
                               {checked ? '✓ ' : ''}{ext.name}
                             </span>
-                            <span className="text-xs font-medium text-gray-500">+{formatCurrency(ext.price)}</span>
+                            <span className="text-xs font-medium text-gray-500 dark:text-gray-400">+{formatCurrency(ext.price)}</span>
                           </label>
                         )
                       })}
@@ -348,42 +348,42 @@ export default function ProductsPage() {
       <div className="card overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
-            <tr className="border-b text-left">
-              <th className="pb-3 font-medium text-gray-500">Produto</th>
-              <th className="pb-3 font-medium text-gray-500">Categoria</th>
-              <th className="pb-3 font-medium text-gray-500">Preço</th>
-              <th className="pb-3 font-medium text-gray-500">Status</th>
-              <th className="pb-3 font-medium text-gray-500 text-right">Ações</th>
+            <tr className="border-b dark:border-gray-700 text-left">
+              <th className="pb-3 font-medium text-gray-500 dark:text-gray-400">Produto</th>
+              <th className="pb-3 font-medium text-gray-500 dark:text-gray-400">Categoria</th>
+              <th className="pb-3 font-medium text-gray-500 dark:text-gray-400">Preço</th>
+              <th className="pb-3 font-medium text-gray-500 dark:text-gray-400">Status</th>
+              <th className="pb-3 font-medium text-gray-500 dark:text-gray-400 text-right">Ações</th>
             </tr>
           </thead>
-          <tbody className="divide-y">
+          <tbody className="divide-y dark:divide-gray-700">
             {filtered.map((product) => (
-              <tr key={product.id} className="hover:bg-gray-50">
+              <tr key={product.id} className="hover:bg-gray-50 dark:hover:bg-gray-800">
                 <td className="py-3">
                   <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-lg bg-gray-100 overflow-hidden relative flex-shrink-0">
+                    <div className="w-10 h-10 rounded-lg bg-gray-100 dark:bg-gray-800 overflow-hidden relative flex-shrink-0">
                       {product.image ? (
                         <Image src={product.image} alt={product.name} fill className="object-cover" />
                       ) : (
                         <span className="flex items-center justify-center h-full text-lg">🍔</span>
                       )}
                     </div>
-                    <span className="font-medium text-gray-900">{product.name}</span>
+                    <span className="font-medium text-gray-900 dark:text-white">{product.name}</span>
                   </div>
                 </td>
-                <td className="py-3 text-gray-600">{product.category.name}</td>
-                <td className="py-3 text-gray-900 font-medium">{formatCurrency(product.price)}</td>
+                <td className="py-3 text-gray-600 dark:text-gray-400">{product.category.name}</td>
+                <td className="py-3 text-gray-900 dark:text-white font-medium">{formatCurrency(product.price)}</td>
                 <td className="py-3">
-                  <span className={`badge ${product.active ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-600'}`}>
+                  <span className={`badge ${product.active ? 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400' : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400'}`}>
                     {product.active ? 'Ativo' : 'Inativo'}
                   </span>
                 </td>
                 <td className="py-3 text-right">
                   <div className="flex items-center justify-end gap-1">
-                    <button onClick={() => handleEdit(product)} className="p-1.5 hover:bg-gray-100 rounded">
-                      <Pencil className="w-4 h-4 text-gray-500" />
+                    <button onClick={() => handleEdit(product)} className="p-1.5 hover:bg-gray-100 dark:hover:bg-gray-800 rounded">
+                      <Pencil className="w-4 h-4 text-gray-500 dark:text-gray-400" />
                     </button>
-                    <button onClick={() => handleDelete(product.id)} className="p-1.5 hover:bg-red-50 rounded">
+                    <button onClick={() => handleDelete(product.id)} className="p-1.5 hover:bg-red-50 dark:hover:bg-red-900/20 rounded">
                       <Trash2 className="w-4 h-4 text-red-500" />
                     </button>
                   </div>

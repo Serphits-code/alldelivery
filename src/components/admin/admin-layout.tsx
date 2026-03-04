@@ -45,7 +45,7 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
   const [sidebarOpen, setSidebarOpen] = useState(false)
 
   return (
-    <div className="min-h-screen bg-gray-100">
+    <div className="min-h-screen bg-gray-100 dark:bg-gray-950">
       {/* Mobile sidebar overlay */}
       {sidebarOpen && (
         <div
@@ -57,19 +57,19 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
       {/* Sidebar */}
       <aside
         className={cn(
-          'fixed top-0 left-0 z-50 h-full w-64 bg-white border-r border-gray-200 transform transition-transform duration-200 lg:translate-x-0',
+          'fixed top-0 left-0 z-50 h-full w-64 bg-white dark:bg-gray-900 border-r border-gray-200 dark:border-gray-700 transform transition-transform duration-200 lg:translate-x-0',
           sidebarOpen ? 'translate-x-0' : '-translate-x-full'
         )}
       >
-        <div className="flex items-center justify-between h-16 px-4 border-b">
+        <div className="flex items-center justify-between h-16 px-4 border-b dark:border-gray-700">
           <Link href="/admin" className="text-lg font-bold text-primary-600">
             AllDelivery
           </Link>
           <button
             onClick={() => setSidebarOpen(false)}
-            className="lg:hidden p-1 rounded hover:bg-gray-100"
+            className="lg:hidden p-1 rounded hover:bg-gray-100 dark:hover:bg-gray-800"
           >
-            <X className="w-5 h-5" />
+            <X className="w-5 h-5 dark:text-gray-400" />
           </button>
         </div>
 
@@ -89,8 +89,8 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
                 className={cn(
                   'flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors',
                   isActive
-                    ? 'bg-primary-50 text-primary-700'
-                    : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
+                    ? 'bg-primary-50 dark:bg-primary-900/20 text-primary-700 dark:text-primary-400'
+                    : 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-white'
                 )}
               >
                 <Icon className="w-5 h-5 flex-shrink-0" />
@@ -100,16 +100,16 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
           })}
         </nav>
 
-        <div className="border-t p-4">
+        <div className="border-t dark:border-gray-700 p-4">
           <div className="flex items-center gap-3">
-            <div className="w-8 h-8 bg-primary-100 text-primary-700 rounded-full flex items-center justify-center text-sm font-bold">
+            <div className="w-8 h-8 bg-primary-100 dark:bg-primary-900/30 text-primary-700 dark:text-primary-400 rounded-full flex items-center justify-center text-sm font-bold">
               {session?.user?.name?.charAt(0).toUpperCase()}
             </div>
             <div className="flex-1 min-w-0">
-              <p className="text-sm font-medium text-gray-900 truncate">
+              <p className="text-sm font-medium text-gray-900 dark:text-white truncate">
                 {session?.user?.name}
               </p>
-              <p className="text-xs text-gray-500 truncate">
+              <p className="text-xs text-gray-500 dark:text-gray-400 truncate">
                 {session?.user?.role}
               </p>
             </div>
@@ -127,12 +127,12 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
       {/* Main content */}
       <div className="lg:ml-64">
         {/* Top bar */}
-        <header className="sticky top-0 z-30 bg-white border-b border-gray-200 h-16 flex items-center px-4 lg:px-6">
+        <header className="sticky top-0 z-30 bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-700 h-16 flex items-center px-4 lg:px-6">
           <button
             onClick={() => setSidebarOpen(true)}
-            className="lg:hidden p-2 rounded-lg hover:bg-gray-100 mr-3"
+            className="lg:hidden p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 mr-3"
           >
-            <Menu className="w-5 h-5" />
+            <Menu className="w-5 h-5 dark:text-gray-400" />
           </button>
 
           <div className="flex-1" />
@@ -140,7 +140,7 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
           <Link
             href="/"
             target="_blank"
-            className="text-sm text-gray-500 hover:text-primary-600 transition-colors"
+            className="text-sm text-gray-500 dark:text-gray-400 hover:text-primary-600 transition-colors"
           >
             Ver Cardápio →
           </Link>
@@ -150,9 +150,9 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
         <main className="p-4 lg:p-6">{children}</main>
 
         {/* Footer */}
-        <footer className="border-t border-gray-200 py-3 px-6 mt-auto">
-          <p className="text-center text-xs text-gray-400">
-            Desenvolvido pela <span className="font-semibold text-gray-500">Almeida Estúdios</span>
+        <footer className="border-t border-gray-200 dark:border-gray-700 py-3 px-6 mt-auto">
+          <p className="text-center text-xs text-gray-400 dark:text-gray-500">
+            Desenvolvido pela <span className="font-semibold text-gray-500 dark:text-gray-400">Almeida Estúdios</span>
           </p>
         </footer>
       </div>

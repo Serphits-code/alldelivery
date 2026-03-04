@@ -60,7 +60,7 @@ export default function ExtrasPage() {
   return (
     <div>
       <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-bold text-gray-900">Adicionais</h1>
+        <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Adicionais</h1>
         <button onClick={() => { resetForm(); setShowForm(true) }} className="btn-primary">
           <Plus className="w-4 h-4 mr-2" /> Novo Adicional
         </button>
@@ -86,25 +86,25 @@ export default function ExtrasPage() {
       )}
       <div className="card">
         <table className="w-full text-sm">
-          <thead><tr className="border-b text-left">
-            <th className="pb-3 font-medium text-gray-500">Nome</th>
-            <th className="pb-3 font-medium text-gray-500">Preço</th>
-            <th className="pb-3 font-medium text-gray-500">Status</th>
-            <th className="pb-3 font-medium text-gray-500 text-right">Ações</th>
+          <thead><tr className="border-b dark:border-gray-700 text-left">
+            <th className="pb-3 font-medium text-gray-500 dark:text-gray-400">Nome</th>
+            <th className="pb-3 font-medium text-gray-500 dark:text-gray-400">Preço</th>
+            <th className="pb-3 font-medium text-gray-500 dark:text-gray-400">Status</th>
+            <th className="pb-3 font-medium text-gray-500 dark:text-gray-400 text-right">Ações</th>
           </tr></thead>
-          <tbody className="divide-y">
+          <tbody className="divide-y dark:divide-gray-700">
             {items.map((item) => (
-              <tr key={item.id} className="hover:bg-gray-50">
-                <td className="py-3 font-medium text-gray-900">{item.name}</td>
-                <td className="py-3 text-gray-900">{formatCurrency(item.price)}</td>
+              <tr key={item.id} className="hover:bg-gray-50 dark:hover:bg-gray-800">
+                <td className="py-3 font-medium text-gray-900 dark:text-white">{item.name}</td>
+                <td className="py-3 text-gray-900 dark:text-white">{formatCurrency(item.price)}</td>
                 <td className="py-3">
                   <button onClick={() => handleToggle(item)}>
                     {item.active ? <ToggleRight className="w-6 h-6 text-green-500" /> : <ToggleLeft className="w-6 h-6 text-gray-400" />}
                   </button>
                 </td>
                 <td className="py-3 text-right">
-                  <button onClick={() => { setEditing(item); setName(item.name); setPrice(item.price.toString().replace('.', ',')); setActive(item.active); setShowForm(true) }} className="p-1.5 hover:bg-gray-100 rounded"><Pencil className="w-4 h-4 text-gray-500" /></button>
-                  <button onClick={() => handleDelete(item.id)} className="p-1.5 hover:bg-red-50 rounded"><Trash2 className="w-4 h-4 text-red-500" /></button>
+                  <button onClick={() => { setEditing(item); setName(item.name); setPrice(item.price.toString().replace('.', ',')); setActive(item.active); setShowForm(true) }} className="p-1.5 hover:bg-gray-100 dark:hover:bg-gray-800 rounded"><Pencil className="w-4 h-4 text-gray-500 dark:text-gray-400" /></button>
+                  <button onClick={() => handleDelete(item.id)} className="p-1.5 hover:bg-red-50 dark:hover:bg-red-900/20 rounded"><Trash2 className="w-4 h-4 text-red-500" /></button>
                 </td>
               </tr>
             ))}

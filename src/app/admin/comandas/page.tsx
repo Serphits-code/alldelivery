@@ -82,20 +82,20 @@ export default function ComandasPage() {
   }
 
   const statusColors: Record<string, string> = {
-    livre: 'bg-green-100 border-green-300 text-green-800',
-    ocupada: 'bg-red-100 border-red-300 text-red-800',
-    inativa: 'bg-gray-100 border-gray-300 text-gray-600',
+    livre: 'bg-green-100 dark:bg-green-900/30 border-green-300 dark:border-green-700 text-green-800 dark:text-green-400',
+    ocupada: 'bg-red-100 dark:bg-red-900/30 border-red-300 dark:border-red-700 text-red-800 dark:text-red-400',
+    inativa: 'bg-gray-100 dark:bg-gray-800 border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-400',
   }
 
   return (
     <div>
       <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-bold text-gray-900">Comandas</h1>
+        <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Comandas</h1>
       </div>
 
       {/* Batch creation */}
       <div className="card mb-6">
-        <h2 className="font-bold text-gray-900 mb-3">Gerar Comandas</h2>
+        <h2 className="font-bold text-gray-900 dark:text-white mb-3">Gerar Comandas</h2>
         <div className="flex gap-4 items-end">
           <div>
             <label className="label">Número inicial</label>
@@ -134,29 +134,29 @@ export default function ComandasPage() {
       {/* Details modal */}
       {details && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={() => setDetails(null)}>
-          <div className="bg-white rounded-xl shadow-xl max-w-lg w-full max-h-[80vh] overflow-y-auto p-6" onClick={(e) => e.stopPropagation()}>
-            <h2 className="text-lg font-bold mb-4">Comanda #{details.number}</h2>
+          <div className="bg-white dark:bg-gray-900 rounded-xl shadow-xl max-w-lg w-full max-h-[80vh] overflow-y-auto p-6" onClick={(e) => e.stopPropagation()}>
+            <h2 className="text-lg font-bold dark:text-white mb-4">Comanda #{details.number}</h2>
             {details.orders.length === 0 ? (
-              <p className="text-gray-500">Nenhum pedido aberto</p>
+              <p className="text-gray-500 dark:text-gray-400">Nenhum pedido aberto</p>
             ) : (
               <div className="space-y-3">
                 {details.orders.map((order) => (
-                  <div key={order.id} className="border rounded-lg p-3">
+                  <div key={order.id} className="border dark:border-gray-700 rounded-lg p-3">
                     <div className="flex justify-between items-center mb-2">
-                      <span className="font-bold">Pedido #{order.orderNumber}</span>
-                      <span className="badge bg-blue-100 text-blue-700">{order.status}</span>
+                      <span className="font-bold dark:text-white">Pedido #{order.orderNumber}</span>
+                      <span className="badge bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400">{order.status}</span>
                     </div>
                     {order.items.map((item, i) => (
-                      <p key={i} className="text-sm text-gray-600">
+                      <p key={i} className="text-sm text-gray-600 dark:text-gray-400">
                         {item.quantity}x {item.product.name} — {formatCurrency(item.totalPrice)}
                       </p>
                     ))}
-                    <p className="font-bold text-sm mt-2">Total: {formatCurrency(order.total)}</p>
+                    <p className="font-bold text-sm dark:text-white mt-2">Total: {formatCurrency(order.total)}</p>
                   </div>
                 ))}
               </div>
             )}
-            <div className="flex gap-2 mt-4 pt-4 border-t">
+            <div className="flex gap-2 mt-4 pt-4 border-t dark:border-gray-700">
               <button onClick={() => { closeComanda(details.id); setDetails(null) }} className="btn-primary flex-1">Fechar Comanda</button>
               <button onClick={() => { release(details.id); setDetails(null) }} className="btn-secondary flex-1">Liberar</button>
               <button onClick={() => { toggleActive(details.id, true); setDetails(null) }} className="btn-secondary">

@@ -34,7 +34,7 @@ export default function DailySummaryPage() {
 
   return (
     <div>
-      <h1 className="text-2xl font-bold text-gray-900 mb-6">Resumo Diário</h1>
+      <h1 className="text-2xl font-bold text-gray-900 dark:text-white mb-6">Resumo Diário</h1>
 
       <div className="card mb-6">
         <div className="flex gap-4 items-end">
@@ -50,11 +50,11 @@ export default function DailySummaryPage() {
 
       {orders.length > 0 && (
         <>
-          <div className="card mb-4 bg-primary-50 border-primary-200">
-            <p className="text-lg font-bold text-primary-700">
+          <div className="card mb-4 bg-primary-50 dark:bg-primary-900/20 border-primary-200 dark:border-primary-800">
+            <p className="text-lg font-bold text-primary-700 dark:text-primary-400">
               Total do dia: {formatCurrency(totalDay)}
             </p>
-            <p className="text-sm text-primary-600">{orders.length} pedidos entregues</p>
+            <p className="text-sm text-primary-600 dark:text-primary-400">{orders.length} pedidos entregues</p>
           </div>
 
           <div className="space-y-3">
@@ -63,16 +63,16 @@ export default function DailySummaryPage() {
                 <div className="flex justify-between items-start mb-2">
                   <div>
                     <span className="font-bold">#{order.orderNumber}</span>
-                    <span className="text-gray-600 ml-2">{order.customerName}</span>
+                    <span className="text-gray-600 dark:text-gray-400 ml-2">{order.customerName}</span>
                   </div>
                   <span className="font-bold text-primary-600">{formatCurrency(order.total)}</span>
                 </div>
-                <div className="text-sm text-gray-500 space-y-0.5">
+                <div className="text-sm text-gray-500 dark:text-gray-400 space-y-0.5">
                   {order.items.map((item, i) => (
                     <p key={i}>{item.quantity}x {item.product.name}</p>
                   ))}
                 </div>
-                <p className="text-xs text-gray-400 mt-2">
+                <p className="text-xs text-gray-400 dark:text-gray-500 mt-2">
                   {formatDate(order.createdAt)}
                   {order.deliveredAt && ` — Entregue: ${formatDate(order.deliveredAt)}`}
                 </p>
@@ -83,7 +83,7 @@ export default function DailySummaryPage() {
       )}
 
       {orders.length === 0 && !loading && (
-        <p className="text-center text-gray-500 py-8">Selecione uma data e clique em consultar</p>
+        <p className="text-center text-gray-500 dark:text-gray-400 py-8">Selecione uma data e clique em consultar</p>
       )}
     </div>
   )
