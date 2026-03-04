@@ -841,7 +841,7 @@ export function WhatsAppPanel({ onSelectContact, selectedContactId, prefillPhone
               onClick={() => handleSelectContact(contact)}
               className={cn(
                 'flex items-center gap-3 px-4 py-3 cursor-pointer border-b border-gray-50 dark:border-gray-800 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors',
-                activeContact?.id === contact.id && 'bg-primary-50'
+                activeContact?.id === contact.id && 'bg-primary-100 dark:bg-primary-900/40'
               )}
             >
               <div className="w-10 h-10 rounded-full bg-gray-200 dark:bg-gray-700 flex items-center justify-center text-gray-500 dark:text-gray-400 flex-shrink-0 text-sm font-bold overflow-hidden">
@@ -967,10 +967,13 @@ export function WhatsAppPanel({ onSelectContact, selectedContactId, prefillPhone
             </div>
 
             {/* Messages */}
-            <div
-              className="flex-1 overflow-y-auto px-4 py-3 space-y-4"
-              style={{ backgroundImage: 'url("data:image/svg+xml,%3Csvg width=\'60\' height=\'60\' viewBox=\'0 0 60 60\' xmlns=\'http://www.w3.org/2000/svg\'%3E%3Cg fill=\'none\' fill-rule=\'evenodd\'%3E%3Cg fill=\'%23e5e7eb\' fill-opacity=\'0.4\'%3E%3Cpath d=\'M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z\'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E")' }}
-            >
+            <div className="flex-1 overflow-y-auto relative">
+              {/* + pattern — subtle in light, invisible in dark */}
+              <div
+                className="absolute inset-0 pointer-events-none dark:opacity-0"
+                style={{ backgroundImage: 'url("data:image/svg+xml,%3Csvg width=\'60\' height=\'60\' viewBox=\'0 0 60 60\' xmlns=\'http://www.w3.org/2000/svg\'%3E%3Cg fill=\'none\' fill-rule=\'evenodd\'%3E%3Cg fill=\'%23e5e7eb\' fill-opacity=\'0.4\'%3E%3Cpath d=\'M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z\'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E")' }}
+              />
+            <div className="relative px-4 py-3 space-y-4">
               {groupedMessages.map((group) => (
                 <div key={group.date}>
                   <div className="flex justify-center mb-3">
@@ -1013,6 +1016,7 @@ export function WhatsAppPanel({ onSelectContact, selectedContactId, prefillPhone
                 </div>
               ))}
               <div ref={messagesEndRef} />
+            </div>
             </div>
 
             {/* Attachment preview bar */}
