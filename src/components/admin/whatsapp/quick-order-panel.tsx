@@ -383,7 +383,7 @@ export function QuickOrderPanel({ contact }: Props) {
                       className="relative flex flex-col items-center justify-end rounded-xl overflow-hidden bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 hover:border-primary-500 dark:hover:border-primary-500 transition-all group aspect-square shadow-sm"
                     >
                       {thumb ? (
-                        <img src={thumb} alt={cat} className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+                        <img src={thumb} alt={cat} className="absolute inset-0 w-full h-full object-contain group-hover:scale-105 transition-transform duration-300" />
                       ) : (
                         <div className="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-gray-200 to-gray-300 dark:from-gray-700 dark:to-gray-600">
                           <UtensilsCrossed className="w-8 h-8 text-gray-400 dark:text-gray-500" />
@@ -408,7 +408,7 @@ export function QuickOrderPanel({ contact }: Props) {
                     {/* Thumbnail */}
                     <div className="w-14 h-14 rounded-lg overflow-hidden flex-shrink-0 bg-gray-200 dark:bg-gray-700">
                       {product.image ? (
-                        <img src={product.image} alt={product.name} className="w-full h-full object-cover" />
+                        <img src={product.image} alt={product.name} className="w-full h-full object-contain" />
                       ) : (
                         <div className="w-full h-full flex items-center justify-center">
                           <UtensilsCrossed className="w-5 h-5 text-gray-400" />

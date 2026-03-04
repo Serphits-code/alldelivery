@@ -101,7 +101,7 @@ export function ProductDetail({ product }: { product: Product }) {
               <img
                 src={product.image}
                 alt={product.name}
-                className="absolute inset-0 w-full h-full object-cover"
+                className="absolute inset-0 w-full h-full object-contain"
               />
             ) : (
               <div className="w-full h-full flex items-center justify-center text-gray-400">
