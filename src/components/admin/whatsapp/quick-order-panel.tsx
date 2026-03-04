@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import dynamic from 'next/dynamic'
-import { Search, Plus, Minus, ShoppingCart, Send, User, Phone, MapPin, Trash2, X, ChevronRight, Navigation, History, Package, Clock } from 'lucide-react'
+import { Search, Plus, Minus, ShoppingCart, Send, User, Phone, MapPin, Trash2, X, ChevronRight, ChevronLeft, Navigation, History, Package, Clock, UtensilsCrossed } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { formatCurrency, getOrderStatusLabel, getPaymentMethodLabel } from '@/lib/utils'
 
@@ -43,6 +43,7 @@ const AdminMapPicker = dynamic(() => import('./AdminMapPicker'), { ssr: false })
 export function QuickOrderPanel({ contact }: Props) {
   const [products, setProducts] = useState<Product[]>([])
   const [search, setSearch] = useState('')
+  const [selectedCategory, setSelectedCategory] = useState<string | null>(null)
   const [cart, setCart] = useState<CartItem[]>([])
   const [step, setStep] = useState<'products' | 'checkout'>('products')
 
@@ -272,9 +273,15 @@ export function QuickOrderPanel({ contact }: Props) {
     }
   }
 
-  const filtered = products.filter(
-    (p) => !search || p.name.toLowerCase().includes(search.toLowerCase())
-  )
+  const categories = [...new Set(products.map((p) => p.category.name))].sort((a, b) => a.localeCompare(b))
+
+  const filtered = products.filter((p) => {
+    const matchSearch = !search || p.name.toLowerCase().includes(search.toLowerCase())
+    const matchCat = !selectedCategory || p.category.name === selectedCategory
+    return matchSearch && matchCat
+  })
+
+  const catalogMode: 'categories' | 'products' = search || selectedCategory ? 'products' : 'categories'
 
   const ACTIVE_STATUSES = ['novo', 'em_preparo', 'em_rota']
   const DONE_STATUSES   = ['entregue', 'cancelado']
@@ -332,46 +339,100 @@ export function QuickOrderPanel({ contact }: Props) {
 
       {(!contact || activeTab === 'criar') && (step === 'products' ? (
         <>
-          {/* Product Search */}
-          <div className="p-3 border-b">
+          {/* Search bar */}
+          <div className="p-3 border-b dark:border-gray-700">
             <div className="relative">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 dark:text-gray-500" />
               <input
                 type="text"
                 placeholder="Buscar produto..."
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(e) => { setSearch(e.target.value); setSelectedCategory(null) }}
                 className="input pl-9 text-sm"
               />
             </div>
           </div>
 
-          {/* Product list */}
-          <div className="flex-1 overflow-y-auto p-3">
-            <div className="space-y-2">
-              {filtered.map((product) => (
-                <div
-                  key={product.id}
-                  className="flex items-center justify-between p-3 bg-gray-50 dark:bg-gray-800 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
-                >
-                  <div className="flex-1 min-w-0">
-                    <p className="font-medium text-sm text-gray-900 dark:text-white truncate">
-                      {product.name}
-                    </p>
-                    <p className="text-xs text-gray-500 dark:text-gray-400">{product.category.name}</p>
-                    <p className="text-sm font-bold text-primary-600">
-                      {formatCurrency(product.price)}
-                    </p>
-                  </div>
-                  <button
-                    onClick={() => addToCart(product)}
-                    className="ml-2 p-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition-colors"
-                  >
-                    <Plus className="w-4 h-4" />
-                  </button>
-                </div>
-              ))}
+          {/* Category header when browsing */}
+          {catalogMode === 'products' && selectedCategory && (
+            <div className="flex items-center gap-2 px-3 py-2 border-b dark:border-gray-700 bg-gray-50 dark:bg-gray-800/60">
+              <button
+                onClick={() => setSelectedCategory(null)}
+                className="flex items-center gap-1 text-xs text-primary-600 hover:text-primary-700 font-medium"
+              >
+                <ChevronLeft className="w-4 h-4" />
+                Categorias
+              </button>
+              <span className="text-xs text-gray-400">/</span>
+              <span className="text-xs font-semibold text-gray-700 dark:text-gray-200">{selectedCategory}</span>
             </div>
+          )}
+
+          {/* Catalog area */}
+          <div className="flex-1 overflow-y-auto">
+            {catalogMode === 'categories' ? (
+              /* === Category cards grid === */
+              <div className="p-3 grid grid-cols-2 gap-3">
+                {categories.map((cat) => {
+                  const catProducts = products.filter((p) => p.category.name === cat)
+                  const thumb = catProducts.find((p) => p.image)?.image
+                  return (
+                    <button
+                      key={cat}
+                      onClick={() => setSelectedCategory(cat)}
+                      className="relative flex flex-col items-center justify-end rounded-xl overflow-hidden bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 hover:border-primary-500 dark:hover:border-primary-500 transition-all group aspect-square shadow-sm"
+                    >
+                      {thumb ? (
+                        <img src={thumb} alt={cat} className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+                      ) : (
+                        <div className="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-gray-200 to-gray-300 dark:from-gray-700 dark:to-gray-600">
+                          <UtensilsCrossed className="w-8 h-8 text-gray-400 dark:text-gray-500" />
+                        </div>
+                      )}
+                      <div className="relative w-full bg-gradient-to-t from-black/70 to-transparent pt-6 pb-2 px-2">
+                        <p className="text-white text-xs font-bold leading-tight truncate">{cat}</p>
+                        <p className="text-white/70 text-[10px]">{catProducts.length} produto{catProducts.length !== 1 ? 's' : ''}</p>
+                      </div>
+                    </button>
+                  )
+                })}
+              </div>
+            ) : (
+              /* === Product cards with photos === */
+              <div className="p-3 space-y-2">
+                {filtered.map((product) => (
+                  <div
+                    key={product.id}
+                    className="flex items-center gap-3 p-2 bg-gray-50 dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 hover:border-primary-400 dark:hover:border-primary-500 transition-colors"
+                  >
+                    {/* Thumbnail */}
+                    <div className="w-14 h-14 rounded-lg overflow-hidden flex-shrink-0 bg-gray-200 dark:bg-gray-700">
+                      {product.image ? (
+                        <img src={product.image} alt={product.name} className="w-full h-full object-cover" />
+                      ) : (
+                        <div className="w-full h-full flex items-center justify-center">
+                          <UtensilsCrossed className="w-5 h-5 text-gray-400" />
+                        </div>
+                      )}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="font-semibold text-sm text-gray-900 dark:text-white leading-tight truncate">{product.name}</p>
+                      {search && <p className="text-[11px] text-gray-400 dark:text-gray-500">{product.category.name}</p>}
+                      <p className="text-sm font-bold text-primary-600 mt-0.5">{formatCurrency(product.price)}</p>
+                    </div>
+                    <button
+                      onClick={() => addToCart(product)}
+                      className="flex-shrink-0 w-8 h-8 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition-colors flex items-center justify-center"
+                    >
+                      <Plus className="w-4 h-4" />
+                    </button>
+                  </div>
+                ))}
+                {filtered.length === 0 && (
+                  <p className="text-center text-sm text-gray-400 dark:text-gray-500 py-8">Nenhum produto encontrado</p>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Cart summary */}
