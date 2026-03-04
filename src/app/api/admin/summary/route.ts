@@ -14,7 +14,10 @@ export async function GET(req: NextRequest) {
     where: { createdAt: { gte: start, lte: end } },
     include: {
       items: {
-        include: { product: { select: { name: true } } },
+        include: {
+          product: { select: { name: true } },
+          extras: { include: { extra: { select: { name: true, price: true } } } },
+        },
       },
     },
     orderBy: { createdAt: 'asc' },

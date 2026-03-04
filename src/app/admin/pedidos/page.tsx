@@ -3,7 +3,7 @@
 import { useEffect, useState, useCallback, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { formatCurrency, formatDate, formatPhone, getOrderStatusLabel, getPaymentMethodLabel } from '@/lib/utils'
-import { Phone, MapPin, Clock, X, ToggleLeft, ToggleRight } from 'lucide-react'
+import { Phone, MapPin, Clock, X, ToggleLeft, ToggleRight, AlertTriangle } from 'lucide-react'
 import toast from 'react-hot-toast'
 
 interface OrderItem {
@@ -47,6 +47,7 @@ export default function OrdersKanbanPage() {
   const router = useRouter()
   const [orders, setOrders] = useState<Order[]>([])
   const [deliveryOpen, setDeliveryOpen] = useState(false)
+  const [showCloseModal, setShowCloseModal] = useState(false)
 
   // Drag state
   const [draggingId,  setDraggingId]  = useState<string | null>(null)
@@ -106,16 +107,41 @@ export default function OrdersKanbanPage() {
     }
   }
 
-  const toggleDelivery = async () => {
+  const toggleDelivery = () => {
+    if (deliveryOpen) {
+      setShowCloseModal(true)
+    } else {
+      confirmOpenDelivery()
+    }
+  }
+
+  const confirmOpenDelivery = async () => {
     try {
       const res = await fetch('/api/admin/settings/delivery', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ enabled: !deliveryOpen }),
+        body: JSON.stringify({ enabled: true }),
       })
       if (res.ok) {
-        setDeliveryOpen(!deliveryOpen)
-        toast.success(deliveryOpen ? 'Delivery fechado' : 'Delivery aberto')
+        setDeliveryOpen(true)
+        toast.success('Delivery aberto')
+      }
+    } catch {
+      toast.error('Erro ao alterar status do delivery')
+    }
+  }
+
+  const confirmCloseDelivery = async () => {
+    try {
+      const res = await fetch('/api/admin/settings/delivery', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enabled: false }),
+      })
+      if (res.ok) {
+        setDeliveryOpen(false)
+        setShowCloseModal(false)
+        toast.success('Delivery fechado')
       }
     } catch {
       toast.error('Erro ao alterar status do delivery')
@@ -362,6 +388,46 @@ export default function OrdersKanbanPage() {
           )
         })}
       </div>
+
+      {/* Close Delivery Confirmation Modal */}
+      {showCloseModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+          <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-2xl w-full max-w-md p-6">
+            <div className="flex items-center gap-3 mb-4">
+              <div className="w-10 h-10 rounded-full bg-red-100 dark:bg-red-900/30 flex items-center justify-center flex-shrink-0">
+                <AlertTriangle className="w-5 h-5 text-red-600 dark:text-red-400" />
+              </div>
+              <h2 className="text-lg font-bold text-gray-900 dark:text-white">Fechar Delivery?</h2>
+            </div>
+            <p className="text-sm text-gray-600 dark:text-gray-400 mb-3">
+              Ao fechar o delivery, o site ficará indisponível para novos pedidos.
+            </p>
+            <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-xl p-3 mb-5">
+              <p className="text-sm font-medium text-amber-800 dark:text-amber-300 mb-1">As seguintes listas serão limpas:</p>
+              <ul className="text-sm text-amber-700 dark:text-amber-400 space-y-0.5 list-disc list-inside">
+                <li>Novos Pedidos</li>
+                <li>Em Preparo</li>
+                <li>Em Rota</li>
+                <li>Entregues</li>
+              </ul>
+            </div>
+            <div className="flex gap-3">
+              <button
+                onClick={() => setShowCloseModal(false)}
+                className="flex-1 btn-secondary"
+              >
+                Cancelar
+              </button>
+              <button
+                onClick={confirmCloseDelivery}
+                className="flex-1 bg-red-600 hover:bg-red-700 text-white font-medium py-2 px-4 rounded-lg transition-colors"
+              >
+                Confirmar Fechamento
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
