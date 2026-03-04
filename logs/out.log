@@ -1963,3 +1963,9 @@
 2026-03-03T21:51:18: [Webhook] Media fetched OK for ACEA4CD2C673B364FB1B466DBA584FD5 (image/jpeg, 146680 chars)
 2026-03-03T21:51:19: [Webhook] ► Received POST — raw event: messages.update, instance: alldelivery
 2026-03-03T21:51:19: [Webhook] Event: messages.update | Instance: alldelivery
+2026-03-03T21:52:05:    ▲ Next.js 15.5.12
+2026-03-03T21:52:05:    - Local:        http://localhost:3002
+2026-03-03T21:52:05:    - Network:      http://212.85.1.187:3002
+2026-03-03T21:52:05: 
+2026-03-03T21:52:05:  ✓ Starting...
+2026-03-03T21:52:06:  ✓ Ready in 685ms
