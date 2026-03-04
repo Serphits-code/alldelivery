@@ -254,6 +254,22 @@ export function WhatsAppPanel({ onSelectContact, selectedContactId, prefillPhone
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeContact?.id])
 
+  // Handle phone-only prefill (deep link from pedidos)
+  useEffect(() => {
+    if (!prefillPhone || prefillMessage) return
+    if (!contacts.length) return
+    const cleanPhone = prefillPhone.replace(/\D/g, '')
+    const match = contacts.find((c) => {
+      const cp = c.phone.replace(/\D/g, '')
+      return cp.endsWith(cleanPhone.slice(-8)) || cleanPhone.endsWith(cp.slice(-8))
+    })
+    if (match) {
+      handleSelectContact(match)
+      onPrefillConsumed?.()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prefillPhone, prefillMessage, contacts.length])
+
   // Handle prefill from PIX card click
   useEffect(() => {
     if (!prefillPhone || !prefillMessage) return

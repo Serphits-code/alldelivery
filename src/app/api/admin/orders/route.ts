@@ -8,7 +8,16 @@ export async function GET(req: NextRequest) {
   const where: Record<string, unknown> = {}
   if (status) where.status = status
   const phone = searchParams.get('phone')
-  if (phone) where.customerPhone = phone
+  if (phone) {
+    const digits = phone.replace(/\D/g, '')
+    const last8 = digits.slice(-8)
+    if (last8) {
+      const rows = await prisma.$queryRaw<{ id: string }[]>`
+        SELECT id FROM orders WHERE REGEXP_REPLACE("customerPhone", '[^0-9]', '', 'g') LIKE ${'%' + last8}
+      `
+      where.id = { in: rows.map((r) => r.id) }
+    }
+  }
 
   const orders = await prisma.order.findMany({
     where,
