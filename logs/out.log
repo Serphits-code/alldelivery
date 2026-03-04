@@ -1942,3 +1942,9 @@
 2026-03-03T21:43:22: [Webhook] Event: messages.upsert | Instance: alldelivery
 2026-03-03T21:43:22: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
 2026-03-03T21:43:22: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-03-03T21:44:59:    ▲ Next.js 15.5.12
+2026-03-03T21:44:59:    - Local:        http://localhost:3002
+2026-03-03T21:44:59:    - Network:      http://212.85.1.187:3002
+2026-03-03T21:44:59: 
+2026-03-03T21:44:59:  ✓ Starting...
+2026-03-03T21:45:00:  ✓ Ready in 880ms

@@ -25,7 +25,7 @@ export function PublicLayout({ children }: { children: React.ReactNode }) {
         <div className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between">
           <Link href="/" className="flex items-center gap-2.5">
             {storeLogo ? (
-              <img src={storeLogo} alt={storeName || 'Logo'} className="w-9 h-9 rounded-lg object-contain" />
+              <img src={storeLogo} alt={storeName || 'Logo'} className="h-10 w-auto max-w-[180px] object-contain" />
             ) : (
               <span className="text-xl font-bold text-primary-600">
                 {storeName || 'AllDelivery'}
@@ -83,6 +83,11 @@ export function PublicLayout({ children }: { children: React.ReactNode }) {
           <span className="font-semibold text-gray-500 dark:text-gray-400">Almeida Estúdios</span>
         </p>
       </footer>
+
+      {/* Spacer so floating mobile cart doesn't overlap footer */}
+      {displayCount > 0 && (
+        <div className="h-24 md:hidden" aria-hidden="true" />
+      )}
 
       {/* Floating Cart Bar */}
       {displayCount > 0 && (
