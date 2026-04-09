@@ -71,6 +71,15 @@ export default function CartPage() {
                       {formatCurrency(item.price)} cada
                     </p>
 
+                    {/* Flavors */}
+                    {item.flavors && item.flavors.length > 0 && (
+                      <div className="mt-1">
+                        <p className="text-xs text-purple-600 dark:text-purple-400">
+                          Sabores: {item.flavors.map((f) => f.name).join(', ')}
+                        </p>
+                      </div>
+                    )}
+
                     {/* Extras */}
                     {item.extras.length > 0 && (
                       <div className="mt-2 space-y-0.5">

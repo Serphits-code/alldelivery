@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { Plus, Pencil, Trash2, Search, ChevronDown } from 'lucide-react'
+import { Plus, Pencil, Trash2, Search, ChevronDown, X } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { formatCurrency } from '@/lib/utils'
 
@@ -13,7 +13,13 @@ interface Product {
   active: boolean
   featured: boolean
   hasExtras: boolean
+  type: 'simples' | 'variavel'
   category: { name: string }
+}
+
+interface Flavor {
+  name: string
+  price?: number | null
 }
 
 export default function ProductsPage() {
@@ -34,6 +40,11 @@ export default function ProductsPage() {
   const [imagePreview, setImagePreview] = useState<string | null>(null)
   const [selectedIngredients, setSelectedIngredients] = useState<string[]>([])
   const [selectedExtras, setSelectedExtras] = useState<string[]>([])
+  const [productType, setProductType] = useState<'simples' | 'variavel'>('simples')
+  const [maxFlavors, setMaxFlavors] = useState(1)
+  const [flavors, setFlavors] = useState<Flavor[]>([])
+  const [newFlavorName, setNewFlavorName] = useState('')
+  const [newFlavorPrice, setNewFlavorPrice] = useState('')
 
   const [categories, setCategories] = useState<{ id: string; name: string }[]>([])
   const [ingredients, setIngredients] = useState<{ id: string; name: string }[]>([])
@@ -72,6 +83,11 @@ export default function ProductsPage() {
     setImagePreview(null)
     setSelectedIngredients([])
     setSelectedExtras([])
+    setProductType('simples')
+    setMaxFlavors(1)
+    setFlavors([])
+    setNewFlavorName('')
+    setNewFlavorPrice('')
     setEditing(null)
     setShowForm(false)
   }
@@ -91,6 +107,9 @@ export default function ProductsPage() {
       setImagePreview(full.image)
       setSelectedIngredients(full.ingredients?.map((i: any) => i.ingredientId) || [])
       setSelectedExtras(full.extras?.map((e: any) => e.extraId) || [])
+      setProductType(full.type || 'simples')
+      setMaxFlavors(full.maxFlavors || 1)
+      setFlavors(full.flavors?.map((f: any) => ({ name: f.name, price: f.price })) || [])
       setShowForm(true)
     }
   }
@@ -118,6 +137,9 @@ export default function ProductsPage() {
         active,
         featured,
         hasExtras,
+        type: productType,
+        maxFlavors: productType === 'variavel' ? maxFlavors : 1,
+        flavors: productType === 'variavel' ? flavors : [],
         image: imageUrl ?? null,
         ingredientIds: selectedIngredients,
         extraIds: selectedExtras,
@@ -167,6 +189,23 @@ export default function ProductsPage() {
       setImageFile(file)
       setImagePreview(URL.createObjectURL(file))
     }
+  }
+
+  const handleAddFlavor = () => {
+    const trimmed = newFlavorName.trim()
+    if (!trimmed) return
+    if (flavors.some((f) => f.name.toLowerCase() === trimmed.toLowerCase())) {
+      toast.error('Sabor já adicionado')
+      return
+    }
+    const flavorPrice = newFlavorPrice ? parseFloat(newFlavorPrice.replace(',', '.')) : undefined
+    setFlavors([...flavors, { name: trimmed, price: flavorPrice || null }])
+    setNewFlavorName('')
+    setNewFlavorPrice('')
+  }
+
+  const handleRemoveFlavor = (index: number) => {
+    setFlavors(flavors.filter((_, i) => i !== index))
   }
 
   const filtered = products.filter((p) =>
@@ -244,6 +283,88 @@ export default function ProductsPage() {
                   Adicionais
                 </label>
               </div>
+
+              {/* Product Type Toggle */}
+              <div>
+                <label className="label mb-2">Tipo de Produto</label>
+                <div className="flex rounded-lg overflow-hidden border border-gray-200 dark:border-gray-700">
+                  <button type="button"
+                    onClick={() => setProductType('simples')}
+                    className={`flex-1 py-2.5 text-sm font-medium transition-colors ${
+                      productType === 'simples'
+                        ? 'bg-primary-600 text-white'
+                        : 'bg-gray-50 dark:bg-gray-800 text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700'
+                    }`}>
+                    Simples
+                  </button>
+                  <button type="button"
+                    onClick={() => setProductType('variavel')}
+                    className={`flex-1 py-2.5 text-sm font-medium transition-colors ${
+                      productType === 'variavel'
+                        ? 'bg-primary-600 text-white'
+                        : 'bg-gray-50 dark:bg-gray-800 text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700'
+                    }`}>
+                    Variável (Sabores)
+                  </button>
+                </div>
+              </div>
+
+              {/* Flavors Section (only for variable products) */}
+              {productType === 'variavel' && (
+                <div className="rounded-lg border border-purple-200 dark:border-purple-800 overflow-hidden">
+                  <div className="px-4 py-3 bg-purple-50 dark:bg-purple-900/20">
+                    <div className="flex items-center justify-between mb-3">
+                      <span className="text-sm font-medium text-purple-700 dark:text-purple-400">🍕 Sabores ({flavors.length} cadastrados)</span>
+                    </div>
+                    <div className="flex items-center gap-2 mb-2">
+                      <label className="text-xs text-purple-600 dark:text-purple-400 whitespace-nowrap">Máx. sabores por pedido:</label>
+                      <input type="number" min={1} max={flavors.length || 10} value={maxFlavors}
+                        onChange={(e) => setMaxFlavors(parseInt(e.target.value) || 1)}
+                        className="input w-20 text-center text-sm py-1" />
+                    </div>
+                  </div>
+                  <div className="p-3 border-t border-purple-200 dark:border-purple-800">
+                    {/* Add flavor form */}
+                    <div className="flex gap-2 mb-3">
+                      <input type="text" value={newFlavorName}
+                        onChange={(e) => setNewFlavorName(e.target.value)}
+                        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleAddFlavor() } }}
+                        placeholder="Nome do sabor"
+                        className="input flex-1 text-sm py-1.5" />
+                      <input type="text" value={newFlavorPrice}
+                        onChange={(e) => setNewFlavorPrice(e.target.value)}
+                        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleAddFlavor() } }}
+                        placeholder="Preço (opcional)"
+                        className="input w-28 text-sm py-1.5" />
+                      <button type="button" onClick={handleAddFlavor}
+                        className="px-3 py-1.5 bg-purple-600 text-white rounded-lg text-sm hover:bg-purple-700 transition-colors">
+                        <Plus className="w-4 h-4" />
+                      </button>
+                    </div>
+                    {/* Flavor list */}
+                    {flavors.length === 0 ? (
+                      <p className="text-xs text-gray-400 dark:text-gray-500 text-center py-2">Nenhum sabor cadastrado. Adicione acima.</p>
+                    ) : (
+                      <div className="space-y-1.5 max-h-48 overflow-y-auto">
+                        {flavors.map((flavor, idx) => (
+                          <div key={idx} className="flex items-center justify-between px-3 py-2 rounded-lg bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700">
+                            <span className="text-sm text-gray-800 dark:text-gray-200">{flavor.name}</span>
+                            <div className="flex items-center gap-2">
+                              {flavor.price != null && (
+                                <span className="text-xs text-purple-600 dark:text-purple-400 font-medium">{formatCurrency(flavor.price)}</span>
+                              )}
+                              <button type="button" onClick={() => handleRemoveFlavor(idx)}
+                                className="p-1 hover:bg-red-50 dark:hover:bg-red-900/20 rounded transition-colors">
+                                <X className="w-3.5 h-3.5 text-red-500" />
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
 
               {/* Ingredients */}
               <div className="rounded-lg border border-gray-200 dark:border-gray-700 overflow-hidden">
@@ -368,6 +489,9 @@ export default function ProductsPage() {
                       )}
                     </div>
                     <span className="font-medium text-gray-900 dark:text-white">{product.name}</span>
+                    {product.type === 'variavel' && (
+                      <span className="ml-2 text-xs px-1.5 py-0.5 rounded bg-purple-100 dark:bg-purple-900/30 text-purple-600 dark:text-purple-400">Variável</span>
+                    )}
                   </div>
                 </td>
                 <td className="py-3 text-gray-600 dark:text-gray-400">{product.category.name}</td>

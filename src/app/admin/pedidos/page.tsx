@@ -11,6 +11,7 @@ interface OrderItem {
   quantity: number
   totalPrice: number
   observations: string | null
+  flavors: string | null
   product: { name: string }
   extras: { quantity: number; price: number; extra: { name: string } }[]
 }
@@ -314,10 +315,21 @@ export default function OrdersKanbanPage() {
                     {/* Items */}
                     <div className="mt-3 pt-3 border-t dark:border-gray-700 space-y-1">
                       {order.items.map((item) => (
-                        <div key={item.id} className="text-xs">
+                        <div key={item.id} className="text-xs flex justify-between items-start gap-2">
+                          <div className="flex-1">
                           <span className="text-gray-800 dark:text-gray-200">
                             {item.quantity}x {item.product.name}
                           </span>
+                          {item.flavors && (() => {
+                            try {
+                              const fl = JSON.parse(item.flavors)
+                              return fl.length > 0 ? (
+                                <span className="text-purple-600 dark:text-purple-400 block ml-3">
+                                  Sabores: {fl.join(', ')}
+                                </span>
+                              ) : null
+                            } catch { return null }
+                          })()}
                           {item.extras.map((e, i) => (
                             <span key={i} className="text-gray-500 dark:text-gray-400 block ml-3">
                               + {e.quantity}x {e.extra.name}
@@ -328,6 +340,10 @@ export default function OrdersKanbanPage() {
                               {item.observations}
                             </span>
                           )}
+                          </div>
+                          <span className="text-gray-600 dark:text-gray-300 font-medium whitespace-nowrap">
+                            {formatCurrency(item.totalPrice)}
+                          </span>
                         </div>
                       ))}
                     </div>

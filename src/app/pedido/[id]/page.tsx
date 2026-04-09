@@ -33,6 +33,7 @@ interface OrderData {
     totalPrice: number
     product: { name: string }
     extras: { quantity: number; price: number; extra: { name: string } }[]
+    flavors: string | null
   }[]
 }
 
@@ -232,6 +233,14 @@ export default function OrderTrackingPage() {
                   <span className="text-gray-800 dark:text-gray-200">{item.quantity}x {item.product.name}</span>
                   <span className="font-medium text-gray-900 dark:text-gray-100">{formatCurrency(item.totalPrice)}</span>
                 </div>
+                {item.flavors && (() => {
+                  try {
+                    const fl = JSON.parse(item.flavors)
+                    return fl.length > 0 ? (
+                      <p className="text-xs text-purple-600 dark:text-purple-400 ml-4">Sabores: {fl.join(', ')}</p>
+                    ) : null
+                  } catch { return null }
+                })()}
                 {item.extras.map((e, i) => (
                   <p key={i} className="text-xs text-gray-500 dark:text-gray-400 ml-4">+ {e.quantity}x {e.extra.name}</p>
                 ))}

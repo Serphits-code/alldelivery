@@ -224,6 +224,7 @@ export default function CheckoutPage() {
             quantity:  item.quantity,
             observations: item.observations,
             extras: item.extras.map((e) => ({ extraId: e.extraId, quantity: e.quantity })),
+            flavors: item.flavors?.map((f) => f.name) || [],
           })),
         }),
       })
@@ -702,7 +703,12 @@ export default function CheckoutPage() {
                   const extrasTotal = item.extras.reduce((s, e) => s + e.price * e.quantity, 0)
                   return (
                     <div key={item.cartKey} className="flex justify-between">
-                      <span className="text-gray-600 dark:text-gray-400">{item.quantity}x {item.name}</span>
+                      <div>
+                        <span className="text-gray-600 dark:text-gray-400">{item.quantity}x {item.name}</span>
+                        {item.flavors && item.flavors.length > 0 && (
+                          <p className="text-xs text-purple-600 dark:text-purple-400">Sabores: {item.flavors.map((f) => f.name).join(', ')}</p>
+                        )}
+                      </div>
                       <span className="text-gray-900 dark:text-gray-100">{formatCurrency((item.price + extrasTotal) * item.quantity)}</span>
                     </div>
                   )

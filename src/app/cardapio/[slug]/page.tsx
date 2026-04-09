@@ -22,6 +22,7 @@ export default async function ProductPage({ params }: Props) {
         where: { extra: { active: true } },
         include: { extra: true },
       },
+      flavors: true,
     },
   })
 

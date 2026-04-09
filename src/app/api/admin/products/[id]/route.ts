@@ -13,6 +13,7 @@ export async function GET(
       category: true,
       ingredients: { include: { ingredient: true } },
       extras: { include: { extra: true } },
+      flavors: true,
     },
   })
 
@@ -37,6 +38,9 @@ export async function PATCH(
     active,
     featured,
     hasExtras,
+    type,
+    maxFlavors,
+    flavors,
     ingredientIds,
     extraIds,
   } = body
@@ -51,6 +55,8 @@ export async function PATCH(
   if (active !== undefined) data.active = active
   if (featured !== undefined) data.featured = featured
   if (hasExtras !== undefined) data.hasExtras = hasExtras
+  if (type !== undefined) data.type = type
+  if (maxFlavors !== undefined) data.maxFlavors = maxFlavors
 
   const product = await prisma.product.update({ where: { id }, data })
 
@@ -74,6 +80,20 @@ export async function PATCH(
     }
   }
 
+  // Update flavors
+  if (flavors !== undefined) {
+    await prisma.productFlavor.deleteMany({ where: { productId: id } })
+    if (flavors.length > 0) {
+      await prisma.productFlavor.createMany({
+        data: flavors.map((f: { name: string; price?: number }) => ({
+          productId: id,
+          name: f.name,
+          price: f.price ?? null,
+        })),
+      })
+    }
+  }
+
   return NextResponse.json(product)
 }
 
@@ -84,6 +104,7 @@ export async function DELETE(
   const { id } = await params
   await prisma.productIngredient.deleteMany({ where: { productId: id } })
   await prisma.productExtra.deleteMany({ where: { productId: id } })
+  await prisma.productFlavor.deleteMany({ where: { productId: id } })
   await prisma.product.delete({ where: { id } })
   return NextResponse.json({ ok: true })
 }

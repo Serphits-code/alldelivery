@@ -31,10 +31,24 @@ export async function POST(req: NextRequest) {
   const orderItems = []
 
   for (const item of items) {
-    const product = await prisma.product.findUnique({ where: { id: item.productId } })
+    const product = await prisma.product.findUnique({
+      where: { id: item.productId },
+      include: { flavors: true },
+    })
     if (!product) continue
 
-    let itemPrice = product.price
+    // Base price: for variable products, use the highest selected flavor price
+    let basePrice = product.price
+    if (product.type === 'variavel' && item.flavors?.length && product.flavors.length > 0) {
+      const selectedFlavorPrices = product.flavors
+        .filter((f: any) => item.flavors.includes(f.name) && f.price != null)
+        .map((f: any) => f.price as number)
+      if (selectedFlavorPrices.length > 0) {
+        basePrice = Math.max(...selectedFlavorPrices)
+      }
+    }
+
+    let itemPrice = basePrice
     const extras = []
 
     if (item.extras?.length) {
@@ -55,9 +69,10 @@ export async function POST(req: NextRequest) {
     orderItems.push({
       product: { connect: { id: product.id } },
       quantity: item.quantity,
-      unitPrice: product.price,
+      unitPrice: basePrice,
       totalPrice: itemPrice * item.quantity,
       observations: item.observations || '',
+      flavors: item.flavors?.length ? JSON.stringify(item.flavors) : null,
       extras: { create: extras },
     })
   }

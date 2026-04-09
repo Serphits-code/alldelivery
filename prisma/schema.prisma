@@ -52,28 +52,47 @@ model Category {
   @@map("categories")
 }
 
+enum ProductType {
+  simples
+  variavel
+}
+
 model Product {
-  id          String   @id @default(cuid())
+  id          String      @id @default(cuid())
   name        String
-  slug        String   @unique
+  slug        String      @unique
   description String?
   price       Float
   image       String?
-  active      Boolean  @default(true)
-  featured    Boolean  @default(false)
-  hasExtras   Boolean  @default(false)
-  salesCount  Int      @default(0)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  active      Boolean     @default(true)
+  featured    Boolean     @default(false)
+  hasExtras   Boolean     @default(false)
+  type        ProductType @default(simples)
+  maxFlavors  Int         @default(1)
+  salesCount  Int         @default(0)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
 
   categoryId String
   category   Category @relation(fields: [categoryId], references: [id])
 
   ingredients ProductIngredient[]
   extras      ProductExtra[]
+  flavors     ProductFlavor[]
   orderItems  OrderItem[]
 
   @@map("products")
+}
+
+model ProductFlavor {
+  id        String  @id @default(cuid())
+  name      String
+  price     Float?
+  productId String
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@map("product_flavors")
 }
 
 model Ingredient {
@@ -208,6 +227,7 @@ model OrderItem {
   unitPrice    Float
   totalPrice   Float?
   observations String?
+  flavors      String? // JSON array of selected flavor names
 
   orderId   String
   order     Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)

@@ -1,10 +1,10 @@
 'use client'
 
 import { useState } from 'react'
-import { ArrowLeft, Minus, Plus, ShoppingCart, Zap } from 'lucide-react'
+import { ArrowLeft, Minus, Plus, ShoppingCart, Zap, Check } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import toast from 'react-hot-toast'
-import { useCartStore, type CartItemExtra } from '@/store/cart'
+import { useCartStore, type CartItemExtra, type CartItemFlavor } from '@/store/cart'
 import { formatCurrency } from '@/lib/utils'
 
 interface Extra {
@@ -15,6 +15,12 @@ interface Extra {
   }
 }
 
+interface ProductFlavorData {
+  id: string
+  name: string
+  price: number | null
+}
+
 interface Product {
   id: string
   name: string
@@ -23,9 +29,12 @@ interface Product {
   price: number
   image: string | null
   hasExtras: boolean
+  type: 'simples' | 'variavel'
+  maxFlavors: number
   category: { name: string }
   ingredients: { ingredient: { id: string; name: string } }[]
   extras: Extra[]
+  flavors: ProductFlavorData[]
 }
 
 export function ProductDetail({ product }: { product: Product }) {
@@ -34,27 +43,56 @@ export function ProductDetail({ product }: { product: Product }) {
   const [quantity, setQuantity] = useState(1)
   const [observations, setObservations] = useState('')
   const [selectedExtras, setSelectedExtras] = useState<Record<string, number>>({})
+  const [selectedFlavors, setSelectedFlavors] = useState<string[]>([])
 
   const hasExtras = product.hasExtras && product.extras.length > 0
+  const isVariable = product.type === 'variavel' && product.flavors.length > 0
 
-  // Two-step flow state
-  const [step, setStep] = useState<'info' | 'extras'>('info')
+  // Multi-step flow: info -> flavors (if variable) -> extras (if has extras)
+  const [step, setStep] = useState<'info' | 'flavors' | 'extras'>('info')
   const [visible, setVisible] = useState(true)
 
-  const goToExtras = () => {
+  const goToStep = (next: 'info' | 'flavors' | 'extras') => {
     setVisible(false)
     setTimeout(() => {
-      setStep('extras')
+      setStep(next)
       setVisible(true)
     }, 300)
   }
 
-  const goBack = () => {
-    setVisible(false)
-    setTimeout(() => {
-      setStep('info')
-      setVisible(true)
-    }, 300)
+  const handleNextFromInfo = () => {
+    if (isVariable) {
+      goToStep('flavors')
+    } else if (hasExtras) {
+      goToStep('extras')
+    } else {
+      handleAddToCart()
+    }
+  }
+
+  const handleNextFromFlavors = () => {
+    if (selectedFlavors.length === 0) {
+      toast.error('Selecione pelo menos 1 sabor')
+      return
+    }
+    if (hasExtras) {
+      goToStep('extras')
+    } else {
+      handleAddToCart()
+    }
+  }
+
+  const handleToggleFlavor = (flavorId: string) => {
+    setSelectedFlavors((prev) => {
+      if (prev.includes(flavorId)) {
+        return prev.filter((id) => id !== flavorId)
+      }
+      if (prev.length >= product.maxFlavors) {
+        toast.error(`Máximo de ${product.maxFlavors} sabor${product.maxFlavors > 1 ? 'es' : ''}`)
+        return prev
+      }
+      return [...prev, flavorId]
+    })
   }
 
   const handleExtraChange = (extraId: string, delta: number) => {
@@ -74,17 +112,44 @@ export function ProductDetail({ product }: { product: Product }) {
     return sum + pe.extra.price * qty
   }, 0)
 
-  const unitTotal = product.price + extrasTotal
+  // For variable products, price is the highest priced selected flavor (or base price if no flavor has price)
+  const flavorPriceAdjustment = isVariable && selectedFlavors.length > 0
+    ? (() => {
+        const flavorPrices = selectedFlavors
+          .map((fId) => product.flavors.find((f) => f.id === fId)?.price)
+          .filter((p): p is number => p != null)
+        return flavorPrices.length > 0 ? Math.max(...flavorPrices) - product.price : 0
+      })()
+    : 0
+
+  const unitTotal = product.price + flavorPriceAdjustment + extrasTotal
   const totalPrice = unitTotal * quantity
 
   const handleAddToCart = () => {
+    if (isVariable && selectedFlavors.length === 0) {
+      toast.error('Selecione pelo menos 1 sabor')
+      return
+    }
     const extras: CartItemExtra[] = Object.entries(selectedExtras).map(
       ([extraId, qty]) => {
         const pe = product.extras.find((e) => e.extra.id === extraId)!
         return { extraId, name: pe.extra.name, price: pe.extra.price, quantity: qty }
       }
     )
-    addItem({ productId: product.id, name: product.name, price: product.price, image: product.image, quantity, observations, extras })
+    const flavors: CartItemFlavor[] = selectedFlavors.map((fId) => {
+      const f = product.flavors.find((fl) => fl.id === fId)!
+      return { name: f.name, price: f.price }
+    })
+    addItem({
+      productId: product.id,
+      name: product.name,
+      price: product.price + flavorPriceAdjustment,
+      image: product.image,
+      quantity,
+      observations,
+      extras,
+      flavors,
+    })
     toast.success('Adicionado ao carrinho!')
     router.push('/')
   }
@@ -143,19 +208,74 @@ export function ProductDetail({ product }: { product: Product }) {
               <p className="text-2xl font-bold text-primary-600 mt-4">{formatCurrency(product.price)}</p>
 
               <div className="mt-auto pt-6">
-                <button onClick={hasExtras ? goToExtras : handleAddToCart} className="btn-primary w-full py-3 text-base">
+                <button onClick={handleNextFromInfo} className="btn-primary w-full py-3 text-base">
                   <ShoppingCart className="w-5 h-5 mr-2" />
-                  Fazer Pedido
+                  {isVariable ? 'Escolher Sabores' : 'Fazer Pedido'}
                 </button>
               </div>
             </div>
           )}
 
-          {/* ── Step 2: Extras ── */}
+          {/* ── Step 2: Flavors (variable products only) ── */}
+          {step === 'flavors' && isVariable && (
+            <div className={`flex flex-col flex-1 ${panelClass}`}>
+              <div className="flex items-center gap-2 mb-4">
+                <button onClick={() => goToStep('info')} className="text-gray-400 hover:text-primary-600 transition-colors">
+                  <ArrowLeft className="w-5 h-5" />
+                </button>
+                <div>
+                  <h2 className="text-xl font-bold text-gray-900 dark:text-gray-100">Escolha os sabores</h2>
+                  <p className="text-sm text-gray-500 dark:text-gray-400">
+                    Selecione até {product.maxFlavors} sabor{product.maxFlavors > 1 ? 'es' : ''} ({selectedFlavors.length}/{product.maxFlavors})
+                  </p>
+                </div>
+              </div>
+
+              <div className="space-y-2 overflow-y-auto flex-1">
+                {product.flavors.map((flavor) => {
+                  const isSelected = selectedFlavors.includes(flavor.id)
+                  return (
+                    <button key={flavor.id} type="button"
+                      onClick={() => handleToggleFlavor(flavor.id)}
+                      className={`w-full flex items-center justify-between p-3 rounded-lg border text-left transition-colors ${
+                        isSelected
+                          ? 'border-purple-400 bg-purple-50 dark:bg-purple-900/20'
+                          : 'border-gray-100 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800'
+                      }`}>
+                      <div className="flex items-center gap-3">
+                        <div className={`w-6 h-6 rounded-full border-2 flex items-center justify-center transition-colors ${
+                          isSelected ? 'border-purple-500 bg-purple-500' : 'border-gray-300 dark:border-gray-600'
+                        }`}>
+                          {isSelected && <Check className="w-3.5 h-3.5 text-white" />}
+                        </div>
+                        <span className={`text-sm font-medium ${isSelected ? 'text-purple-700 dark:text-purple-400' : 'text-gray-800 dark:text-gray-200'}`}>
+                          {flavor.name}
+                        </span>
+                      </div>
+                      {flavor.price != null && (
+                        <span className="text-sm text-purple-600 dark:text-purple-400">{formatCurrency(flavor.price)}</span>
+                      )}
+                    </button>
+                  )
+                })}
+              </div>
+
+              <div className="mt-4 pt-4 border-t dark:border-gray-700">
+                <button onClick={handleNextFromFlavors}
+                  disabled={selectedFlavors.length === 0}
+                  className="btn-primary w-full py-3 text-base disabled:opacity-50 disabled:cursor-not-allowed">
+                  <ShoppingCart className="w-5 h-5 mr-2" />
+                  {hasExtras ? 'Próximo: Adicionais' : `Adicionar ${formatCurrency(totalPrice)}`}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* ── Step 3: Extras ── */}
           {step === 'extras' && (
             <div className={`flex flex-col flex-1 ${panelClass}`}>
               <div className="flex items-center gap-2 mb-4">
-                <button onClick={goBack} className="text-gray-400 hover:text-primary-600 transition-colors">
+                <button onClick={() => goToStep(isVariable ? 'flavors' : 'info')} className="text-gray-400 hover:text-primary-600 transition-colors">
                   <ArrowLeft className="w-5 h-5" />
                 </button>
                 <div className="flex items-center gap-2">

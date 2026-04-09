@@ -5,6 +5,12 @@ import Link from 'next/link'
 import { Search } from 'lucide-react'
 import { formatCurrency } from '@/lib/utils'
 
+interface ProductFlavor {
+  id: string
+  name: string
+  price: number | null
+}
+
 interface Product {
   id: string
   name: string
@@ -12,9 +18,11 @@ interface Product {
   description: string | null
   price: number
   image: string | null
+  type: 'simples' | 'variavel'
   categoryId: string
   category: { id: string; name: string }
   ingredients: { ingredient: { id: string; name: string } }[]
+  flavors: ProductFlavor[]
 }
 
 interface Props {
@@ -70,6 +78,11 @@ export function ProductGrid({ products }: Props) {
             className="group bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-700 overflow-hidden hover:shadow-md transition-shadow"
           >
             <div className="aspect-square relative bg-gray-100 dark:bg-gray-800">
+              {product.type === 'variavel' && (
+                <span className="absolute top-2 right-2 z-10 bg-purple-600 text-white text-[10px] font-semibold px-1.5 py-0.5 rounded-md shadow-sm">
+                  Múltipla escolha
+                </span>
+              )}
               {product.image ? (
                 <img
                   src={product.image}
@@ -95,7 +108,19 @@ export function ProductGrid({ products }: Props) {
                 </p>
               )}
               <p className="text-primary-600 font-bold mt-2">
-                {formatCurrency(product.price)}
+                {product.type === 'variavel' && product.flavors.length > 0 ? (() => {
+                  const prices = product.flavors
+                    .filter(f => f.price != null)
+                    .map(f => f.price as number)
+                  if (prices.length >= 2) {
+                    const min = Math.min(...prices)
+                    const max = Math.max(...prices)
+                    return min === max
+                      ? formatCurrency(min)
+                      : `${formatCurrency(min)} - ${formatCurrency(max)}`
+                  }
+                  return formatCurrency(product.price)
+                })() : formatCurrency(product.price)}
               </p>
             </div>
           </Link>

@@ -16793,3 +16793,64 @@
 2026-04-09T09:35:35: [Webhook] Message AC4627118E9E38D6F8C7AA36F728875F | type=text | mediaType=null | hasBase64=false | fromMe=true
 2026-04-09T09:35:35: [Webhook] ► Received POST — raw event: messages.update, instance: alldelivery
 2026-04-09T09:35:35: [Webhook] Event: messages.update | Instance: alldelivery
+2026-04-09T09:56:30: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-09T09:56:30: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-09T09:56:30: [Webhook] Message 3A82E5F9E2987199521B | type=text | mediaType=null | hasBase64=false | fromMe=false
+2026-04-09T10:01:17: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-09T10:01:17: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-09T10:01:17: [Webhook] Message ACF5B485FF3127B7094B43295D12E906 | type=audio | mediaType=audio | hasBase64=false | fromMe=false
+2026-04-09T10:01:17: [Webhook] Fetching media for ACF5B485FF3127B7094B43295D12E906 via getBase64FromMediaMessage...
+2026-04-09T10:01:17: [Webhook] Media fetched OK for ACF5B485FF3127B7094B43295D12E906 (audio/ogg; codecs=opus, 108472 chars)
+2026-04-09T10:01:37: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-09T10:01:37: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-09T10:01:37: [Webhook] Message ACEE0CAF33EB4A304A23F950C7681E3D | type=text | mediaType=null | hasBase64=false | fromMe=false
+2026-04-09T10:02:26: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-09T10:02:26: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-09T10:02:26: [Webhook] Message ACFAA33F7C70426FAA13A588BCF3B4D2 | type=text | mediaType=null | hasBase64=false | fromMe=false
+2026-04-09T10:07:45:    ▲ Next.js 15.5.12
+2026-04-09T10:07:45:    - Local:        http://localhost:3002
+2026-04-09T10:07:45:    - Network:      http://212.85.1.187:3002
+2026-04-09T10:07:45: 
+2026-04-09T10:07:45:  ✓ Starting...
+2026-04-09T10:07:46:  ✓ Ready in 2.1s
+2026-04-09T10:54:19:    ▲ Next.js 15.5.12
+2026-04-09T10:54:19:    - Local:        http://localhost:3002
+2026-04-09T10:54:19:    - Network:      http://212.85.1.187:3002
+2026-04-09T10:54:19: 
+2026-04-09T10:54:19:  ✓ Starting...
+2026-04-09T10:54:20:  ✓ Ready in 1925ms
+2026-04-09T10:58:41:    ▲ Next.js 15.5.12
+2026-04-09T10:58:41:    - Local:        http://localhost:3002
+2026-04-09T10:58:41:    - Network:      http://212.85.1.187:3002
+2026-04-09T10:58:41: 
+2026-04-09T10:58:41:  ✓ Starting...
+2026-04-09T10:58:42:  ✓ Ready in 806ms
+2026-04-09T11:03:29:    ▲ Next.js 15.5.12
+2026-04-09T11:03:29:    - Local:        http://localhost:3002
+2026-04-09T11:03:29:    - Network:      http://212.85.1.187:3002
+2026-04-09T11:03:29: 
+2026-04-09T11:03:29:  ✓ Starting...
+2026-04-09T11:03:30:  ✓ Ready in 987ms
+2026-04-09T11:09:32: [Webhook] ► Received POST — raw event: messages.update, instance: alldelivery
+2026-04-09T11:09:32: [Webhook] Event: messages.update | Instance: alldelivery
+2026-04-09T11:09:39: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-09T11:09:39: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-09T11:09:39: [Webhook] Message AC3A44EA533C146D24CEE65F248B0358 | type=text | mediaType=null | hasBase64=false | fromMe=true
+2026-04-09T11:09:42: [Webhook] ► Received POST — raw event: messages.update, instance: alldelivery
+2026-04-09T11:09:42: [Webhook] Event: messages.update | Instance: alldelivery
+2026-04-09T11:09:48: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-09T11:09:48: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-09T11:09:48: [Webhook] Message AC09638404396F76B08DCD004D9EC52F | type=text | mediaType=null | hasBase64=false | fromMe=true
+2026-04-09T11:09:48: [Webhook] ► Received POST — raw event: messages.update, instance: alldelivery
+2026-04-09T11:09:48: [Webhook] Event: messages.update | Instance: alldelivery
+2026-04-09T11:09:50: [Webhook] ► Received POST — raw event: messages.update, instance: alldelivery
+2026-04-09T11:09:50: [Webhook] Event: messages.update | Instance: alldelivery
+2026-04-09T11:09:50: [Webhook] ► Received POST — raw event: messages.update, instance: alldelivery
+2026-04-09T11:09:50: [Webhook] Event: messages.update | Instance: alldelivery
+2026-04-09T11:09:50: [Webhook] ► Received POST — raw event: messages.update, instance: alldelivery
+2026-04-09T11:09:50: [Webhook] Event: messages.update | Instance: alldelivery
+2026-04-09T11:09:54: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-09T11:09:54: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-09T11:09:54: [Webhook] Message AC929CD1FDE8AFF0DFCB0EC076F9A51E | type=text | mediaType=null | hasBase64=false | fromMe=true
+2026-04-09T11:09:55: [Webhook] ► Received POST — raw event: messages.update, instance: alldelivery
+2026-04-09T11:09:55: [Webhook] Event: messages.update | Instance: alldelivery

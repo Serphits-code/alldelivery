@@ -14,6 +14,7 @@ export async function GET(req: NextRequest) {
       category: { select: { id: true, name: true } },
       ingredients: { include: { ingredient: true } },
       extras: { include: { extra: true } },
+      flavors: true,
     },
     orderBy: { name: 'asc' },
   })
@@ -34,6 +35,9 @@ export async function POST(req: NextRequest) {
       active,
       featured,
       hasExtras,
+      type,
+      maxFlavors,
+      flavors,
       ingredientIds,
       extraIds,
     } = body
@@ -49,11 +53,16 @@ export async function POST(req: NextRequest) {
         active: active ?? true,
         featured: featured ?? false,
         hasExtras: hasExtras ?? false,
+        type: type ?? 'simples',
+        maxFlavors: maxFlavors ?? 1,
         ingredients: ingredientIds?.length
           ? { create: ingredientIds.map((id: string) => ({ ingredientId: id })) }
           : undefined,
         extras: extraIds?.length
           ? { create: extraIds.map((id: string) => ({ extraId: id })) }
+          : undefined,
+        flavors: flavors?.length
+          ? { create: flavors.map((f: { name: string; price?: number }) => ({ name: f.name, price: f.price ?? null })) }
           : undefined,
       },
     })

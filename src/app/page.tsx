@@ -17,6 +17,7 @@ export default async function HomePage() {
     include: {
       category: true,
       ingredients: { include: { ingredient: true } },
+      flavors: true,
     },
     orderBy: { name: 'asc' },
   })
