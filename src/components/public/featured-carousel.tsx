@@ -1,0 +1,242 @@
+'use client'
+
+import { useState, useEffect, useRef, useCallback } from 'react'
+import Link from 'next/link'
+import { formatCurrency } from '@/lib/utils'
+import { Star, Flame } from 'lucide-react'
+
+interface ProductFlavor {
+  id: string
+  name: string
+  price: number | null
+}
+
+interface Product {
+  id: string
+  name: string
+  slug: string
+  description: string | null
+  price: number
+  image: string | null
+  type: 'simples' | 'variavel'
+  categoryId: string
+  category: { id: string; name: string }
+  ingredients: { ingredient: { id: string; name: string } }[]
+  flavors: ProductFlavor[]
+}
+
+interface Props {
+  products: Product[]
+}
+
+export function FeaturedCarousel({ products }: Props) {
+  const [currentIndex, setCurrentIndex] = useState(0)
+  const [isDragging, setIsDragging] = useState(false)
+  const [startX, setStartX] = useState(0)
+  const [deltaX, setDeltaX] = useState(0)
+  const containerRef = useRef<HTMLDivElement>(null)
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
+
+  const count = products.length
+  if (count === 0) return null
+
+  const goTo = useCallback((index: number) => {
+    setCurrentIndex(((index % count) + count) % count)
+  }, [count])
+
+  const next = useCallback(() => goTo(currentIndex + 1), [currentIndex, goTo])
+  const prev = useCallback(() => goTo(currentIndex - 1), [currentIndex, goTo])
+
+  const resetTimer = useCallback(() => {
+    if (timerRef.current) clearInterval(timerRef.current)
+    if (count > 1) {
+      timerRef.current = setInterval(next, 5000)
+    }
+  }, [next, count])
+
+  useEffect(() => {
+    resetTimer()
+    return () => { if (timerRef.current) clearInterval(timerRef.current) }
+  }, [resetTimer])
+
+  const handleDragStart = (clientX: number) => {
+    setIsDragging(true)
+    setStartX(clientX)
+    setDeltaX(0)
+    if (timerRef.current) clearInterval(timerRef.current)
+  }
+
+  const handleDragMove = (clientX: number) => {
+    if (!isDragging) return
+    setDeltaX(clientX - startX)
+  }
+
+  const handleDragEnd = () => {
+    if (!isDragging) return
+    setIsDragging(false)
+    if (deltaX < -50) next()
+    else if (deltaX > 50) prev()
+    setDeltaX(0)
+    resetTimer()
+  }
+
+  const onMouseDown = (e: React.MouseEvent) => { e.preventDefault(); handleDragStart(e.clientX) }
+  const onMouseMove = (e: React.MouseEvent) => handleDragMove(e.clientX)
+  const onMouseUp = () => handleDragEnd()
+  const onMouseLeave = () => { if (isDragging) handleDragEnd() }
+  const onTouchStart = (e: React.TouchEvent) => handleDragStart(e.touches[0].clientX)
+  const onTouchMove = (e: React.TouchEvent) => handleDragMove(e.touches[0].clientX)
+  const onTouchEnd = () => handleDragEnd()
+
+  const getPrice = (product: Product) => {
+    if (product.type === 'variavel' && product.flavors.length > 0) {
+      const prices = product.flavors.filter(f => f.price != null).map(f => f.price as number)
+      if (prices.length >= 2) {
+        const min = Math.min(...prices)
+        const max = Math.max(...prices)
+        return min === max ? formatCurrency(min) : `${formatCurrency(min)} - ${formatCurrency(max)}`
+      }
+    }
+    return formatCurrency(product.price)
+  }
+
+  // Cascade stack like a deck of cards:
+  // Back card (offset 2): position (0, 0) — top-left, lowest z
+  // Mid card  (offset 1): position (step, step) — shifted right+down
+  // Front card (offset 0): position (2*step, 2*step) — most right+down, highest z, draggable
+  const maxVisible = Math.min(count, 3)
+  const step = 8
+
+  return (
+    <div className="mb-8">
+      {/* Section title */}
+      <div className="flex items-center gap-2 mb-4">
+        <Flame className="w-5 h-5 text-primary-600" />
+        <h2 className="text-lg font-bold text-gray-900 dark:text-gray-100">
+          Você não pode deixar de experimentar
+        </h2>
+      </div>
+
+      {/* Carousel with cascade */}
+      <div
+        ref={containerRef}
+        className="relative select-none"
+        onMouseDown={count > 1 ? onMouseDown : undefined}
+        onMouseMove={count > 1 ? onMouseMove : undefined}
+        onMouseUp={count > 1 ? onMouseUp : undefined}
+        onMouseLeave={count > 1 ? onMouseLeave : undefined}
+        onTouchStart={count > 1 ? onTouchStart : undefined}
+        onTouchMove={count > 1 ? onTouchMove : undefined}
+        onTouchEnd={count > 1 ? onTouchEnd : undefined}
+        style={{ cursor: count > 1 ? (isDragging ? 'grabbing' : 'grab') : 'pointer' }}
+      >
+        {/* Fixed height container - all cards are absolute inside */}
+        <div className="relative" style={{ height: `${176 + (maxVisible - 1) * step}px` }}>
+          {/* Render back-to-front so DOM order matches visual order */}
+          {(() => {
+            // Build array of [productIndex, offset] sorted by offset descending (back first)
+            const cards: { product: typeof products[0]; offset: number }[] = []
+            for (let i = 0; i < count; i++) {
+              const offset = ((i - currentIndex) % count + count) % count
+              if (offset < maxVisible) {
+                cards.push({ product: products[i], offset })
+              }
+            }
+            // Sort: highest offset (back) renders first in DOM, lowest offset (front) last
+            cards.sort((a, b) => b.offset - a.offset)
+
+            return cards.map(({ product, offset }) => {
+              // Position: back=0, mid=step, front=2*step
+              const posLevel = maxVisible - 1 - offset
+              const baseX = posLevel * step
+              const baseY = posLevel * step
+
+              const isFront = offset === 0
+              const dragX = isFront && isDragging ? deltaX : 0
+
+              return (
+                <Link
+                  key={product.id}
+                  href={`/cardapio/${product.slug}`}
+                  onClick={(e) => { if (isDragging && Math.abs(deltaX) > 5) e.preventDefault() }}
+                  className="absolute left-0 right-0 top-0 block"
+                  style={{
+                    zIndex: 30 - offset * 10,
+                    transform: `translate(${baseX + dragX}px, ${baseY}px)`,
+                    opacity: isFront && isDragging ? Math.max(0.2, 1 - Math.abs(deltaX) / 250) : 1,
+                    transition: isDragging && isFront ? 'none' : 'all 0.45s cubic-bezier(0.4, 0, 0.2, 1)',
+                    pointerEvents: isFront ? 'auto' : 'none',
+                  }}
+                >
+                <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-700 overflow-hidden shadow-sm hover:shadow-md transition-shadow">
+                  <div className="flex">
+                    {/* Image - same style as grid cards */}
+                    <div className="w-36 h-36 sm:w-44 sm:h-44 relative bg-gray-100 dark:bg-gray-800 flex-shrink-0">
+                      {/* Featured badge */}
+                      <span className="absolute top-2 left-2 z-10 bg-primary-600 text-white text-[10px] font-semibold px-2 py-0.5 rounded-md shadow-sm flex items-center gap-1">
+                        <Star className="w-3 h-3 fill-white" /> Destaque
+                      </span>
+                      {product.type === 'variavel' && (
+                        <span className="absolute top-2 right-2 z-10 bg-purple-600 text-white text-[10px] font-semibold px-1.5 py-0.5 rounded-md shadow-sm">
+                          Múltipla escolha
+                        </span>
+                      )}
+                      {product.image ? (
+                        <img
+                          src={product.image}
+                          alt={product.name}
+                          className="absolute inset-0 w-full h-full object-contain"
+                          draggable={false}
+                        />
+                      ) : (
+                        <div className="w-full h-full flex items-center justify-center text-gray-400">
+                          <span className="text-5xl">🍔</span>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Content - same typography as grid cards */}
+                    <div className="flex-1 p-4 flex flex-col justify-center min-w-0">
+                      <span className="text-xs text-primary-600 font-medium">
+                        {product.category.name}
+                      </span>
+                      <h3 className="font-semibold text-gray-900 dark:text-gray-100 text-base sm:text-lg mt-0.5 line-clamp-2">
+                        {product.name}
+                      </h3>
+                      {product.description && (
+                        <p className="text-xs text-gray-500 dark:text-gray-400 mt-1 line-clamp-2">
+                          {product.description}
+                        </p>
+                      )}
+                      <p className="text-primary-600 font-bold text-lg mt-2">
+                        {getPrice(product)}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </Link>
+            )
+          })
+          })()}
+        </div>
+      </div>
+
+      {/* Dots indicator */}
+      {count > 1 && (
+        <div className="flex justify-center gap-2 mt-3">
+          {products.map((_, index) => (
+            <button
+              key={index}
+              onClick={() => { goTo(index); resetTimer() }}
+              className={`h-2 rounded-full transition-all duration-300 ${
+                index === currentIndex
+                  ? 'w-6 bg-primary-600'
+                  : 'w-2 bg-gray-300 dark:bg-gray-600 hover:bg-gray-400'
+              }`}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}

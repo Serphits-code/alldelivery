@@ -3,6 +3,7 @@ import { PublicLayout } from '@/components/public/public-layout'
 import { ProductGrid } from '@/components/public/product-grid'
 import { CategoryFilter } from '@/components/public/category-filter'
 import { DeliveryBanner } from '@/components/public/delivery-banner'
+import { FeaturedCarousel } from '@/components/public/featured-carousel'
 
 export const dynamic = 'force-dynamic'
 
@@ -22,6 +23,8 @@ export default async function HomePage() {
     orderBy: { name: 'asc' },
   })
 
+  const featuredProducts = products.filter((p) => p.featured)
+
   const deliveryOpen = await prisma.setting.findUnique({
     where: { key: 'delivery_enabled' },
   })
@@ -34,6 +37,9 @@ export default async function HomePage() {
           <h1 className="text-3xl font-bold text-gray-900 dark:text-gray-100">Cardápio</h1>
           <p className="text-gray-500 dark:text-gray-400 mt-1">Escolha seus itens favoritos</p>
         </div>
+        {featuredProducts.length > 0 && (
+          <FeaturedCarousel products={featuredProducts} />
+        )}
         <CategoryFilter categories={categories} />
         <ProductGrid products={products} />
       </div>

@@ -15,21 +15,25 @@ interface Props {
   onConfirm: (lat: number, lng: number) => void
   onBack: () => void
   confirming?: boolean
+  hideButtons?: boolean
+  onDragEnd?: (lat: number, lng: number) => void
 }
 
-export default function PinConfirmMap({ lat, lng, onConfirm, onBack, confirming }: Props) {
+export default function PinConfirmMap({ lat, lng, onConfirm, onBack, confirming, hideButtons, onDragEnd }: Props) {
   const containerRef = useRef<HTMLDivElement>(null)
   const markerRef    = useRef<LType.Marker | null>(null)
   const latRef       = useRef(lat)
   const lngRef       = useRef(lng)
-  const onConfirmRef = useRef(onConfirm)
-  const onBackRef    = useRef(onBack)
+  const onConfirmRef  = useRef(onConfirm)
+  const onBackRef     = useRef(onBack)
+  const onDragEndRef  = useRef(onDragEnd)
 
   // Atualiza refs sem re-rodar o effect
-  latRef.current       = lat
-  lngRef.current       = lng
-  onConfirmRef.current = onConfirm
-  onBackRef.current    = onBack
+  latRef.current        = lat
+  lngRef.current        = lng
+  onConfirmRef.current  = onConfirm
+  onBackRef.current     = onBack
+  onDragEndRef.current  = onDragEnd
 
   useEffect(() => {
     if (!containerRef.current) return
@@ -80,6 +84,7 @@ export default function PinConfirmMap({ lat, lng, onConfirm, onBack, confirming 
       marker.on('dragend', () => {
         const pos = marker.getLatLng()
         map.panTo(pos)
+        onDragEndRef.current?.(pos.lat, pos.lng)
       })
 
       return () => {
@@ -122,22 +127,24 @@ export default function PinConfirmMap({ lat, lng, onConfirm, onBack, confirming 
       </div>
 
       {/* Ações */}
-      <div className="flex flex-col gap-2">
-        <button
-          onClick={handleConfirm}
-          disabled={confirming}
-          className="btn-primary w-full py-3 text-base disabled:opacity-60"
-        >
-          {confirming ? 'Verificando zona...' : 'Confirmar localização →'}
-        </button>
-        <button
-          onClick={() => onBackRef.current()}
-          disabled={confirming}
-          className="btn-secondary w-full py-2 text-sm"
-        >
-          ← Editar endereço
-        </button>
-      </div>
+      {!hideButtons && (
+        <div className="flex flex-col gap-2">
+          <button
+            onClick={handleConfirm}
+            disabled={confirming}
+            className="btn-primary w-full py-3 text-base disabled:opacity-60"
+          >
+            {confirming ? 'Verificando zona...' : 'Confirmar localização →'}
+          </button>
+          <button
+            onClick={() => onBackRef.current()}
+            disabled={confirming}
+            className="btn-secondary w-full py-2 text-sm"
+          >
+            ← Editar endereço
+          </button>
+        </div>
+      )}
     </div>
   )
 }

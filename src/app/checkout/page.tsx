@@ -1,63 +1,95 @@
 'use client'
 
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
 import dynamic from 'next/dynamic'
 import toast from 'react-hot-toast'
-import { ArrowLeft, ArrowRight, MapPin, CreditCard, Navigation, PenLine, Clock, X, ChevronRight } from 'lucide-react'
+import {
+  ArrowLeft, ArrowRight, MapPin, CreditCard, Navigation,
+  PenLine, Clock, X, ChevronRight, Phone, User
+} from 'lucide-react'
 import { useCartStore } from '@/store/cart'
 import { useOrderHistoryStore } from '@/store/order-history'
 import { useAddressHistoryStore } from '@/store/address-history'
+import { useCustomerProfileStore } from '@/store/customer-profile'
 import { PublicLayout } from '@/components/public/public-layout'
 import { formatCurrency } from '@/lib/utils'
 
 const PinConfirmMap = dynamic(() => import('@/components/public/PinConfirmMap'), { ssr: false })
 
+// Máscara de telefone brasileiro: (XX) X XXXX-XXXX
+function formatPhone(value: string): string {
+  const digits = value.replace(/\D/g, '').slice(0, 11)
+  if (digits.length <= 2) return digits.length ? `(${digits}` : ''
+  if (digits.length <= 3) return `(${digits.slice(0, 2)}) ${digits.slice(2)}`
+  if (digits.length <= 7) return `(${digits.slice(0, 2)}) ${digits.slice(2, 3)} ${digits.slice(3)}`
+  return `(${digits.slice(0, 2)}) ${digits.slice(2, 3)} ${digits.slice(3, 7)}-${digits.slice(7)}`
+}
+
 // Estágios do checkout
+// 'identify' → telefone + identificação do cliente
 // 'address'  → seleção/formulário de endereço
 // 'pin'      → mapa com pin arrastável para confirmar localização exata
-// 'payment'  → dados pessoais + pagamento
-type Stage = 'address' | 'pin' | 'payment'
-// Sub-modo do estágio 'address'
+// 'payment'  → pagamento + resumo (sem nome/telefone)
+type Stage = 'identify' | 'address' | 'pin' | 'payment'
 type AddressMode = 'select' | 'gps' | 'manual'
+
+interface LookedUpAddress {
+  address: string
+  addressNumber: string
+  reference: string
+  lat: number
+  lng: number
+}
 
 export default function CheckoutPage() {
   const router = useRouter()
   const { items, getSubtotal, clearCart } = useCartStore()
   const addOrder = useOrderHistoryStore((s) => s.addOrder)
   const { addresses: savedAddresses, saveAddress } = useAddressHistoryStore()
+  const customerProfile = useCustomerProfileStore()
 
-  const [stage, setStage]         = useState<Stage>('address')
+  const [stage, setStage] = useState<Stage>('identify')
   const [addressMode, setAddressMode] = useState<AddressMode>('select')
-  const [loading, setLoading]     = useState(false)
+  const [loading, setLoading] = useState(false)
   const [pinLoading, setPinLoading] = useState(false)
+
+  // Identificação
+  const [phone, setPhone] = useState('')
+  const [name, setName] = useState('')
+  const [lookupLoading, setLookupLoading] = useState(false)
+  const [lookupDone, setLookupDone] = useState(false)
+  const [isReturning, setIsReturning] = useState(false)
+  const [serverAddresses, setServerAddresses] = useState<LookedUpAddress[]>([])
 
   // GPS
   const [gpsLoading, setGpsLoading] = useState(false)
   const [fromGPS, setFromGPS] = useState(false)
   const gpsTriggeredRef = useRef(false)
 
-  // Endereço
-  const [address,       setAddress]       = useState('')
-  const [addressNumber, setAddressNumber] = useState('')
-  const [reference,     setReference]     = useState('')
-  const [addressError,  setAddressError]  = useState('')
+  // Pin position tracked from PinConfirmMap drag events
+  const [pinLat, setPinLat] = useState<number | null>(null)
+  const [pinLng, setPinLng] = useState<number | null>(null)
 
-  // Coordenadas (definidas após geocode, refinadas após arrastar o pin)
-  const [latitude,  setLatitude]  = useState<number | null>(null)
+  // Endereço
+  const [address, setAddress] = useState('')
+  const [addressNumber, setAddressNumber] = useState('')
+  const [reference, setReference] = useState('')
+  const [addressError, setAddressError] = useState('')
+
+  // Coordenadas
+  const [latitude, setLatitude] = useState<number | null>(null)
   const [longitude, setLongitude] = useState<number | null>(null)
 
-  // Zona de entrega (definida após confirmar o pin)
+  // Zona de entrega
   const [deliveryZone, setDeliveryZone] = useState<{ id: string; name: string; fee: number } | null>(null)
 
   // Pagamento
-  const [name,          setName]          = useState('')
-  const [phone,         setPhone]         = useState('')
-  const [observations,  setObservations]  = useState('')
+  const [observations, setObservations] = useState('')
   const [paymentMethod, setPaymentMethod] = useState('pix')
-  const [changeFor,     setChangeFor]     = useState('')
+  const [changeFor, setChangeFor] = useState('')
 
-  // Cidade configurada pelo admin (aparece como aviso no checkout)
+  // Cidade configurada pelo admin
   const [cityContext, setCityContext] = useState('')
   useEffect(() => {
     fetch('/api/public/city')
@@ -68,6 +100,58 @@ export default function CheckoutPage() {
       })
       .catch(() => {})
   }, [])
+
+  // ── Lookup customer by phone ──────────────────────────────────────────────
+  const doPhoneLookup = useCallback(async (rawDigits: string) => {
+    if (rawDigits.length < 10) return
+    setLookupLoading(true)
+    try {
+      const res = await fetch(`/api/public/customer-lookup?phone=${rawDigits}`)
+      const data = await res.json()
+      if (data.found) {
+        setName(data.name)
+        setIsReturning(true)
+        setServerAddresses(data.addresses || [])
+        customerProfile.setProfile(rawDigits, data.name)
+      } else {
+        setIsReturning(false)
+        setServerAddresses([])
+      }
+      setLookupDone(true)
+    } catch {
+      setLookupDone(true)
+      setIsReturning(false)
+    } finally {
+      setLookupLoading(false)
+    }
+  }, [customerProfile])
+
+  // ── Auto-fill from localStorage profile on mount ──────────────────────────
+  const autoLookupDone = useRef(false)
+  useEffect(() => {
+    if (autoLookupDone.current) return
+    autoLookupDone.current = true
+    if (customerProfile.phone) {
+      setPhone(formatPhone(customerProfile.phone))
+      setName(customerProfile.name)
+      doPhoneLookup(customerProfile.phone)
+    }
+  }, [customerProfile.phone, customerProfile.name, doPhoneLookup])
+
+  // ── Avançar da identificação para endereço ────────────────────────────────
+  const handleIdentifyContinue = () => {
+    const digits = phone.replace(/\D/g, '')
+    if (digits.length < 10) {
+      toast.error('Digite um telefone válido')
+      return
+    }
+    if (!name.trim()) {
+      toast.error('Digite seu nome')
+      return
+    }
+    customerProfile.setProfile(digits, name.trim())
+    setStage('address')
+  }
 
   // ── GPS: pegar localização atual ──────────────────────────────────────────
   const handleUseGPS = () => {
@@ -90,15 +174,16 @@ export default function CheckoutPage() {
         const lng = pos.coords.longitude
         setLatitude(lat)
         setLongitude(lng)
-        // Reverse geocode — apenas sugestão, usuário vai confirmar/editar
         try {
           const res = await fetch(`/api/public/geocode?lat=${lat}&lng=${lng}`)
           if (res.ok) {
             const data = await res.json()
-            setAddress(data.short || '')
+            const suggested = data.short || ''
+            const looksLikeCityOnly = suggested && !suggested.includes(',') &&
+              !/\b(rua|av|avenida|travessa|beco|estrada|rodovia|alameda|praça|r\.)\b/i.test(suggested)
+            setAddress(looksLikeCityOnly ? '' : suggested)
           }
         } catch { /* ignore */ }
-        // Vai direto para o mapa — usuário preenche rua/número lá
         setGpsLoading(false)
         setFromGPS(true)
         setAddressMode('select')
@@ -114,8 +199,8 @@ export default function CheckoutPage() {
     )
   }, [addressMode])
 
-  // ── Usar endereço salvo ───────────────────────────────────────────────────
-  const handleSelectSavedAddress = (saved: (typeof savedAddresses)[0]) => {
+  // ── Usar endereço salvo ou do servidor ────────────────────────────────────
+  const handleSelectSavedAddress = (saved: { address: string; addressNumber: string; reference: string; lat: number; lng: number }) => {
     setAddress(saved.address)
     setAddressNumber(saved.addressNumber)
     setReference(saved.reference)
@@ -125,29 +210,24 @@ export default function CheckoutPage() {
     setStage('pin')
   }
 
-  const subtotal    = getSubtotal()
+  const subtotal = getSubtotal()
   const deliveryFee = deliveryZone?.fee ?? 0
-  const total       = subtotal + deliveryFee
+  const total = subtotal + deliveryFee
 
   if (items.length === 0) {
     router.push('/carrinho')
     return null
   }
 
-  // ── Estágio 'address' → 'pin' ─────────────────────────────────────────────
-  // Geocoda o endereço digitado e exibe o mapa de confirmação
+  // ── Geocode address e ir para pin ─────────────────────────────────────────
   const handleContinueToPin = async () => {
-    if (!address.trim()) {
-      setAddressError('Digite o endereço')
-      return
-    }
+    if (!address.trim()) { setAddressError('Digite o endereço'); return }
     setAddressError('')
     setLoading(true)
     try {
       const query = addressNumber ? `${address}, ${addressNumber}` : address
-      const res  = await fetch(`/api/public/geocode?address=${encodeURIComponent(query)}`)
+      const res = await fetch(`/api/public/geocode?address=${encodeURIComponent(query)}`)
       const data = await res.json()
-
       if (data.lat && data.lng) {
         setLatitude(data.lat)
         setLongitude(data.lng)
@@ -162,25 +242,17 @@ export default function CheckoutPage() {
     }
   }
 
-  // ── Estágio 'pin' → 'payment' ─────────────────────────────────────────────
-  // Recebe as coordenadas finais (após arrastar), verifica zona e avança
+  // ── Pin → payment ─────────────────────────────────────────────────────────
   const handlePinConfirm = async (lat: number, lng: number) => {
-    // Quando vem do GPS, exige nome da rua e número preenchidos
     if (fromGPS) {
-      if (!address.trim()) {
-        toast.error('Preencha o nome da rua')
-        return
-      }
-      if (!addressNumber.trim()) {
-        toast.error('Preencha o número da residência')
-        return
-      }
+      if (!address.trim()) { toast.error('Preencha o nome da rua'); return }
+      if (!addressNumber.trim()) { toast.error('Preencha o número da residência'); return }
     }
     setLatitude(lat)
     setLongitude(lng)
     setPinLoading(true)
     try {
-      const res  = await fetch(`/api/public/delivery-zone?lat=${lat}&lng=${lng}`)
+      const res = await fetch(`/api/public/delivery-zone?lat=${lat}&lng=${lng}`)
       const data = await res.json()
       if (data.zone) {
         setDeliveryZone(data.zone)
@@ -195,12 +267,8 @@ export default function CheckoutPage() {
     }
   }
 
-  // ── Estágio 'payment' → finalizar ─────────────────────────────────────────
+  // ── Finalizar pedido ──────────────────────────────────────────────────────
   const handleSubmit = async () => {
-    if (!name || !phone) {
-      toast.error('Preencha nome e telefone')
-      return
-    }
     setLoading(true)
     try {
       const res = await fetch('/api/public/orders', {
@@ -208,7 +276,7 @@ export default function CheckoutPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           customerName: name,
-          customerPhone: phone,
+          customerPhone: phone.replace(/\D/g, ''),
           customerAddress: address,
           addressNumber,
           reference,
@@ -221,34 +289,26 @@ export default function CheckoutPage() {
           changeFor: paymentMethod === 'dinheiro' && changeFor ? parseFloat(changeFor) : null,
           items: items.map((item) => ({
             productId: item.productId,
-            quantity:  item.quantity,
+            quantity: item.quantity,
             observations: item.observations,
             extras: item.extras.map((e) => ({ extraId: e.extraId, quantity: e.quantity })),
             flavors: item.flavors?.map((f) => f.name) || [],
           })),
         }),
       })
-
       const data = await res.json()
       if (res.ok) {
         addOrder({
-          orderId:     data.id,
+          orderId: data.id,
           orderNumber: data.orderNumber,
-          status:      'novo',
-          total:       data.total,
-          createdAt:   new Date().toISOString(),
+          status: 'novo',
+          total: data.total,
+          createdAt: new Date().toISOString(),
         })
-        // Save address to local history
         if (address && latitude && longitude) {
-          saveAddress({
-            address,
-            addressNumber,
-            reference,
-            lat: latitude,
-            lng: longitude,
-            savedAt: new Date().toISOString(),
-          })
+          saveAddress({ address, addressNumber, reference, lat: latitude, lng: longitude, savedAt: new Date().toISOString() })
         }
+        customerProfile.setProfile(phone.replace(/\D/g, ''), name)
         clearCart()
         toast.success('Pedido realizado com sucesso!')
         router.push(paymentMethod === 'pix' ? `/pedido/${data.id}/pix` : `/pedido/${data.id}`)
@@ -263,8 +323,28 @@ export default function CheckoutPage() {
     }
   }
 
-  // ── Indicador de progresso (address+pin = passo 1, payment = passo 2) ─────
-  const stepNum = stage === 'payment' ? 2 : 1
+  // ── Steps indicator ───────────────────────────────────────────────────────
+  const stepNum = stage === 'identify' ? 1 : stage === 'payment' ? 3 : 2
+  const stepLabels = [
+    { n: 1, label: 'Identificação' },
+    { n: 2, label: 'Endereço' },
+    { n: 3, label: 'Pagamento' },
+  ]
+
+  // Merge endereços: server (DB) + localStorage, sem duplicatas
+  const allAddresses = (() => {
+    const merged: { address: string; addressNumber: string; reference: string; lat: number; lng: number }[] = []
+    const seen = new Set<string>()
+    for (const a of serverAddresses) {
+      const key = `${a.address}|${a.addressNumber}`
+      if (!seen.has(key) && a.lat && a.lng) { seen.add(key); merged.push(a) }
+    }
+    for (const a of savedAddresses) {
+      const key = `${a.address}|${a.addressNumber}`
+      if (!seen.has(key)) { seen.add(key); merged.push(a) }
+    }
+    return merged.slice(0, 5)
+  })()
 
   return (
     <PublicLayout>
@@ -272,43 +352,36 @@ export default function CheckoutPage() {
         {/* Voltar */}
         <button
           onClick={() => {
+            if (stage === 'identify') { router.back(); return }
             if (stage === 'address') {
               if (addressMode !== 'select') { setAddressMode('select'); return }
-              router.back()
+              setStage('identify')
+              return
             }
             if (stage === 'pin') {
               setStage('address')
               if (fromGPS) {
-                // Volta para seleção limpa — GPS será refeito se necessário
-                setFromGPS(false)
-                setAddress('')
-                setAddressNumber('')
-                setReference('')
-                setLatitude(null)
-                setLongitude(null)
-                setAddressMode('select')
+                setFromGPS(false); setAddress(''); setAddressNumber(''); setReference('')
+                setLatitude(null); setLongitude(null); setAddressMode('select')
               }
+              return
             }
-            if (stage === 'payment') setStage('pin')
+            if (stage === 'payment') { setStage('pin'); return }
           }}
           className="flex items-center gap-2 text-gray-600 dark:text-gray-400 hover:text-primary-600 mb-4 transition-colors"
         >
           <ArrowLeft className="w-5 h-5" />
           <span>
-            {stage === 'address'
-              ? (addressMode !== 'select' ? 'Voltar' : 'Voltar ao carrinho')
-              : stage === 'pin'
-                ? (fromGPS ? 'Refazer GPS' : 'Editar endereço')
+            {stage === 'identify' ? 'Voltar ao carrinho'
+              : stage === 'address' ? 'Voltar'
+              : stage === 'pin' ? (fromGPS ? 'Refazer GPS' : 'Editar endereço')
               : 'Ajustar localização'}
           </span>
         </button>
 
         {/* Steps indicator */}
         <div className="flex items-center gap-3 mb-8">
-          {[
-            { n: 1, label: 'Endereço' },
-            { n: 2, label: 'Pagamento' },
-          ].map(({ n, label }, i, arr) => (
+          {stepLabels.map(({ n, label }, i, arr) => (
             <div key={n} className="flex items-center gap-3 flex-1 last:flex-none">
               <div className={`flex items-center gap-2 ${stepNum >= n ? 'text-primary-600' : 'text-gray-400 dark:text-gray-500'}`}>
                 <div className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold shrink-0 ${
@@ -325,22 +398,144 @@ export default function CheckoutPage() {
           ))}
         </div>
 
-        {/* ── Estágio 1: Endereço ──────────────────────────────────────────── */}
+        {/* ═════════════════════════════════════════════════════════════════
+            ESTÁGIO 1: IDENTIFICAÇÃO (telefone → lookup → nome)
+        ═════════════════════════════════════════════════════════════════ */}
+        {stage === 'identify' && (
+          <div className="space-y-4">
+            <div className="card">
+              <h2 className="text-lg font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2 mb-4">
+                <Phone className="w-5 h-5 text-primary-600" />
+                Seu Telefone
+              </h2>
+              <div className="space-y-3">
+                <div>
+                  <label className="label">Telefone *</label>
+                  <div className="flex gap-2">
+                    <input
+                      type="tel"
+                      value={phone}
+                      onChange={(e) => {
+                        setPhone(formatPhone(e.target.value))
+                        setLookupDone(false)
+                        setIsReturning(false)
+                      }}
+                      onBlur={() => {
+                        const d = phone.replace(/\D/g, '')
+                        if (d.length >= 10 && !lookupDone) doPhoneLookup(d)
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          const d = phone.replace(/\D/g, '')
+                          if (d.length >= 10 && !lookupDone) doPhoneLookup(d)
+                        }
+                      }}
+                      placeholder="(99) 9 9999-9999"
+                      className="input flex-1"
+                      inputMode="numeric"
+                      autoFocus
+                    />
+                    {!lookupDone && phone.replace(/\D/g, '').length >= 10 && (
+                      <button
+                        onClick={() => doPhoneLookup(phone.replace(/\D/g, ''))}
+                        disabled={lookupLoading}
+                        className="btn-primary px-4 shrink-0 disabled:opacity-60"
+                      >
+                        {lookupLoading ? '...' : 'Buscar'}
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {lookupLoading && (
+                  <div className="flex items-center gap-2 py-3 text-sm text-gray-500 dark:text-gray-400">
+                    <div className="w-4 h-4 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" />
+                    Buscando seus dados...
+                  </div>
+                )}
+
+                {/* Cliente retornante — boas-vindas */}
+                {lookupDone && isReturning && (
+                  <>
+                    <div className="bg-primary-50 dark:bg-primary-600/20 border border-primary-200 dark:border-primary-500/40 rounded-xl px-4 py-3">
+                      <p className="text-sm font-semibold text-primary-700 dark:text-white">
+                        Estávamos te esperando, {name}! 👋
+                      </p>
+                      <p className="text-xs text-primary-500 dark:text-primary-200 mt-1">
+                        Seus dados foram preenchidos automaticamente
+                      </p>
+                    </div>
+                    <div className="text-sm text-gray-600 dark:text-gray-400 flex items-center gap-2">
+                      <User className="w-4 h-4" />
+                      <span>{name}</span>
+                      <button
+                        onClick={() => { setIsReturning(false); setName('') }}
+                        className="text-xs text-primary-600 hover:underline ml-auto"
+                      >
+                        Não sou eu
+                      </button>
+                    </div>
+                  </>
+                )}
+
+                {/* Cliente novo — pede o nome */}
+                {lookupDone && !isReturning && (
+                  <div>
+                    <label className="label">
+                      <User className="w-3.5 h-3.5 inline mr-1" />
+                      Nome *
+                    </label>
+                    <input
+                      type="text"
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      onKeyDown={(e) => e.key === 'Enter' && handleIdentifyContinue()}
+                      placeholder="Seu nome completo"
+                      className="input"
+                    />
+                    <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">
+                      Primeira vez? Sem problemas! Preencha seu nome para continuar.
+                    </p>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {lookupDone && (
+              <button
+                onClick={handleIdentifyContinue}
+                disabled={!name.trim() || phone.replace(/\D/g, '').length < 10}
+                className="btn-primary w-full py-3 text-base flex items-center justify-center gap-2 disabled:opacity-60"
+              >
+                Continuar <ArrowRight className="w-5 h-5" />
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* ═════════════════════════════════════════════════════════════════
+            ESTÁGIO 2: ENDEREÇO
+        ═════════════════════════════════════════════════════════════════ */}
         {stage === 'address' && (
           <div className="space-y-4">
 
-            {/* ── sub-modo: selecionar ── */}
             {addressMode === 'select' && (
               <>
-                {/* Endereços salvos */}
-                {savedAddresses.length > 0 && (
+                {isReturning && (
+                  <div className="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-400 mb-1">
+                    <User className="w-4 h-4 text-primary-600" />
+                    <span>Olá, <strong className="text-gray-800 dark:text-gray-200">{name}</strong>! Onde vamos entregar?</span>
+                  </div>
+                )}
+
+                {allAddresses.length > 0 && (
                   <div className="card">
                     <h2 className="text-base font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2 mb-3">
                       <Clock className="w-4 h-4 text-primary-600" />
                       Endereços anteriores
                     </h2>
                     <div className="space-y-2">
-                      {savedAddresses.map((saved, i) => (
+                      {allAddresses.map((saved, i) => (
                         <button
                           key={i}
                           onClick={() => handleSelectSavedAddress(saved)}
@@ -362,11 +557,10 @@ export default function CheckoutPage() {
                   </div>
                 )}
 
-                {/* Novo endereço */}
                 <div className="card">
                   <h2 className="text-base font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2 mb-3">
                     <MapPin className="w-4 h-4 text-primary-600" />
-                    {savedAddresses.length > 0 ? 'Novo endereço' : 'Endereço de Entrega'}
+                    {allAddresses.length > 0 ? 'Novo endereço' : 'Endereço de Entrega'}
                   </h2>
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <button
@@ -398,7 +592,6 @@ export default function CheckoutPage() {
               </>
             )}
 
-            {/* ── sub-modo: GPS — apenas spinner enquanto busca coordenadas ── */}
             {addressMode === 'gps' && (
               <div className="space-y-4">
                 <div className="card">
@@ -423,7 +616,6 @@ export default function CheckoutPage() {
               </div>
             )}
 
-            {/* ── sub-modo: manual ── */}
             {addressMode === 'manual' && (
               <div className="space-y-4">
                 <div className="card">
@@ -497,37 +689,31 @@ export default function CheckoutPage() {
           </div>
         )}
 
-        {/* ── Estágio 2: Pin no mapa ───────────────────────────────────────── */}
+        {/* ═════════════════════════════════════════════════════════════════
+            ESTÁGIO 3: PIN NO MAPA
+        ═════════════════════════════════════════════════════════════════ */}
         {stage === 'pin' && latitude !== null && longitude !== null && (
           <div className="space-y-4">
 
             {fromGPS ? (
-              /* ── GPS: o usuário vê o mapa primeiro e preenche o endereço abaixo ── */
               <>
-                {/* Aviso GPS */}
                 <div className="flex items-center gap-2 bg-green-50 dark:bg-green-900/30 border border-green-200 dark:border-green-800 rounded-xl px-4 py-3 text-sm text-green-800 dark:text-green-300">
                   <Navigation className="w-4 h-4 shrink-0" />
                   <span>GPS obtido! Arraste o pin para o local exato e preencha seu endereço abaixo.</span>
                 </div>
 
-                {/* Mapa */}
                 <PinConfirmMap
-                  lat={latitude}
-                  lng={longitude}
+                  lat={latitude} lng={longitude}
                   onConfirm={handlePinConfirm}
                   onBack={() => {
-                    setStage('address')
-                    setFromGPS(false)
-                    setAddress('')
-                    setAddressNumber('')
-                    setReference('')
-                    setLatitude(null)
-                    setLongitude(null)
+                    setStage('address'); setFromGPS(false); setAddress(''); setAddressNumber(''); setReference('')
+                    setLatitude(null); setLongitude(null)
                   }}
                   confirming={pinLoading}
+                  hideButtons
+                  onDragEnd={(lat, lng) => { setPinLat(lat); setPinLng(lng) }}
                 />
 
-                {/* Formulário de endereço — obrigatório para o entregador */}
                 <div className="card">
                   <h2 className="text-base font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2 mb-3">
                     <MapPin className="w-4 h-4 text-primary-600" />
@@ -540,44 +726,56 @@ export default function CheckoutPage() {
                     <div>
                       <label className="label">Nome da rua <span className="text-red-500">*</span></label>
                       <input
-                        type="text"
-                        value={address}
-                        onChange={(e) => setAddress(e.target.value)}
-                        placeholder="Ex: Rua das Flores, Av. Boa Vista…"
-                        className="input"
-                        autoFocus
+                        type="text" value={address} onChange={(e) => setAddress(e.target.value)}
+                        placeholder="Ex: Rua das Flores, Av. Boa Vista…" className="input" autoFocus
                       />
-                      <p className="mt-1 text-xs text-gray-400 dark:text-gray-500">
-                        Sugerido pelo GPS — confirme ou corrija se necessário
-                      </p>
+                      {!address.trim() && (
+                        <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">
+                          ⚠ O GPS não encontrou o nome da rua. Digite o endereço completo.
+                        </p>
+                      )}
+                      {address.trim() && (
+                        <p className="mt-1 text-xs text-gray-400 dark:text-gray-500">
+                          Sugerido pelo GPS — confirme ou corrija se necessário
+                        </p>
+                      )}
                     </div>
                     <div className="grid grid-cols-2 gap-3">
                       <div>
                         <label className="label">Número <span className="text-red-500">*</span></label>
-                        <input
-                          type="text"
-                          value={addressNumber}
-                          onChange={(e) => setAddressNumber(e.target.value)}
-                          placeholder="818"
-                          className="input"
-                        />
+                        <input type="text" value={addressNumber} onChange={(e) => setAddressNumber(e.target.value)}
+                          placeholder="818" className="input" />
                       </div>
                       <div>
                         <label className="label">Ponto de Referência</label>
-                        <input
-                          type="text"
-                          value={reference}
-                          onChange={(e) => setReference(e.target.value)}
-                          placeholder="Próximo ao…"
-                          className="input"
-                        />
+                        <input type="text" value={reference} onChange={(e) => setReference(e.target.value)}
+                          placeholder="Próximo ao…" className="input" />
                       </div>
                     </div>
                   </div>
                 </div>
+
+                <div className="flex flex-col gap-2">
+                  <button
+                    onClick={() => handlePinConfirm(pinLat ?? latitude!, pinLng ?? longitude!)}
+                    disabled={pinLoading}
+                    className="btn-primary w-full py-3 text-base disabled:opacity-60"
+                  >
+                    {pinLoading ? 'Verificando zona...' : 'Confirmar localização →'}
+                  </button>
+                  <button
+                    onClick={() => {
+                      setStage('address'); setFromGPS(false); setAddress(''); setAddressNumber(''); setReference('')
+                      setLatitude(null); setLongitude(null)
+                    }}
+                    disabled={pinLoading}
+                    className="btn-secondary w-full py-2 text-sm"
+                  >
+                    ← Editar endereço
+                  </button>
+                </div>
               </>
             ) : (
-              /* ── Manual/salvo: resumo do endereço + mapa ── */
               <>
                 <div className="card">
                   <h2 className="text-lg font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2 mb-1">
@@ -589,8 +787,7 @@ export default function CheckoutPage() {
                   </p>
                 </div>
                 <PinConfirmMap
-                  lat={latitude}
-                  lng={longitude}
+                  lat={latitude} lng={longitude}
                   onConfirm={handlePinConfirm}
                   onBack={() => setStage('address')}
                   confirming={pinLoading}
@@ -601,14 +798,25 @@ export default function CheckoutPage() {
           </div>
         )}
 
-        {/* ── Estágio 3: Pagamento ─────────────────────────────────────────── */}
+        {/* ═════════════════════════════════════════════════════════════════
+            ESTÁGIO 4: PAGAMENTO (sem nome/telefone — já identificado)
+        ═════════════════════════════════════════════════════════════════ */}
         {stage === 'payment' && (
           <div className="space-y-4">
-            {/* Resumo do endereço + zona */}
+            {/* Resumo: quem + onde */}
             <div className="card bg-gray-50 dark:bg-gray-800 py-3">
+              <div className="flex items-start gap-2 mb-2">
+                <User className="w-4 h-4 text-primary-600 mt-0.5 shrink-0" />
+                <div className="text-sm flex-1">
+                  <p className="font-medium text-gray-800 dark:text-gray-200">{name}</p>
+                  <p className="text-gray-500 dark:text-gray-400 text-xs">{phone}</p>
+                </div>
+                <button onClick={() => setStage('identify')}
+                  className="text-xs text-primary-600 hover:underline shrink-0">Alterar</button>
+              </div>
               <div className="flex items-start gap-2">
                 <MapPin className="w-4 h-4 text-primary-600 mt-0.5 shrink-0" />
-                <div className="text-sm">
+                <div className="text-sm flex-1">
                   <p className="font-medium text-gray-800 dark:text-gray-200">
                     {address}{addressNumber ? `, ${addressNumber}` : ''}
                     {reference ? ` — ${reference}` : ''}
@@ -620,31 +828,17 @@ export default function CheckoutPage() {
                     </p>
                   )}
                 </div>
-                <button
-                  onClick={() => setStage('pin')}
-                  className="ml-auto text-xs text-primary-600 hover:underline shrink-0"
-                >
-                  Alterar
-                </button>
+                <button onClick={() => setStage('pin')}
+                  className="text-xs text-primary-600 hover:underline shrink-0">Alterar</button>
               </div>
             </div>
 
             <div className="card">
               <h2 className="text-lg font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2 mb-4">
                 <CreditCard className="w-5 h-5 text-primary-600" />
-                Dados e Pagamento
+                Pagamento
               </h2>
               <div className="space-y-3">
-                <div>
-                  <label className="label">Nome *</label>
-                  <input type="text" value={name} onChange={(e) => setName(e.target.value)}
-                    placeholder="Seu nome completo" className="input" />
-                </div>
-                <div>
-                  <label className="label">Telefone *</label>
-                  <input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)}
-                    placeholder="(99) 99999-9999" className="input" />
-                </div>
                 <div>
                   <label className="label">Observações</label>
                   <textarea value={observations} onChange={(e) => setObservations(e.target.value)}
@@ -654,10 +848,10 @@ export default function CheckoutPage() {
                   <label className="label">Forma de Pagamento</label>
                   <div className="grid grid-cols-2 gap-2">
                     {[
-                      { value: 'pix',           label: 'PIX' },
-                      { value: 'dinheiro',       label: 'Dinheiro' },
+                      { value: 'pix', label: 'PIX' },
+                      { value: 'dinheiro', label: 'Dinheiro' },
                       { value: 'cartao_credito', label: 'Cartão Crédito' },
-                      { value: 'cartao_debito',  label: 'Cartão Débito' },
+                      { value: 'cartao_debito', label: 'Cartão Débito' },
                     ].map((m) => (
                       <button key={m.value} onClick={() => setPaymentMethod(m.value)}
                         className={`p-3 rounded-lg border text-sm font-medium transition-colors ${
@@ -673,13 +867,9 @@ export default function CheckoutPage() {
                     <div className="mt-3">
                       <label className="label">Troco para</label>
                       <input
-                        type="number"
-                        value={changeFor}
-                        onChange={(e) => setChangeFor(e.target.value)}
-                        placeholder={`Ex: ${Math.ceil(total / 10) * 10}`}
-                        className="input"
-                        min={total}
-                        step="0.01"
+                        type="number" value={changeFor} onChange={(e) => setChangeFor(e.target.value)}
+                        placeholder={`Ex: ${Math.ceil(total / 10) * 10}`} className="input"
+                        min={total} step="0.01"
                       />
                       {changeFor && parseFloat(changeFor) > total && (
                         <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">

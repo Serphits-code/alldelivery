@@ -325,6 +325,8 @@ export function WhatsAppPanel({ onSelectContact, selectedContactId, prefillPhone
       handleSelectContact(match)
       setNewMessage(prefillMessage)
       onPrefillConsumed?.()
+      // Force a delayed fetch to ensure chat view is fresh after programmatic contact switch
+      setTimeout(() => fetchMessages(match.id), 300)
     } else {
       // Contact not in list — still prefill message
       setNewMessage(prefillMessage)
@@ -480,27 +482,40 @@ export function WhatsAppPanel({ onSelectContact, selectedContactId, prefillPhone
   // ---- Send text message ----
 
   const handleSend = async () => {
-    if (!activeContact) return
+    const contact = activeContactRef.current || activeContact
+    if (!contact) return
     if (!newMessage.trim() && !attachFile) return
+    const msgText = newMessage
     setLoading(true)
     try {
       if (attachFile) {
         await handleSendMedia()
       } else {
+        setNewMessage('')
         const res = await fetch('/api/whatsapp/messages', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            contactId: activeContact.id,
-            content: newMessage,
+            contactId: contact.id,
+            content: msgText,
           }),
         })
-        if (res.ok) {
-          setNewMessage('')
-          fetchMessages(activeContact.id)
+        if (!res.ok) {
+          // Restore message on failure so user can retry
+          setNewMessage(msgText)
         }
+        // Always refresh messages — the server may have processed even on non-200
+        fetchMessages(contact.id)
+        // Delayed refresh to catch async webhook/sync updates
+        setTimeout(() => {
+          if (activeContactRef.current?.id === contact.id) {
+            fetchMessages(contact.id)
+          }
+        }, 1500)
       }
-    } catch {} finally {
+    } catch {
+      setNewMessage(msgText)
+    } finally {
       setLoading(false)
     }
   }
