@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { ArrowLeft, Minus, Plus, ShoppingCart, Zap, Check } from 'lucide-react'
+import { ArrowLeft, Minus, Plus, ShoppingCart, Zap, Check, CheckSquare } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import toast from 'react-hot-toast'
 import { useCartStore, type CartItemExtra, type CartItemFlavor } from '@/store/cart'
@@ -35,6 +35,7 @@ interface Product {
   ingredients: { ingredient: { id: string; name: string } }[]
   extras: Extra[]
   flavors: ProductFlavorData[]
+  complements: { complement: { id: string; name: string } }[]
 }
 
 export function ProductDetail({ product }: { product: Product }) {
@@ -44,15 +45,17 @@ export function ProductDetail({ product }: { product: Product }) {
   const [observations, setObservations] = useState('')
   const [selectedExtras, setSelectedExtras] = useState<Record<string, number>>({})
   const [selectedFlavors, setSelectedFlavors] = useState<string[]>([])
+  const [selectedComplements, setSelectedComplements] = useState<string[]>([])
 
   const hasExtras = product.hasExtras && product.extras.length > 0
   const isVariable = product.type === 'variavel' && product.flavors.length > 0
+  const hasComplements = product.complements && product.complements.length > 0
 
-  // Multi-step flow: info -> flavors (if variable) -> extras (if has extras)
-  const [step, setStep] = useState<'info' | 'flavors' | 'extras'>('info')
+  // Multi-step flow: info -> flavors (if variable) -> extras (if has extras) -> complements (if has complements)
+  const [step, setStep] = useState<'info' | 'flavors' | 'extras' | 'complements'>('info')
   const [visible, setVisible] = useState(true)
 
-  const goToStep = (next: 'info' | 'flavors' | 'extras') => {
+  const goToStep = (next: 'info' | 'flavors' | 'extras' | 'complements') => {
     setVisible(false)
     setTimeout(() => {
       setStep(next)
@@ -65,6 +68,8 @@ export function ProductDetail({ product }: { product: Product }) {
       goToStep('flavors')
     } else if (hasExtras) {
       goToStep('extras')
+    } else if (hasComplements) {
+      goToStep('complements')
     } else {
       handleAddToCart()
     }
@@ -77,6 +82,8 @@ export function ProductDetail({ product }: { product: Product }) {
     }
     if (hasExtras) {
       goToStep('extras')
+    } else if (hasComplements) {
+      goToStep('complements')
     } else {
       handleAddToCart()
     }
@@ -149,6 +156,10 @@ export function ProductDetail({ product }: { product: Product }) {
       observations,
       extras,
       flavors,
+      complements: selectedComplements.map((cId) => {
+        const pc = product.complements.find((c) => c.complement.id === cId)
+        return pc?.complement.name || ''
+      }).filter(Boolean),
     })
     toast.success('Adicionado ao carrinho!')
     router.push('/')
@@ -265,7 +276,7 @@ export function ProductDetail({ product }: { product: Product }) {
                   disabled={selectedFlavors.length === 0}
                   className="btn-primary w-full py-3 text-base disabled:opacity-50 disabled:cursor-not-allowed">
                   <ShoppingCart className="w-5 h-5 mr-2" />
-                  {hasExtras ? 'Próximo: Adicionais' : `Adicionar ${formatCurrency(totalPrice)}`}
+                  {hasExtras ? 'Próximo: Adicionais' : hasComplements ? 'Próximo: Complementos' : `Adicionar ${formatCurrency(totalPrice)}`}
                 </button>
               </div>
             </div>
@@ -304,6 +315,102 @@ export function ProductDetail({ product }: { product: Product }) {
                     </div>
                   </div>
                 ))}
+              </div>
+
+              <div className="mt-4 pt-4 border-t dark:border-gray-700">
+                {!hasComplements && (
+                  <>
+                    <label className="label">Observações</label>
+                    <textarea value={observations} onChange={(e) => setObservations(e.target.value)}
+                      placeholder="Ex: sem cebola, molho à parte..."
+                      className="input resize-none h-16 mb-4" />
+                  </>
+                )}
+
+                <div className="flex items-center gap-4">
+                  {!hasComplements && (
+                    <div className="flex items-center gap-3 bg-gray-100 dark:bg-gray-800 rounded-lg px-3 py-2">
+                      <button onClick={() => setQuantity(Math.max(1, quantity - 1))}
+                        className="w-8 h-8 rounded-full bg-white dark:bg-gray-700 shadow-sm flex items-center justify-center hover:bg-gray-50 dark:hover:bg-gray-600 dark:text-white">
+                        <Minus className="w-4 h-4" />
+                      </button>
+                      <span className="w-8 text-center font-semibold dark:text-white">{quantity}</span>
+                      <button onClick={() => setQuantity(quantity + 1)}
+                        className="w-8 h-8 rounded-full bg-white dark:bg-gray-700 shadow-sm flex items-center justify-center hover:bg-gray-50 dark:hover:bg-gray-600 dark:text-white">
+                        <Plus className="w-4 h-4" />
+                      </button>
+                    </div>
+                  )}
+                  <button onClick={() => hasComplements ? goToStep('complements') : handleAddToCart()} className="btn-primary flex-1 py-3">
+                    <ShoppingCart className="w-5 h-5 mr-2" />
+                    {hasComplements ? 'Próximo: Complementos' : `Adicionar ${formatCurrency(totalPrice)}`}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ── Step 4: Complements ── */}
+          {step === 'complements' && hasComplements && (
+            <div className={`flex flex-col flex-1 ${panelClass}`}>
+              <div className="flex items-center gap-2 mb-4">
+                <button onClick={() => goToStep(hasExtras ? 'extras' : isVariable ? 'flavors' : 'info')} className="text-gray-400 hover:text-primary-600 transition-colors">
+                  <ArrowLeft className="w-5 h-5" />
+                </button>
+                <div className="flex items-center gap-2">
+                  <CheckSquare className="w-5 h-5 text-teal-600" />
+                  <h2 className="text-xl font-bold text-gray-900 dark:text-gray-100">Complementos</h2>
+                </div>
+              </div>
+
+              <div className="mb-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const allIds = product.complements.map((c) => c.complement.id)
+                    setSelectedComplements((prev) =>
+                      prev.length === allIds.length ? [] : allIds
+                    )
+                  }}
+                  className="text-sm font-medium text-teal-600 hover:text-teal-700 transition-colors"
+                >
+                  {selectedComplements.length === product.complements.length
+                    ? '✕ Desmarcar todos'
+                    : '✓ Incluir todos'}
+                </button>
+              </div>
+
+              <div className="flex flex-wrap gap-2 overflow-y-auto flex-1 content-start">
+                {product.complements.map((pc) => {
+                  const isSelected = selectedComplements.includes(pc.complement.id)
+                  return (
+                    <button
+                      key={pc.complement.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedComplements((prev) =>
+                          isSelected
+                            ? prev.filter((id) => id !== pc.complement.id)
+                            : [...prev, pc.complement.id]
+                        )
+                      }}
+                      className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-left transition-colors ${
+                        isSelected
+                          ? 'border-teal-400 bg-teal-50 dark:bg-teal-900/20'
+                          : 'border-gray-100 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800'
+                      }`}
+                    >
+                      <div className={`w-4 h-4 rounded border-2 flex items-center justify-center flex-shrink-0 transition-colors ${
+                        isSelected ? 'border-teal-500 bg-teal-500' : 'border-gray-300 dark:border-gray-600'
+                      }`}>
+                        {isSelected && <Check className="w-2.5 h-2.5 text-white" />}
+                      </div>
+                      <span className={`text-sm font-medium whitespace-nowrap ${isSelected ? 'text-teal-700 dark:text-teal-400' : 'text-gray-800 dark:text-gray-200'}`}>
+                        {pc.complement.name}
+                      </span>
+                    </button>
+                  )
+                })}
               </div>
 
               <div className="mt-4 pt-4 border-t dark:border-gray-700">

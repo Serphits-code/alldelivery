@@ -3,6 +3,7 @@
 import { useEffect, useRef } from 'react'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
+import { addSatelliteTiles } from '@/lib/map-tiles'
 
 interface Props {
   lat: number
@@ -36,7 +37,8 @@ export default function AdminMapPicker({ lat, lng, onChange }: Props) {
       attributionControl: false,
     })
 
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map)
+    // Satellite tiles: Google hybrid → Esri fallback
+    addSatelliteTiles(map, L)
 
     const marker = L.marker([lat, lng], { icon, draggable: true }).addTo(map)
 

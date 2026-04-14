@@ -11,8 +11,12 @@ interface Product {
   name: string
   price: number
   image: string | null
+  type: 'simples' | 'variavel'
+  maxFlavors: number
   category: { name: string }
   extras: { extra: { id: string; name: string; price: number } }[]
+  flavors: { id: string; name: string; price: number | null }[]
+  complements: { complement: { id: string; name: string } }[]
 }
 
 interface CartItem {
@@ -20,6 +24,8 @@ interface CartItem {
   quantity: number
   observations: string
   extras: { extraId: string; name: string; price: number; quantity: number }[]
+  flavors: string[]
+  complements: string[]
 }
 
 interface Props {
@@ -47,10 +53,12 @@ export function QuickOrderPanel({ contact }: Props) {
   const [cart, setCart] = useState<CartItem[]>([])
   const [step, setStep] = useState<'products' | 'checkout'>('products')
 
-  // Product detail modal (for extras/obs)
+  // Product detail modal (for extras/obs/flavors/complements)
   const [modalProduct, setModalProduct] = useState<Product | null>(null)
   const [modalExtras, setModalExtras] = useState<{ extraId: string; name: string; price: number; quantity: number }[]>([])
   const [modalObs, setModalObs] = useState('')
+  const [modalFlavors, setModalFlavors] = useState<string[]>([])
+  const [modalComplements, setModalComplements] = useState<string[]>([])
 
   // Checkout fields
   const [customerName, setCustomerName] = useState('')
@@ -125,31 +133,41 @@ export function QuickOrderPanel({ contact }: Props) {
   }
 
   const openProductModal = (product: Product) => {
-    if (product.extras.length > 0) {
+    const hasExtras = product.extras.length > 0
+    const isVariable = product.type === 'variavel' && product.flavors.length > 0
+    const hasComplements = product.complements?.length > 0
+    if (hasExtras || isVariable || hasComplements) {
       setModalProduct(product)
       setModalExtras(product.extras.map((e) => ({ extraId: e.extra.id, name: e.extra.name, price: e.extra.price, quantity: 0 })))
+      setModalFlavors([])
+      setModalComplements([])
       setModalObs('')
     } else {
-      addDirectToCart(product, [], '')
+      addDirectToCart(product, [], '', [], [])
     }
   }
 
-  const addDirectToCart = (product: Product, extras: CartItem['extras'], obs: string) => {
+  const addDirectToCart = (product: Product, extras: CartItem['extras'], obs: string, flavors: string[], complements: string[]) => {
     setCart((prev) => {
-      if (extras.length === 0 && !obs) {
-        const existing = prev.find((c) => c.product.id === product.id && c.extras.length === 0 && !c.observations)
+      if (extras.length === 0 && !obs && flavors.length === 0 && complements.length === 0) {
+        const existing = prev.find((c) => c.product.id === product.id && c.extras.length === 0 && !c.observations && c.flavors.length === 0 && c.complements.length === 0)
         if (existing) {
           return prev.map((c) => c === existing ? { ...c, quantity: c.quantity + 1 } : c)
         }
       }
-      return [...prev, { product, quantity: 1, observations: obs, extras }]
+      return [...prev, { product, quantity: 1, observations: obs, extras, flavors, complements }]
     })
   }
 
   const handleModalAdd = () => {
     if (!modalProduct) return
+    const isVariable = modalProduct.type === 'variavel' && modalProduct.flavors.length > 0
+    if (isVariable && modalFlavors.length === 0) {
+      toast.error('Selecione pelo menos 1 sabor')
+      return
+    }
     const selectedExtras = modalExtras.filter((e) => e.quantity > 0)
-    addDirectToCart(modalProduct, selectedExtras, modalObs)
+    addDirectToCart(modalProduct, selectedExtras, modalObs, modalFlavors, modalComplements)
     setModalProduct(null)
   }
 
@@ -195,7 +213,15 @@ export function QuickOrderPanel({ contact }: Props) {
 
   const subtotal = cart.reduce((sum, item) => {
     const extrasTotal = item.extras.reduce((s, e) => s + e.price * e.quantity, 0)
-    return sum + (item.product.price + extrasTotal) * item.quantity
+    let basePrice = item.product.price
+    // For variable products, use highest selected flavor price
+    if (item.product.type === 'variavel' && item.flavors.length > 0) {
+      const flavorPrices = item.flavors
+        .map((fn) => item.product.flavors.find((f) => f.name === fn)?.price)
+        .filter((p): p is number => p != null)
+      if (flavorPrices.length > 0) basePrice = Math.max(...flavorPrices)
+    }
+    return sum + (basePrice + extrasTotal) * item.quantity
   }, 0)
 
   const handleCreateOrder = async () => {
@@ -233,6 +259,8 @@ export function QuickOrderPanel({ contact }: Props) {
               extraId: e.extraId,
               quantity: e.quantity,
             })),
+            flavors: item.flavors,
+            complements: item.complements,
           })),
         }),
       })
@@ -459,9 +487,15 @@ export function QuickOrderPanel({ contact }: Props) {
                       </div>
                       <div className="flex-1 min-w-0">
                         <span className="truncate block">{item.product.name}</span>
+                        {item.flavors.length > 0 && (
+                          <span className="block text-xs text-purple-500 dark:text-purple-400 truncate">Sabores: {item.flavors.join(', ')}</span>
+                        )}
                         {item.extras.filter(e => e.quantity > 0).map((e, i) => (
                           <span key={i} className="block text-xs text-gray-400 dark:text-gray-500 truncate">+ {e.quantity}× {e.name}</span>
                         ))}
+                        {item.complements.length > 0 && (
+                          <span className="block text-xs text-teal-500 dark:text-teal-400 truncate">🧩 {item.complements.join(', ')}</span>
+                        )}
                       </div>
                     </div>
                     <div className="flex items-center gap-2">
@@ -796,6 +830,86 @@ export function QuickOrderPanel({ contact }: Props) {
             </div>
 
             <div className="flex-1 overflow-y-auto px-4 py-3 space-y-4">
+              {/* Flavors (variable products) */}
+              {modalProduct.type === 'variavel' && modalProduct.flavors.length > 0 && (
+                <div>
+                  <p className="text-xs font-semibold text-purple-500 uppercase tracking-wide mb-2">
+                    Sabores (até {modalProduct.maxFlavors}) — {modalFlavors.length}/{modalProduct.maxFlavors}
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {modalProduct.flavors.map((flavor) => {
+                      const isSelected = modalFlavors.includes(flavor.name)
+                      return (
+                        <button
+                          key={flavor.id}
+                          type="button"
+                          onClick={() => {
+                            setModalFlavors((prev) => {
+                              if (isSelected) return prev.filter((n) => n !== flavor.name)
+                              if (prev.length >= modalProduct.maxFlavors) {
+                                toast.error(`Máximo ${modalProduct.maxFlavors} sabor(es)`)
+                                return prev
+                              }
+                              return [...prev, flavor.name]
+                            })
+                          }}
+                          className={`px-3 py-1.5 rounded-lg border text-sm font-medium transition-colors ${
+                            isSelected
+                              ? 'border-purple-400 bg-purple-50 dark:bg-purple-900/20 text-purple-600 dark:text-purple-400'
+                              : 'border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800'
+                          }`}
+                        >
+                          {flavor.name}
+                          {flavor.price != null && <span className="ml-1 text-xs opacity-70">{formatCurrency(flavor.price)}</span>}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Complements */}
+              {modalProduct.complements?.length > 0 && (
+                <div>
+                  <div className="flex items-center justify-between mb-2">
+                    <p className="text-xs font-semibold text-teal-500 uppercase tracking-wide">Complementos</p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const allNames = modalProduct.complements.map((c) => c.complement.name)
+                        setModalComplements((prev) => prev.length === allNames.length ? [] : allNames)
+                      }}
+                      className="text-xs text-teal-600 hover:text-teal-700 font-medium"
+                    >
+                      {modalComplements.length === modalProduct.complements.length ? '✕ Desmarcar' : '✓ Todos'}
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {modalProduct.complements.map((pc) => {
+                      const isSelected = modalComplements.includes(pc.complement.name)
+                      return (
+                        <button
+                          key={pc.complement.id}
+                          type="button"
+                          onClick={() => {
+                            setModalComplements((prev) =>
+                              isSelected ? prev.filter((n) => n !== pc.complement.name) : [...prev, pc.complement.name]
+                            )
+                          }}
+                          className={`px-3 py-1.5 rounded-lg border text-sm font-medium transition-colors ${
+                            isSelected
+                              ? 'border-teal-400 bg-teal-50 dark:bg-teal-900/20 text-teal-600 dark:text-teal-400'
+                              : 'border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800'
+                          }`}
+                        >
+                          {pc.complement.name}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+              )}
+
               {/* Extras */}
               {modalProduct.extras.length > 0 && (
                 <div>

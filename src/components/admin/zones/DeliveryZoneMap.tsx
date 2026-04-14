@@ -183,9 +183,9 @@ export default function DeliveryZoneMap({ zones, drawingMode, drawingColor, onPo
         doubleClickZoom: false,  // desabilitado para não conflitar com fechar polígono
       }).setView(SPCenter, 11)
 
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-      }).addTo(map)
+      // Satellite tiles: Google hybrid → Esri fallback
+      const { addSatelliteTiles } = await import('@/lib/map-tiles')
+      addSatelliteTiles(map, L)
 
       vertexGroup = L.layerGroup().addTo(map)
       zoneLayerRef.current = L.layerGroup().addTo(map)

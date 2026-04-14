@@ -14,6 +14,7 @@ export async function GET(
         include: {
           product: { select: { name: true, image: true } },
           extras: { include: { extra: { select: { name: true } } } },
+          complements: { include: { complement: { select: { name: true } } } },
         },
       },
     },

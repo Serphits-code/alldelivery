@@ -54,6 +54,17 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    // Resolve complements
+    const complementCreates = []
+    if (item.complements?.length) {
+      for (const name of item.complements) {
+        const complement = await prisma.complement.findFirst({ where: { name } })
+        if (complement) {
+          complementCreates.push({ complement: { connect: { id: complement.id } } })
+        }
+      }
+    }
+
     subtotal += itemPrice * item.quantity
     orderItems.push({
       product: { connect: { id: product.id } },
@@ -62,6 +73,7 @@ export async function POST(req: NextRequest) {
       observations: item.observations || '',
       flavors: item.flavors?.length ? JSON.stringify(item.flavors) : null,
       extras: { create: extras },
+      complements: complementCreates.length ? { create: complementCreates } : undefined,
     })
   }
 

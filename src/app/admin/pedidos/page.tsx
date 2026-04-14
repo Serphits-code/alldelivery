@@ -14,6 +14,7 @@ interface OrderItem {
   flavors: string | null
   product: { name: string }
   extras: { quantity: number; price: number; extra: { name: string } }[]
+  complements: { complement: { name: string } }[]
 }
 
 interface Order {
@@ -335,6 +336,11 @@ export default function OrdersKanbanPage() {
                               + {e.quantity}x {e.extra.name}
                             </span>
                           ))}
+                          {item.complements && item.complements.length > 0 && (
+                            <span className="text-teal-600 dark:text-teal-400 block ml-3">
+                              🧩 {item.complements.map((c) => c.complement.name).join(', ')}
+                            </span>
+                          )}
                           {item.observations && (
                             <span className="text-gray-400 dark:text-gray-500 block ml-3 italic">
                               {item.observations}

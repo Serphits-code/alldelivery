@@ -15,6 +15,7 @@ interface Product {
   hasExtras: boolean
   type: 'simples' | 'variavel'
   category: { name: string }
+  complements: { complementId: string }[]
 }
 
 interface Flavor {
@@ -40,6 +41,7 @@ export default function ProductsPage() {
   const [imagePreview, setImagePreview] = useState<string | null>(null)
   const [selectedIngredients, setSelectedIngredients] = useState<string[]>([])
   const [selectedExtras, setSelectedExtras] = useState<string[]>([])
+  const [selectedComplements, setSelectedComplements] = useState<string[]>([])
   const [productType, setProductType] = useState<'simples' | 'variavel'>('simples')
   const [maxFlavors, setMaxFlavors] = useState(1)
   const [flavors, setFlavors] = useState<Flavor[]>([])
@@ -49,6 +51,7 @@ export default function ProductsPage() {
   const [categories, setCategories] = useState<{ id: string; name: string }[]>([])
   const [ingredients, setIngredients] = useState<{ id: string; name: string }[]>([])
   const [extras, setExtras] = useState<{ id: string; name: string; price: number }[]>([])
+  const [complements, setComplements] = useState<{ id: string; name: string }[]>([])
 
   useEffect(() => {
     fetchProducts()
@@ -61,14 +64,16 @@ export default function ProductsPage() {
   }
 
   const fetchOptions = async () => {
-    const [catRes, ingRes, extRes] = await Promise.all([
+    const [catRes, ingRes, extRes, compRes] = await Promise.all([
       fetch('/api/admin/categories'),
       fetch('/api/admin/ingredients'),
       fetch('/api/admin/extras'),
+      fetch('/api/admin/complements'),
     ])
     if (catRes.ok) setCategories(await catRes.json())
     if (ingRes.ok) setIngredients(await ingRes.json())
     if (extRes.ok) setExtras(await extRes.json())
+    if (compRes.ok) setComplements(await compRes.json())
   }
 
   const resetForm = () => {
@@ -83,6 +88,7 @@ export default function ProductsPage() {
     setImagePreview(null)
     setSelectedIngredients([])
     setSelectedExtras([])
+    setSelectedComplements([])
     setProductType('simples')
     setMaxFlavors(1)
     setFlavors([])
@@ -107,6 +113,7 @@ export default function ProductsPage() {
       setImagePreview(full.image)
       setSelectedIngredients(full.ingredients?.map((i: any) => i.ingredientId) || [])
       setSelectedExtras(full.extras?.map((e: any) => e.extraId) || [])
+      setSelectedComplements(full.complements?.map((c: any) => c.complementId) || [])
       setProductType(full.type || 'simples')
       setMaxFlavors(full.maxFlavors || 1)
       setFlavors(full.flavors?.map((f: any) => ({ name: f.name, price: f.price })) || [])
@@ -143,6 +150,7 @@ export default function ProductsPage() {
         image: imageUrl ?? null,
         ingredientIds: selectedIngredients,
         extraIds: selectedExtras,
+        complementIds: selectedComplements,
       }
 
       const url = editing ? `/api/admin/products/${editing.id}` : '/api/admin/products'
@@ -439,6 +447,44 @@ export default function ProductsPage() {
                 </div>
               )}
 
+              {/* Complements selection */}
+              <div className="rounded-lg border border-gray-200 dark:border-gray-700 overflow-hidden">
+                <button type="button" className="w-full flex items-center justify-between px-4 py-3 bg-gray-50 dark:bg-gray-800 text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
+                  onClick={() => {
+                    const el = document.getElementById('complements-panel')
+                    el?.classList.toggle('hidden')
+                  }}>
+                  <span>🧩 Complementos ({selectedComplements.length} selecionados)</span>
+                  <ChevronDown className="w-4 h-4 text-gray-400" />
+                </button>
+                <div id="complements-panel" className="p-3 border-t border-gray-200 dark:border-gray-700">
+                  {complements.length === 0 ? (
+                    <p className="text-xs text-gray-400 dark:text-gray-500 text-center py-2">Nenhum complemento cadastrado. Cadastre em Complementos.</p>
+                  ) : (
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-48 overflow-y-auto">
+                      {complements.map((comp) => {
+                        const checked = selectedComplements.includes(comp.id)
+                        return (
+                          <label key={comp.id}
+                            className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-sm cursor-pointer transition-colors ${
+                              checked ? 'border-teal-400 bg-teal-50 dark:bg-teal-900/20 text-teal-700 dark:text-teal-400' : 'border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800'
+                            }`}>
+                            <input type="checkbox" checked={checked}
+                              onChange={(e) => {
+                                if (e.target.checked) setSelectedComplements([...selectedComplements, comp.id])
+                                else setSelectedComplements(selectedComplements.filter((i) => i !== comp.id))
+                              }}
+                              className="rounded text-teal-600 sr-only"
+                            />
+                            {checked ? '✓ ' : ''}{comp.name}
+                          </label>
+                        )
+                      })}
+                    </div>
+                  )}
+                </div>
+              </div>
+
               <div className="flex gap-3 pt-4">
                 <button type="submit" className="btn-primary flex-1">
                   {editing ? 'Salvar Alterações' : 'Criar Produto'}
@@ -491,6 +537,12 @@ export default function ProductsPage() {
                     <span className="font-medium text-gray-900 dark:text-white">{product.name}</span>
                     {product.type === 'variavel' && (
                       <span className="ml-2 text-xs px-1.5 py-0.5 rounded bg-purple-100 dark:bg-purple-900/30 text-purple-600 dark:text-purple-400">Variável</span>
+                    )}
+                    {product.featured && (
+                      <span className="ml-1 text-xs px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400">⭐ Destaque</span>
+                    )}
+                    {product.complements?.length > 0 && (
+                      <span className="ml-1 text-xs px-1.5 py-0.5 rounded bg-teal-100 dark:bg-teal-900/30 text-teal-600 dark:text-teal-400">🧩 {product.complements.length}</span>
                     )}
                   </div>
                 </td>

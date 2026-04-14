@@ -3,6 +3,7 @@
 import { useEffect, useRef } from 'react'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
+import { addSatelliteTiles } from '@/lib/map-tiles'
 
 interface Props {
   driverLat: number
@@ -52,7 +53,8 @@ export default function TrackingMap({ driverLat, driverLng, customerLat, custome
       attributionControl: false,
     })
 
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map)
+    // Satellite tiles: Google hybrid → Esri fallback
+    addSatelliteTiles(map, L)
 
     // Customer marker (static)
     customerMarkerRef.current = L.marker([customerLat, customerLng], { icon: customerIcon() })

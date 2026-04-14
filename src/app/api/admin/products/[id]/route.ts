@@ -13,6 +13,7 @@ export async function GET(
       category: true,
       ingredients: { include: { ingredient: true } },
       extras: { include: { extra: true } },
+      complements: { include: { complement: true } },
       flavors: true,
     },
   })
@@ -43,6 +44,7 @@ export async function PATCH(
     flavors,
     ingredientIds,
     extraIds,
+    complementIds,
   } = body
 
   const data: Record<string, unknown> = {}
@@ -80,6 +82,16 @@ export async function PATCH(
     }
   }
 
+  // Update complements
+  if (complementIds !== undefined) {
+    await prisma.productComplement.deleteMany({ where: { productId: id } })
+    if (complementIds.length > 0) {
+      await prisma.productComplement.createMany({
+        data: complementIds.map((complementId: string) => ({ productId: id, complementId })),
+      })
+    }
+  }
+
   // Update flavors
   if (flavors !== undefined) {
     await prisma.productFlavor.deleteMany({ where: { productId: id } })
@@ -104,6 +116,7 @@ export async function DELETE(
   const { id } = await params
   await prisma.productIngredient.deleteMany({ where: { productId: id } })
   await prisma.productExtra.deleteMany({ where: { productId: id } })
+  await prisma.productComplement.deleteMany({ where: { productId: id } })
   await prisma.productFlavor.deleteMany({ where: { productId: id } })
   await prisma.product.delete({ where: { id } })
   return NextResponse.json({ ok: true })

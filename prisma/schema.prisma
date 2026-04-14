@@ -76,10 +76,11 @@ model Product {
   categoryId String
   category   Category @relation(fields: [categoryId], references: [id])
 
-  ingredients ProductIngredient[]
-  extras      ProductExtra[]
-  flavors     ProductFlavor[]
-  orderItems  OrderItem[]
+  ingredients  ProductIngredient[]
+  extras       ProductExtra[]
+  flavors      ProductFlavor[]
+  complements  ProductComplement[]
+  orderItems   OrderItem[]
 
   @@map("products")
 }
@@ -142,6 +143,30 @@ model ProductExtra {
 
   @@unique([productId, extraId])
   @@map("product_extras")
+}
+
+model Complement {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  products         ProductComplement[]
+  orderItemComplements OrderItemComplement[]
+
+  @@map("complements")
+}
+
+model ProductComplement {
+  id           String @id @default(cuid())
+  productId    String
+  complementId String
+
+  product    Product    @relation(fields: [productId], references: [id], onDelete: Cascade)
+  complement Complement @relation(fields: [complementId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, complementId])
+  @@map("product_complements")
 }
 
 // ==========================================
@@ -234,7 +259,8 @@ model OrderItem {
   productId String
   product   Product @relation(fields: [productId], references: [id])
 
-  extras OrderItemExtra[]
+  extras      OrderItemExtra[]
+  complements OrderItemComplement[]
 
   @@map("order_items")
 }
@@ -250,6 +276,17 @@ model OrderItemExtra {
   extra       Extra     @relation(fields: [extraId], references: [id])
 
   @@map("order_item_extras")
+}
+
+model OrderItemComplement {
+  id           String @id @default(cuid())
+
+  orderItemId  String
+  orderItem    OrderItem  @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+  complementId String
+  complement   Complement @relation(fields: [complementId], references: [id], onDelete: Cascade)
+
+  @@map("order_item_complements")
 }
 
 // ==========================================

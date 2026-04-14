@@ -3,6 +3,7 @@
 import { useEffect, useRef } from 'react'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
+import { addSatelliteTiles } from '@/lib/map-tiles'
 
 interface Delivery {
   id: string
@@ -104,9 +105,8 @@ export default function DeliveryMap({
       attributionControl: false,
     })
 
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-    }).addTo(map)
+    // Satellite tiles: Google hybrid → Esri fallback
+    addSatelliteTiles(map, L)
 
     mapRef.current = map
 

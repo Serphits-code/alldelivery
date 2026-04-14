@@ -36,6 +36,7 @@ export function FeaturedCarousel({ products }: Props) {
   const [deltaX, setDeltaX] = useState(0)
   const containerRef = useRef<HTMLDivElement>(null)
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  const wasDragged = useRef(false)
 
   const count = products.length
   if (count === 0) return null
@@ -63,12 +64,15 @@ export function FeaturedCarousel({ products }: Props) {
     setIsDragging(true)
     setStartX(clientX)
     setDeltaX(0)
+    wasDragged.current = false
     if (timerRef.current) clearInterval(timerRef.current)
   }
 
   const handleDragMove = (clientX: number) => {
     if (!isDragging) return
-    setDeltaX(clientX - startX)
+    const dx = clientX - startX
+    setDeltaX(dx)
+    if (Math.abs(dx) > 5) wasDragged.current = true
   }
 
   const handleDragEnd = () => {
@@ -120,7 +124,7 @@ export function FeaturedCarousel({ products }: Props) {
       {/* Carousel with cascade */}
       <div
         ref={containerRef}
-        className="relative select-none"
+        className="relative select-none overflow-hidden"
         onMouseDown={count > 1 ? onMouseDown : undefined}
         onMouseMove={count > 1 ? onMouseMove : undefined}
         onMouseUp={count > 1 ? onMouseUp : undefined}
@@ -158,7 +162,7 @@ export function FeaturedCarousel({ products }: Props) {
                 <Link
                   key={product.id}
                   href={`/cardapio/${product.slug}`}
-                  onClick={(e) => { if (isDragging && Math.abs(deltaX) > 5) e.preventDefault() }}
+                  onClick={(e) => { if (wasDragged.current) { e.preventDefault(); wasDragged.current = false } }}
                   className="absolute left-0 right-0 top-0 block"
                   style={{
                     zIndex: 30 - offset * 10,

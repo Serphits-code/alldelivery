@@ -14,7 +14,12 @@ interface PixOrder {
   customerName: string
   customerPhone: string
   total: number
-  items: { quantity: number; product: { name: string } }[]
+  items: {
+    quantity: number
+    product: { name: string }
+    flavors: string | null
+    complements: { complement: { name: string } }[]
+  }[]
 }
 
 function WhatsAppPageContent() {
@@ -51,8 +56,19 @@ function WhatsAppPageContent() {
   }, [fetchPixOrders])
 
   const handlePixCardClick = (order: PixOrder) => {
-    // Build the pre-filled message
-    const itemsList = order.items.map((i) => `  ${i.quantity}x ${i.product.name}`).join('\n')
+    const itemsList = order.items.map((i) => {
+      let line = `  ${i.quantity}x ${i.product.name}`
+      if (i.flavors) {
+        try {
+          const fl = JSON.parse(i.flavors)
+          if (fl.length > 0) line += ` (${fl.join(', ')})`
+        } catch {}
+      }
+      if (i.complements?.length > 0) {
+        line += `\n    🧩 ${i.complements.map((c) => c.complement.name).join(', ')}`
+      }
+      return line
+    }).join('\n')
     const msg = `Olá *${order.customerName}*! 🧾\n\nSeu pedido *#${order.orderNumber}*:\n${itemsList}\n\n💰 *Total: ${formatCurrency(order.total)}*\n\nPor favor, envie o comprovante PIX para confirmar seu pedido. ✅`
 
     setPrefillPhone(order.customerPhone)

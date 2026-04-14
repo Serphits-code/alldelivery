@@ -35,6 +35,7 @@ export async function GET(req: NextRequest) {
         include: {
           product: { select: { name: true } },
           extras: { include: { extra: { select: { name: true, price: true } } } },
+          complements: { include: { complement: { select: { name: true } } } },
         },
       },
     },
@@ -98,6 +99,17 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    // Resolve complement IDs from names
+    const complementCreates = []
+    if (item.complements?.length) {
+      for (const name of item.complements) {
+        const complement = await prisma.complement.findFirst({ where: { name } })
+        if (complement) {
+          complementCreates.push({ complement: { connect: { id: complement.id } } })
+        }
+      }
+    }
+
     const itemTotal = itemPrice * item.quantity
     subtotal += itemTotal
 
@@ -108,6 +120,7 @@ export async function POST(req: NextRequest) {
       observations: item.observations || '',
       flavors: item.flavors?.length ? JSON.stringify(item.flavors) : null,
       extras: { create: extras },
+      complements: complementCreates.length ? { create: complementCreates } : undefined,
     })
   }
 

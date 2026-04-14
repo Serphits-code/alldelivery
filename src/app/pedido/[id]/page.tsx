@@ -33,6 +33,7 @@ interface OrderData {
     totalPrice: number
     product: { name: string }
     extras: { quantity: number; price: number; extra: { name: string } }[]
+    complements: { complement: { name: string } }[]
     flavors: string | null
   }[]
 }
@@ -44,8 +45,8 @@ interface DriverLocation {
 }
 
 const statusSteps = [
-  { key: 'novo',       icon: Package,       label: 'Pedido Recebido' },
-  { key: 'em_preparo', icon: ChefHat,       label: 'Em Preparo' },
+  { key: 'novo',       icon: Package,       label: 'Recebido' },
+  { key: 'em_preparo', icon: ChefHat,       label: 'Preparo' },
   { key: 'em_rota',    icon: Truck,         label: 'Em Rota' },
   { key: 'entregue',   icon: CheckCircle,   label: 'Entregue' },
 ]
@@ -140,12 +141,12 @@ export default function OrderTrackingPage() {
 
           {/* Timeline */}
           {order.status !== 'cancelado' && (
-            <div className="flex items-center justify-between mt-6">
+            <div className="flex items-center justify-between mt-6 gap-0 overflow-hidden">
               {statusSteps.map((step, index) => {
                 const isActive = index <= currentStepIndex
                 const Icon = step.icon
                 return (
-                  <div key={step.key} className="flex flex-col items-center flex-1">
+                  <div key={step.key} className="flex flex-col items-center flex-1 min-w-0">
                     <div className="relative flex items-center justify-center w-full">
                       {index > 0 && (
                         <div className={`absolute left-0 right-1/2 h-0.5 ${isActive ? 'bg-primary-500' : 'bg-gray-200 dark:bg-gray-700'}`} />
@@ -153,11 +154,11 @@ export default function OrderTrackingPage() {
                       {index < statusSteps.length - 1 && (
                         <div className={`absolute left-1/2 right-0 h-0.5 ${index < currentStepIndex ? 'bg-primary-500' : 'bg-gray-200 dark:bg-gray-700'}`} />
                       )}
-                      <div className={`relative z-10 w-10 h-10 rounded-full flex items-center justify-center ${isActive ? 'bg-primary-600 text-white' : 'bg-gray-200 dark:bg-gray-700 text-gray-400 dark:text-gray-500'}`}>
-                        <Icon className="w-5 h-5" />
+                      <div className={`relative z-10 w-8 h-8 sm:w-10 sm:h-10 rounded-full flex items-center justify-center ${isActive ? 'bg-primary-600 text-white' : 'bg-gray-200 dark:bg-gray-700 text-gray-400 dark:text-gray-500'}`}>
+                        <Icon className="w-4 h-4 sm:w-5 sm:h-5" />
                       </div>
                     </div>
-                    <span className={`text-xs mt-2 text-center ${isActive ? 'text-primary-600 font-medium' : 'text-gray-400 dark:text-gray-500'}`}>
+                    <span className={`text-[10px] sm:text-xs mt-1.5 text-center leading-tight ${isActive ? 'text-primary-600 font-medium' : 'text-gray-400 dark:text-gray-500'}`}>
                       {step.label}
                     </span>
                   </div>
@@ -244,6 +245,9 @@ export default function OrderTrackingPage() {
                 {item.extras.map((e, i) => (
                   <p key={i} className="text-xs text-gray-500 dark:text-gray-400 ml-4">+ {e.quantity}x {e.extra.name}</p>
                 ))}
+                {item.complements && item.complements.length > 0 && (
+                  <p className="text-xs text-teal-600 dark:text-teal-400 ml-4">🧩 {item.complements.map((c) => c.complement.name).join(', ')}</p>
+                )}
               </div>
             ))}
           </div>

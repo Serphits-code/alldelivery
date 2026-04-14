@@ -17076,3 +17076,277 @@
 2026-04-14T15:17:15: [Webhook] Event: messages.update | Instance: alldelivery
 2026-04-14T15:22:35: [Webhook] ► Received POST — raw event: messages.update, instance: alldelivery
 2026-04-14T15:22:35: [Webhook] Event: messages.update | Instance: alldelivery
+2026-04-14T15:25:02: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T15:25:02: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T15:25:04: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T15:25:04: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T15:25:07: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T15:25:07: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T15:37:37: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T15:37:37: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T15:37:40: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T15:37:40: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T15:37:42: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T15:37:42: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T15:37:51: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T15:37:51: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T15:38:12: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T15:38:12: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T15:38:17: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T15:38:17: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T15:39:02: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T15:39:02: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T15:41:04:    ▲ Next.js 15.5.12
+2026-04-14T15:41:04:    - Local:        http://localhost:3002
+2026-04-14T15:41:04:    - Network:      http://212.85.1.187:3002
+2026-04-14T15:41:04: 
+2026-04-14T15:41:04:  ✓ Starting...
+2026-04-14T15:41:05:  ✓ Ready in 882ms
+2026-04-14T15:48:27:    ▲ Next.js 15.5.12
+2026-04-14T15:48:27:    - Local:        http://localhost:3002
+2026-04-14T15:48:27:    - Network:      http://212.85.1.187:3002
+2026-04-14T15:48:27: 
+2026-04-14T15:48:27:  ✓ Starting...
+2026-04-14T15:48:28:  ✓ Ready in 971ms
+2026-04-14T15:48:35: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T15:48:35: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T15:48:41: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T15:48:41: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T15:48:51: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T15:48:51: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T15:48:57: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T15:48:57: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T15:51:23: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T15:51:23: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T15:51:23: [Webhook] Message 3EB06F5A80D324DE69A98E | type=text | mediaType=null | hasBase64=false | fromMe=true
+2026-04-14T15:51:23: [Webhook] ► Received POST — raw event: messages.update, instance: alldelivery
+2026-04-14T15:51:23: [Webhook] Event: messages.update | Instance: alldelivery
+2026-04-14T15:51:33: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T15:51:33: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T15:51:33: [Webhook] Message 3EB0C156E9F3A8EC6402EF | type=text | mediaType=null | hasBase64=false | fromMe=true
+2026-04-14T15:51:34: [Webhook] ► Received POST — raw event: messages.update, instance: alldelivery
+2026-04-14T15:51:34: [Webhook] Event: messages.update | Instance: alldelivery
+2026-04-14T15:53:19: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T15:53:19: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T15:53:19: [Webhook] Message 3ABF467B1DC74FC31BC3 | type=audio | mediaType=audio | hasBase64=false | fromMe=false
+2026-04-14T15:53:19: [Webhook] Fetching media for 3ABF467B1DC74FC31BC3 via getBase64FromMediaMessage...
+2026-04-14T15:53:19: [Webhook] Media fetched OK for 3ABF467B1DC74FC31BC3 (audio/ogg; codecs=opus, 79804 chars)
+2026-04-14T15:53:21: [Webhook] ► Received POST — raw event: messages.update, instance: alldelivery
+2026-04-14T15:53:21: [Webhook] Event: messages.update | Instance: alldelivery
+2026-04-14T15:53:22: [Webhook] ► Received POST — raw event: messages.update, instance: alldelivery
+2026-04-14T15:53:22: [Webhook] Event: messages.update | Instance: alldelivery
+2026-04-14T15:53:37: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T15:53:37: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T15:53:37: [Webhook] Message 3EB0ED1CAE9E626B9323F0 | type=text | mediaType=null | hasBase64=false | fromMe=true
+2026-04-14T15:53:38: [Webhook] ► Received POST — raw event: messages.update, instance: alldelivery
+2026-04-14T15:53:38: [Webhook] Event: messages.update | Instance: alldelivery
+2026-04-14T15:53:43:    ▲ Next.js 15.5.12
+2026-04-14T15:53:43:    - Local:        http://localhost:3002
+2026-04-14T15:53:43:    - Network:      http://212.85.1.187:3002
+2026-04-14T15:53:43: 
+2026-04-14T15:53:43:  ✓ Starting...
+2026-04-14T15:53:44:  ✓ Ready in 917ms
+2026-04-14T15:53:44: [Webhook] ► Received POST — raw event: messages.update, instance: alldelivery
+2026-04-14T15:53:44: [Webhook] Event: messages.update | Instance: alldelivery
+2026-04-14T15:53:48: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T15:53:48: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T15:53:48: [Webhook] Message 3EB0D5E1264B2181A23780 | type=text | mediaType=null | hasBase64=false | fromMe=true
+2026-04-14T15:54:09: [Webhook] ► Received POST — raw event: messages.update, instance: alldelivery
+2026-04-14T15:54:09: [Webhook] Event: messages.update | Instance: alldelivery
+2026-04-14T15:54:09: [Webhook] ► Received POST — raw event: messages.update, instance: alldelivery
+2026-04-14T15:54:09: [Webhook] Event: messages.update | Instance: alldelivery
+2026-04-14T15:56:06:    ▲ Next.js 15.5.12
+2026-04-14T15:56:06:    - Local:        http://localhost:3002
+2026-04-14T15:56:06:    - Network:      http://212.85.1.187:3002
+2026-04-14T15:56:06: 
+2026-04-14T15:56:06:  ✓ Starting...
+2026-04-14T15:56:06:  ✓ Ready in 818ms
+2026-04-14T15:57:09: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T15:57:09: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T15:57:21: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T15:57:21: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T15:57:21: [Webhook] Message AC114D2AD716F6328391B58099B5F3EE | type=text | mediaType=null | hasBase64=false | fromMe=true
+2026-04-14T15:57:22: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T15:57:22: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T15:57:22: [Webhook] Message AC2F1AEECD573FFF868D0BA4EEFBD153 | type=image | mediaType=image | hasBase64=false | fromMe=true
+2026-04-14T15:57:22: [Webhook] Fetching media for AC2F1AEECD573FFF868D0BA4EEFBD153 via getBase64FromMediaMessage...
+2026-04-14T15:57:22: [Webhook] Media fetched OK for AC2F1AEECD573FFF868D0BA4EEFBD153 (image/jpeg, 122568 chars)
+2026-04-14T15:57:22: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T15:57:22: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T15:57:22: [Webhook] Message AC6E447861C3BD30E4DA7934F737F5A3 | type=image | mediaType=image | hasBase64=false | fromMe=true
+2026-04-14T15:57:22: [Webhook] Fetching media for AC6E447861C3BD30E4DA7934F737F5A3 via getBase64FromMediaMessage...
+2026-04-14T15:57:22: [Webhook] Media fetched OK for AC6E447861C3BD30E4DA7934F737F5A3 (image/jpeg, 110524 chars)
+2026-04-14T15:57:22: [Webhook] ► Received POST — raw event: messages.update, instance: alldelivery
+2026-04-14T15:57:22: [Webhook] Event: messages.update | Instance: alldelivery
+2026-04-14T15:57:23: [Webhook] ► Received POST — raw event: messages.update, instance: alldelivery
+2026-04-14T15:57:23: [Webhook] Event: messages.update | Instance: alldelivery
+2026-04-14T15:57:23: [Webhook] ► Received POST — raw event: messages.update, instance: alldelivery
+2026-04-14T15:57:23: [Webhook] Event: messages.update | Instance: alldelivery
+2026-04-14T15:58:01:    ▲ Next.js 15.5.12
+2026-04-14T15:58:01:    - Local:        http://localhost:3002
+2026-04-14T15:58:01:    - Network:      http://212.85.1.187:3002
+2026-04-14T15:58:01: 
+2026-04-14T15:58:01:  ✓ Starting...
+2026-04-14T15:58:02:  ✓ Ready in 1332ms
+2026-04-14T15:58:15: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T15:58:15: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T15:59:41: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T15:59:41: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T15:59:42: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T15:59:42: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T16:00:06: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T16:00:06: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T16:00:15: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T16:00:15: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T16:00:18: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T16:00:18: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T16:00:20: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T16:00:20: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T16:00:30: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T16:00:30: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T16:00:52: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T16:00:52: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T16:00:57: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T16:00:57: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T16:01:11: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T16:01:11: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T16:01:16: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T16:01:16: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T16:01:37: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T16:01:37: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T16:01:41: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T16:01:41: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T16:01:41: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T16:01:41: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T16:01:43: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T16:01:43: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T16:02:04: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T16:02:04: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T16:02:13: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T16:02:13: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T16:02:23: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T16:02:23: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T16:02:25: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T16:02:25: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T16:02:30: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T16:02:30: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T16:02:40: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T16:02:40: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T16:02:44: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T16:02:44: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T16:02:52: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T16:02:52: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T16:03:04: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T16:03:04: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T16:03:10: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T16:03:10: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T16:03:14: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T16:03:14: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T16:03:17: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T16:03:17: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T16:03:18: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T16:03:18: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T16:03:23: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T16:03:23: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T16:03:25: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T16:03:25: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T16:03:32: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T16:03:32: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T16:03:42: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T16:03:42: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T16:03:52: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T16:03:52: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T16:04:03: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T16:04:03: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T16:04:12: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T16:04:12: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T16:04:21: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T16:04:21: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T16:05:05: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T16:05:05: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T16:05:16: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T16:05:16: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T16:05:44: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T16:05:44: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T16:05:44: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T16:05:44: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T16:06:00: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T16:06:00: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T16:06:06: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T16:06:06: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T16:06:06:    ▲ Next.js 15.5.12
+2026-04-14T16:06:06:    - Local:        http://localhost:3002
+2026-04-14T16:06:06:    - Network:      http://212.85.1.187:3002
+2026-04-14T16:06:06: 
+2026-04-14T16:06:06:  ✓ Starting...
+2026-04-14T16:06:07:  ✓ Ready in 864ms
+2026-04-14T16:06:11: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T16:06:11: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T16:06:17: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T16:06:17: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T16:06:19: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T16:06:19: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T16:06:26: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T16:06:26: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T16:06:29: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T16:06:29: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T16:06:32: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T16:06:32: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T16:06:34: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T16:06:34: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T16:06:40: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T16:06:40: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T16:06:44: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T16:06:44: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T16:06:56: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T16:06:56: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T16:07:49: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T16:07:49: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T16:08:18: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T16:08:18: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T16:08:20: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T16:08:20: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T16:08:40: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T16:08:40: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T16:08:50: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T16:08:50: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T16:08:50: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T16:08:50: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T16:08:58:    ▲ Next.js 15.5.12
+2026-04-14T16:08:58:    - Local:        http://localhost:3002
+2026-04-14T16:08:58:    - Network:      http://212.85.1.187:3002
+2026-04-14T16:08:58: 
+2026-04-14T16:08:58:  ✓ Starting...
+2026-04-14T16:08:59:  ✓ Ready in 828ms
+2026-04-14T16:09:02: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T16:09:02: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T16:09:04: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T16:09:04: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T16:09:09: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T16:09:09: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T16:09:31: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T16:09:31: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T16:10:21: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T16:10:21: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T16:10:27: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T16:10:27: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T16:10:30: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T16:10:30: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T16:10:39: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T16:10:39: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T16:10:45: [Webhook] ► Received POST — raw event: messages.update, instance: alldelivery
+2026-04-14T16:10:45: [Webhook] Event: messages.update | Instance: alldelivery
+2026-04-14T16:10:45: [Webhook] ► Received POST — raw event: messages.update, instance: alldelivery
+2026-04-14T16:10:45: [Webhook] Event: messages.update | Instance: alldelivery
+2026-04-14T16:10:51: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T16:10:51: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T16:10:51: [Webhook] Message ACF0F8990754392C8D596A5CAE5B344F | type=text | mediaType=null | hasBase64=false | fromMe=false
+2026-04-14T16:10:53: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T16:10:53: [Webhook] Event: messages.upsert | Instance: alldelivery
+2026-04-14T16:10:53: [Webhook] Message AC48C60BA0D2DDB4DD503411E3961234 | type=text | mediaType=null | hasBase64=false | fromMe=false
+2026-04-14T16:12:17: [Webhook] ► Received POST — raw event: messages.update, instance: alldelivery
+2026-04-14T16:12:17: [Webhook] Event: messages.update | Instance: alldelivery
+2026-04-14T16:12:17: [Webhook] ► Received POST — raw event: messages.update, instance: alldelivery
+2026-04-14T16:12:17: [Webhook] Event: messages.update | Instance: alldelivery
+2026-04-14T16:14:45: [Webhook] ► Received POST — raw event: messages.upsert, instance: alldelivery
+2026-04-14T16:14:45: [Webhook] Event: messages.upsert | Instance: alldelivery

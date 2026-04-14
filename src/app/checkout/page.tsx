@@ -293,6 +293,7 @@ export default function CheckoutPage() {
             observations: item.observations,
             extras: item.extras.map((e) => ({ extraId: e.extraId, quantity: e.quantity })),
             flavors: item.flavors?.map((f) => f.name) || [],
+            complements: item.complements || [],
           })),
         }),
       })
@@ -897,6 +898,9 @@ export default function CheckoutPage() {
                         <span className="text-gray-600 dark:text-gray-400">{item.quantity}x {item.name}</span>
                         {item.flavors && item.flavors.length > 0 && (
                           <p className="text-xs text-purple-600 dark:text-purple-400">Sabores: {item.flavors.map((f) => f.name).join(', ')}</p>
+                        )}
+                        {item.complements && item.complements.length > 0 && (
+                          <p className="text-xs text-teal-600 dark:text-teal-400">Complementos: {item.complements.join(', ')}</p>
                         )}
                       </div>
                       <span className="text-gray-900 dark:text-gray-100">{formatCurrency((item.price + extrasTotal) * item.quantity)}</span>

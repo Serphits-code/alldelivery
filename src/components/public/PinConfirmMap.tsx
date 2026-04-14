@@ -53,9 +53,9 @@ export default function PinConfirmMap({ lat, lng, onConfirm, onBack, confirming,
 
       const map = L.map(containerRef.current).setView([latRef.current, lngRef.current], 17)
 
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-      }).addTo(map)
+      // Satellite tiles: Google hybrid → Esri fallback
+      const { addSatelliteTiles } = await import('@/lib/map-tiles')
+      addSatelliteTiles(map, L)
 
       // Ícone personalizado vermelho para o pin de entrega
       const icon = L.divIcon({

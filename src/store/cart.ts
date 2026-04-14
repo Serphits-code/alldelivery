@@ -23,6 +23,7 @@ export interface CartItem {
   observations: string
   extras: CartItemExtra[]
   flavors: CartItemFlavor[]
+  complements: string[]
 }
 
 interface CartStore {
@@ -35,7 +36,7 @@ interface CartStore {
   getSubtotal: () => number
 }
 
-function generateCartKey(productId: string, extras: CartItemExtra[], observations: string, flavors: CartItemFlavor[]): string {
+function generateCartKey(productId: string, extras: CartItemExtra[], observations: string, flavors: CartItemFlavor[], complements: string[]): string {
   const extrasKey = extras
     .map((e) => `${e.extraId}:${e.quantity}`)
     .sort()
@@ -44,7 +45,8 @@ function generateCartKey(productId: string, extras: CartItemExtra[], observation
     .map((f) => f.name)
     .sort()
     .join('|')
-  return `${productId}-${extrasKey}-${flavorsKey}-${observations}`
+  const complementsKey = [...complements].sort().join('|')
+  return `${productId}-${extrasKey}-${flavorsKey}-${complementsKey}-${observations}`
 }
 
 export const useCartStore = create<CartStore>()(
@@ -53,7 +55,7 @@ export const useCartStore = create<CartStore>()(
       items: [],
 
       addItem: (item) => {
-        const cartKey = generateCartKey(item.productId, item.extras, item.observations, item.flavors)
+        const cartKey = generateCartKey(item.productId, item.extras, item.observations, item.flavors, item.complements || [])
         set((state) => {
           const existing = state.items.find((i) => i.cartKey === cartKey)
           if (existing) {

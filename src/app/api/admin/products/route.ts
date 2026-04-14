@@ -14,6 +14,7 @@ export async function GET(req: NextRequest) {
       category: { select: { id: true, name: true } },
       ingredients: { include: { ingredient: true } },
       extras: { include: { extra: true } },
+      complements: { include: { complement: true } },
       flavors: true,
     },
     orderBy: { name: 'asc' },
@@ -40,6 +41,7 @@ export async function POST(req: NextRequest) {
       flavors,
       ingredientIds,
       extraIds,
+      complementIds,
     } = body
 
     const product = await prisma.product.create({
@@ -60,6 +62,9 @@ export async function POST(req: NextRequest) {
           : undefined,
         extras: extraIds?.length
           ? { create: extraIds.map((id: string) => ({ extraId: id })) }
+          : undefined,
+        complements: complementIds?.length
+          ? { create: complementIds.map((id: string) => ({ complementId: id })) }
           : undefined,
         flavors: flavors?.length
           ? { create: flavors.map((f: { name: string; price?: number }) => ({ name: f.name, price: f.price ?? null })) }

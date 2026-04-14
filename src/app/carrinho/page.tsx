@@ -91,6 +91,15 @@ export default function CartPage() {
                       </div>
                     )}
 
+                    {/* Complements */}
+                    {item.complements && item.complements.length > 0 && (
+                      <div className="mt-1">
+                        <p className="text-xs text-teal-600 dark:text-teal-400">
+                          Complementos: {item.complements.join(', ')}
+                        </p>
+                      </div>
+                    )}
+
                     {/* Observations */}
                     {item.observations && (
                       <p className="text-xs text-gray-400 dark:text-gray-500 italic mt-1">
