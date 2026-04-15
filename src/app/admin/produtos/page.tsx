@@ -39,6 +39,7 @@ export default function ProductsPage() {
   const [hasExtras, setHasExtras] = useState(false)
   const [imageFile, setImageFile] = useState<File | null>(null)
   const [imagePreview, setImagePreview] = useState<string | null>(null)
+  const [imageRemoved, setImageRemoved] = useState(false)
   const [selectedIngredients, setSelectedIngredients] = useState<string[]>([])
   const [selectedExtras, setSelectedExtras] = useState<string[]>([])
   const [selectedComplements, setSelectedComplements] = useState<string[]>([])
@@ -86,6 +87,7 @@ export default function ProductsPage() {
     setHasExtras(false)
     setImageFile(null)
     setImagePreview(null)
+    setImageRemoved(false)
     setSelectedIngredients([])
     setSelectedExtras([])
     setSelectedComplements([])
@@ -111,6 +113,7 @@ export default function ProductsPage() {
       setFeatured(full.featured)
       setHasExtras(full.hasExtras)
       setImagePreview(full.image)
+      setImageRemoved(false)
       setSelectedIngredients(full.ingredients?.map((i: any) => i.ingredientId) || [])
       setSelectedExtras(full.extras?.map((e: any) => e.extraId) || [])
       setSelectedComplements(full.complements?.map((c: any) => c.complementId) || [])
@@ -125,7 +128,7 @@ export default function ProductsPage() {
     e.preventDefault()
     try {
       // 1. Upload image first if a new file was selected
-      let imageUrl: string | undefined = editing?.image ?? undefined
+      let imageUrl: string | null | undefined = imageRemoved ? null : (editing?.image ?? undefined)
       if (imageFile) {
         const fd = new FormData()
         fd.append('file', imageFile)
@@ -270,8 +273,15 @@ export default function ProductsPage() {
                 <p className="text-xs text-gray-400 dark:text-gray-500 mb-1.5">Qualquer formato — será convertida automaticamente para WebP</p>
                 <input type="file" accept="image/*" onChange={handleImageChange} className="input" />
                 {imagePreview && (
-                  <div className="mt-2 w-32 h-32 rounded-lg overflow-hidden bg-gray-100 dark:bg-gray-800">
+                  <div className="mt-2 w-32 h-32 rounded-lg overflow-hidden bg-gray-100 dark:bg-gray-800 relative group">
                     <img src={imagePreview} alt="Preview" className="w-full h-full object-cover" />
+                    <button
+                      type="button"
+                      onClick={() => { setImagePreview(null); setImageFile(null); setImageRemoved(true) }}
+                      className="absolute top-1 right-1 w-6 h-6 bg-red-600 hover:bg-red-700 text-white rounded-full flex items-center justify-center text-xs font-bold shadow-md opacity-80 group-hover:opacity-100 transition-opacity"
+                    >
+                      ✕
+                    </button>
                   </div>
                 )}
               </div>

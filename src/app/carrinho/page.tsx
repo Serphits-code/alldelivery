@@ -1,16 +1,82 @@
 'use client'
 
-import { Minus, Plus, Trash2, ArrowLeft, ShoppingBag } from 'lucide-react'
+import { useState, useEffect } from 'react'
+import { Minus, Plus, Trash2, ArrowLeft, ShoppingBag, Bell, BellOff } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useCartStore } from '@/store/cart'
 import { PublicLayout } from '@/components/public/public-layout'
 import { formatCurrency } from '@/lib/utils'
 
+const VAPID_PUBLIC_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY!
+
+function urlBase64ToUint8Array(base64String: string) {
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4)
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/')
+  const raw = atob(base64)
+  const arr = new Uint8Array(raw.length)
+  for (let i = 0; i < raw.length; i++) arr[i] = raw.charCodeAt(i)
+  return arr
+}
+
 export default function CartPage() {
   const router = useRouter()
   const { items, updateQuantity, removeItem, clearCart, getSubtotal } = useCartStore()
   const subtotal = getSubtotal()
+
+  const [deliveryOpen, setDeliveryOpen] = useState<boolean | null>(null)
+  const [subscribed, setSubscribed] = useState(false)
+  const [subscribing, setSubscribing] = useState(false)
+
+  // Check delivery status
+  useEffect(() => {
+    fetch('/api/public/delivery-status')
+      .then((r) => r.json())
+      .then((d) => setDeliveryOpen(d.open))
+      .catch(() => setDeliveryOpen(true)) // fallback: allow checkout
+  }, [])
+
+  async function handleNotifyMe() {
+    if (subscribing) return
+    setSubscribing(true)
+    try {
+      if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+        alert('Seu navegador não suporta notificações push.')
+        return
+      }
+
+      const permission = await Notification.requestPermission()
+      if (permission !== 'granted') {
+        alert('Você precisa permitir as notificações para ser avisado.')
+        return
+      }
+
+      const reg = await navigator.serviceWorker.register('/sw.js')
+      await navigator.serviceWorker.ready
+
+      const sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
+      })
+
+      const subJson = sub.toJSON()
+      await fetch('/api/public/push-subscribe', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          endpoint: subJson.endpoint,
+          keys: subJson.keys,
+        }),
+      })
+
+      setSubscribed(true)
+    } catch (err) {
+      console.error('Push subscription error:', err)
+      alert('Não foi possível ativar as notificações. Tente novamente.')
+    } finally {
+      setSubscribing(false)
+    }
+  }
 
   if (items.length === 0) {
     return (
@@ -158,13 +224,44 @@ export default function CartPage() {
           </p>
         </div>
 
-        {/* Checkout button */}
-        <Link
-          href="/checkout"
-          className="btn-primary w-full mt-4 py-3 text-base"
-        >
-          Finalizar Pedido
-        </Link>
+        {/* Checkout button or notify */}
+        {deliveryOpen === false ? (
+          <div className="mt-4 space-y-3">
+            <div className="bg-red-50 dark:bg-red-900/30 border border-red-200 dark:border-red-800 rounded-xl p-4 text-center">
+              <p className="text-red-700 dark:text-red-300 font-semibold">
+                🔒 Delivery fechado no momento
+              </p>
+              <p className="text-sm text-red-600 dark:text-red-400 mt-1">
+                Não é possível finalizar o pedido agora
+              </p>
+            </div>
+
+            {subscribed ? (
+              <div className="flex items-center justify-center gap-2 py-3 px-4 bg-green-50 dark:bg-green-900/30 border border-green-200 dark:border-green-800 rounded-xl">
+                <BellOff className="w-5 h-5 text-green-600 dark:text-green-400" />
+                <span className="text-green-700 dark:text-green-300 font-medium">
+                  ✅ Você será notificado quando abrir!
+                </span>
+              </div>
+            ) : (
+              <button
+                onClick={handleNotifyMe}
+                disabled={subscribing}
+                className="w-full flex items-center justify-center gap-2 py-3 px-4 bg-amber-500 hover:bg-amber-600 disabled:bg-amber-400 text-white font-semibold rounded-xl transition-colors"
+              >
+                <Bell className="w-5 h-5" />
+                {subscribing ? 'Ativando...' : '🔔 Me notifique quando abrir'}
+              </button>
+            )}
+          </div>
+        ) : (
+          <Link
+            href="/checkout"
+            className="btn-primary w-full mt-4 py-3 text-base"
+          >
+            Finalizar Pedido
+          </Link>
+        )}
       </div>
     </PublicLayout>
   )

@@ -6,7 +6,7 @@ import dynamic from 'next/dynamic'
 import toast from 'react-hot-toast'
 import {
   ArrowLeft, ArrowRight, MapPin, CreditCard, Navigation,
-  PenLine, Clock, X, ChevronRight, Phone, User
+  PenLine, Clock, X, ChevronRight, Phone, User, Store, Truck
 } from 'lucide-react'
 import { useCartStore } from '@/store/cart'
 import { useOrderHistoryStore } from '@/store/order-history'
@@ -27,12 +27,14 @@ function formatPhone(value: string): string {
 }
 
 // Estágios do checkout
-// 'identify' → telefone + identificação do cliente
-// 'address'  → seleção/formulário de endereço
-// 'pin'      → mapa com pin arrastável para confirmar localização exata
-// 'payment'  → pagamento + resumo (sem nome/telefone)
-type Stage = 'identify' | 'address' | 'pin' | 'payment'
+// 'orderType' → retirada ou entrega
+// 'identify'  → telefone + identificação do cliente
+// 'address'   → seleção/formulário de endereço
+// 'pin'       → mapa com pin arrastável para confirmar localização exata
+// 'payment'   → pagamento + resumo (sem nome/telefone)
+type Stage = 'orderType' | 'identify' | 'address' | 'pin' | 'payment'
 type AddressMode = 'select' | 'gps' | 'manual'
+type OrderTypeChoice = 'delivery' | 'retirada'
 
 interface LookedUpAddress {
   address: string
@@ -49,7 +51,8 @@ export default function CheckoutPage() {
   const { addresses: savedAddresses, saveAddress } = useAddressHistoryStore()
   const customerProfile = useCustomerProfileStore()
 
-  const [stage, setStage] = useState<Stage>('identify')
+  const [stage, setStage] = useState<Stage>('orderType')
+  const [orderType, setOrderType] = useState<OrderTypeChoice>('delivery')
   const [addressMode, setAddressMode] = useState<AddressMode>('select')
   const [loading, setLoading] = useState(false)
   const [pinLoading, setPinLoading] = useState(false)
@@ -138,7 +141,7 @@ export default function CheckoutPage() {
     }
   }, [customerProfile.phone, customerProfile.name, doPhoneLookup])
 
-  // ── Avançar da identificação para endereço ────────────────────────────────
+  // ── Avançar da identificação ────────────────────────────────────────────────
   const handleIdentifyContinue = () => {
     const digits = phone.replace(/\D/g, '')
     if (digits.length < 10) {
@@ -150,7 +153,11 @@ export default function CheckoutPage() {
       return
     }
     customerProfile.setProfile(digits, name.trim())
-    setStage('address')
+    if (orderType === 'retirada') {
+      setStage('payment')
+    } else {
+      setStage('address')
+    }
   }
 
   // ── GPS: pegar localização atual ──────────────────────────────────────────
@@ -211,7 +218,7 @@ export default function CheckoutPage() {
   }
 
   const subtotal = getSubtotal()
-  const deliveryFee = deliveryZone?.fee ?? 0
+  const deliveryFee = orderType === 'retirada' ? 0 : (deliveryZone?.fee ?? 0)
   const total = subtotal + deliveryFee
 
   if (items.length === 0) {
@@ -277,14 +284,15 @@ export default function CheckoutPage() {
         body: JSON.stringify({
           customerName: name,
           customerPhone: phone.replace(/\D/g, ''),
-          customerAddress: address,
-          addressNumber,
-          reference,
+          customerAddress: orderType === 'retirada' ? '' : address,
+          addressNumber: orderType === 'retirada' ? '' : addressNumber,
+          reference: orderType === 'retirada' ? '' : reference,
           observations,
-          latitude,
-          longitude,
-          deliveryZoneId: deliveryZone?.id,
+          latitude: orderType === 'retirada' ? null : latitude,
+          longitude: orderType === 'retirada' ? null : longitude,
+          deliveryZoneId: orderType === 'retirada' ? null : deliveryZone?.id,
           deliveryFee,
+          type: orderType,
           paymentMethod,
           changeFor: paymentMethod === 'dinheiro' && changeFor ? parseFloat(changeFor) : null,
           items: items.map((item) => ({
@@ -325,12 +333,26 @@ export default function CheckoutPage() {
   }
 
   // ── Steps indicator ───────────────────────────────────────────────────────
-  const stepNum = stage === 'identify' ? 1 : stage === 'payment' ? 3 : 2
-  const stepLabels = [
-    { n: 1, label: 'Identificação' },
-    { n: 2, label: 'Endereço' },
-    { n: 3, label: 'Pagamento' },
-  ]
+  const stepLabels = orderType === 'retirada'
+    ? [
+        { n: 1, label: 'Tipo' },
+        { n: 2, label: 'Identificação' },
+        { n: 3, label: 'Pagamento' },
+      ]
+    : [
+        { n: 1, label: 'Tipo' },
+        { n: 2, label: 'Identificação' },
+        { n: 3, label: 'Endereço' },
+        { n: 4, label: 'Pagamento' },
+      ]
+
+  const stepNum = (() => {
+    if (stage === 'orderType') return 1
+    if (stage === 'identify') return 2
+    if (stage === 'address' || stage === 'pin') return 3
+    // payment
+    return orderType === 'retirada' ? 3 : 4
+  })()
 
   // Merge endereços: server (DB) + localStorage, sem duplicatas
   const allAddresses = (() => {
@@ -353,7 +375,8 @@ export default function CheckoutPage() {
         {/* Voltar */}
         <button
           onClick={() => {
-            if (stage === 'identify') { router.back(); return }
+            if (stage === 'orderType') { router.back(); return }
+            if (stage === 'identify') { setStage('orderType'); return }
             if (stage === 'address') {
               if (addressMode !== 'select') { setAddressMode('select'); return }
               setStage('identify')
@@ -367,16 +390,21 @@ export default function CheckoutPage() {
               }
               return
             }
-            if (stage === 'payment') { setStage('pin'); return }
+            if (stage === 'payment') {
+              if (orderType === 'retirada') { setStage('identify'); return }
+              setStage('pin')
+              return
+            }
           }}
           className="flex items-center gap-2 text-gray-600 dark:text-gray-400 hover:text-primary-600 mb-4 transition-colors"
         >
           <ArrowLeft className="w-5 h-5" />
           <span>
-            {stage === 'identify' ? 'Voltar ao carrinho'
+            {stage === 'orderType' ? 'Voltar ao carrinho'
+              : stage === 'identify' ? 'Voltar'
               : stage === 'address' ? 'Voltar'
               : stage === 'pin' ? (fromGPS ? 'Refazer GPS' : 'Editar endereço')
-              : 'Ajustar localização'}
+              : orderType === 'retirada' ? 'Voltar' : 'Ajustar localização'}
           </span>
         </button>
 
@@ -398,6 +426,46 @@ export default function CheckoutPage() {
             </div>
           ))}
         </div>
+
+        {/* ═════════════════════════════════════════════════════════════════
+            ESTÁGIO 0: TIPO DO PEDIDO (entrega ou retirada)
+        ═════════════════════════════════════════════════════════════════ */}
+        {stage === 'orderType' && (
+          <div className="space-y-4">
+            <div className="card">
+              <h2 className="text-lg font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2 mb-4">
+                <Store className="w-5 h-5 text-primary-600" />
+                Como você quer receber?
+              </h2>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <button
+                  onClick={() => { setOrderType('delivery'); setStage('identify') }}
+                  className="flex items-center gap-4 p-5 rounded-xl border-2 border-dashed border-primary-300 dark:border-primary-700 bg-primary-50 dark:bg-gray-800 hover:bg-primary-100 dark:hover:bg-gray-700 hover:border-primary-500 transition-colors text-left"
+                >
+                  <div className="w-12 h-12 rounded-full bg-primary-600 flex items-center justify-center shrink-0">
+                    <Truck className="w-6 h-6 text-white" />
+                  </div>
+                  <div>
+                    <p className="text-base font-bold text-primary-700 dark:text-primary-300">Entrega</p>
+                    <p className="text-sm text-primary-500 dark:text-primary-400">Receber no meu endereço</p>
+                  </div>
+                </button>
+                <button
+                  onClick={() => { setOrderType('retirada'); setStage('identify') }}
+                  className="flex items-center gap-4 p-5 rounded-xl border-2 border-dashed border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-800/80 hover:bg-gray-100 dark:hover:bg-gray-700 hover:border-gray-400 transition-colors text-left"
+                >
+                  <div className="w-12 h-12 rounded-full bg-gray-600 dark:bg-gray-500 flex items-center justify-center shrink-0">
+                    <Store className="w-6 h-6 text-white" />
+                  </div>
+                  <div>
+                    <p className="text-base font-bold text-gray-700 dark:text-gray-200">Retirada</p>
+                    <p className="text-sm text-gray-500 dark:text-gray-400">Vou buscar no local</p>
+                  </div>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* ═════════════════════════════════════════════════════════════════
             ESTÁGIO 1: IDENTIFICAÇÃO (telefone → lookup → nome)
@@ -458,7 +526,7 @@ export default function CheckoutPage() {
                 {/* Cliente retornante — boas-vindas */}
                 {lookupDone && isReturning && (
                   <>
-                    <div className="bg-primary-50 dark:bg-primary-600/20 border border-primary-200 dark:border-primary-500/40 rounded-xl px-4 py-3">
+                    <div className="bg-primary-50 dark:bg-gray-800 border border-primary-200 dark:border-primary-700 rounded-xl px-4 py-3">
                       <p className="text-sm font-semibold text-primary-700 dark:text-white">
                         Estávamos te esperando, {name}! 👋
                       </p>
@@ -540,7 +608,7 @@ export default function CheckoutPage() {
                         <button
                           key={i}
                           onClick={() => handleSelectSavedAddress(saved)}
-                          className="w-full flex items-start gap-3 p-3 rounded-lg border border-gray-200 dark:border-gray-700 hover:border-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/30 transition-colors text-left group"
+                          className="w-full flex items-start gap-3 p-3 rounded-lg border border-gray-200 dark:border-gray-700 hover:border-primary-400 hover:bg-primary-50 dark:hover:bg-gray-800 transition-colors text-left group"
                         >
                           <MapPin className="w-4 h-4 text-gray-400 dark:text-gray-500 group-hover:text-primary-500 mt-0.5 shrink-0" />
                           <div className="flex-1 min-w-0">
@@ -566,7 +634,7 @@ export default function CheckoutPage() {
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <button
                       onClick={handleUseGPS}
-                      className="flex items-center gap-3 p-4 rounded-xl border-2 border-dashed border-primary-300 dark:border-primary-600 bg-primary-50 dark:bg-primary-900/30 hover:bg-primary-100 dark:hover:bg-primary-900/50 hover:border-primary-500 transition-colors text-left"
+                      className="flex items-center gap-3 p-4 rounded-xl border-2 border-dashed border-primary-300 dark:border-primary-700 bg-primary-50 dark:bg-gray-800 hover:bg-primary-100 dark:hover:bg-gray-700 hover:border-primary-500 transition-colors text-left"
                     >
                       <div className="w-10 h-10 rounded-full bg-primary-600 flex items-center justify-center shrink-0">
                         <Navigation className="w-5 h-5 text-white" />
@@ -815,23 +883,36 @@ export default function CheckoutPage() {
                 <button onClick={() => setStage('identify')}
                   className="text-xs text-primary-600 hover:underline shrink-0">Alterar</button>
               </div>
-              <div className="flex items-start gap-2">
-                <MapPin className="w-4 h-4 text-primary-600 mt-0.5 shrink-0" />
-                <div className="text-sm flex-1">
-                  <p className="font-medium text-gray-800 dark:text-gray-200">
-                    {address}{addressNumber ? `, ${addressNumber}` : ''}
-                    {reference ? ` — ${reference}` : ''}
-                  </p>
-                  {deliveryZone && (
-                    <p className="text-gray-500 dark:text-gray-400 mt-0.5">
-                      Zona <span className="font-medium text-gray-700 dark:text-gray-300">{deliveryZone.name}</span>
-                      {' • '}Taxa {formatCurrency(deliveryZone.fee)}
-                    </p>
-                  )}
+
+              {orderType === 'retirada' ? (
+                <div className="flex items-start gap-2">
+                  <Store className="w-4 h-4 text-amber-600 mt-0.5 shrink-0" />
+                  <div className="text-sm flex-1">
+                    <p className="font-medium text-amber-700 dark:text-amber-300">📦 Retirada no local</p>
+                    <p className="text-gray-500 dark:text-gray-400 text-xs mt-0.5">Sem taxa de entrega</p>
+                  </div>
+                  <button onClick={() => setStage('orderType')}
+                    className="text-xs text-primary-600 hover:underline shrink-0">Alterar</button>
                 </div>
-                <button onClick={() => setStage('pin')}
-                  className="text-xs text-primary-600 hover:underline shrink-0">Alterar</button>
-              </div>
+              ) : (
+                <div className="flex items-start gap-2">
+                  <MapPin className="w-4 h-4 text-primary-600 mt-0.5 shrink-0" />
+                  <div className="text-sm flex-1">
+                    <p className="font-medium text-gray-800 dark:text-gray-200">
+                      {address}{addressNumber ? `, ${addressNumber}` : ''}
+                      {reference ? ` — ${reference}` : ''}
+                    </p>
+                    {deliveryZone && (
+                      <p className="text-gray-500 dark:text-gray-400 mt-0.5">
+                        Zona <span className="font-medium text-gray-700 dark:text-gray-300">{deliveryZone.name}</span>
+                        {' • '}Taxa {formatCurrency(deliveryZone.fee)}
+                      </p>
+                    )}
+                  </div>
+                  <button onClick={() => setStage('pin')}
+                    className="text-xs text-primary-600 hover:underline shrink-0">Alterar</button>
+                </div>
+              )}
             </div>
 
             <div className="card">
@@ -857,7 +938,7 @@ export default function CheckoutPage() {
                       <button key={m.value} onClick={() => setPaymentMethod(m.value)}
                         className={`p-3 rounded-lg border text-sm font-medium transition-colors ${
                           paymentMethod === m.value
-                            ? 'border-primary-600 bg-primary-50 dark:bg-primary-900/30 text-primary-700 dark:text-primary-300'
+                            ? 'border-primary-600 bg-primary-50 dark:bg-gray-800 text-primary-700 dark:text-primary-300'
                             : 'border-gray-200 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800'
                         }`}>
                         {m.label}
@@ -909,7 +990,9 @@ export default function CheckoutPage() {
                 })}
                 <div className="border-t dark:border-gray-700 pt-2 mt-2 space-y-1">
                   <div className="flex justify-between"><span className="text-gray-600 dark:text-gray-400">Subtotal</span><span className="dark:text-gray-200">{formatCurrency(subtotal)}</span></div>
-                  <div className="flex justify-between"><span className="text-gray-600 dark:text-gray-400">Taxa de entrega</span><span className="dark:text-gray-200">{formatCurrency(deliveryFee)}</span></div>
+                  {orderType !== 'retirada' && (
+                    <div className="flex justify-between"><span className="text-gray-600 dark:text-gray-400">Taxa de entrega</span><span className="dark:text-gray-200">{formatCurrency(deliveryFee)}</span></div>
+                  )}
                   <div className="flex justify-between font-bold text-lg mt-1 text-gray-900 dark:text-gray-100">
                     <span>Total</span>
                     <span className="text-primary-600">{formatCurrency(total)}</span>

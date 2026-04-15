@@ -31,22 +31,53 @@ interface Props {
 
 export function FeaturedCarousel({ products }: Props) {
   const [currentIndex, setCurrentIndex] = useState(0)
+  const [exitClone, setExitClone] = useState<{ product: Product; dir: number } | null>(null)
+  const [exitPhase, setExitPhase] = useState<'out' | 'sliding-out' | 'sliding-in'>('out')
   const [isDragging, setIsDragging] = useState(false)
   const [startX, setStartX] = useState(0)
   const [deltaX, setDeltaX] = useState(0)
   const containerRef = useRef<HTMLDivElement>(null)
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  const exitTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const wasDragged = useRef(false)
 
   const count = products.length
   if (count === 0) return null
 
-  const goTo = useCallback((index: number) => {
-    setCurrentIndex(((index % count) + count) % count)
-  }, [count])
+  const maxVisible = Math.min(count, 3)
+  const step = 8
 
-  const next = useCallback(() => goTo(currentIndex + 1), [currentIndex, goTo])
-  const prev = useCallback(() => goTo(currentIndex - 1), [currentIndex, goTo])
+  const goTo = useCallback((index: number, dir?: number) => {
+    const newIndex = ((index % count) + count) % count
+    const exitProduct = products[currentIndex]
+    const exitDirection = dir ?? (newIndex > currentIndex ? -1 : 1)
+
+    // Phase 1: clone slides out from front position
+    setExitClone({ product: exitProduct, dir: exitDirection })
+    setExitPhase('out')
+    setCurrentIndex(newIndex)
+
+    if (exitTimeoutRef.current) clearTimeout(exitTimeoutRef.current)
+
+    // Trigger slide-out animation after layout
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        setExitPhase('sliding-out')
+      })
+    })
+
+    // Phase 2: after slide-out completes, slide back into the back of deck
+    exitTimeoutRef.current = setTimeout(() => {
+      setExitPhase('sliding-in')
+      // Phase 3: cleanup
+      exitTimeoutRef.current = setTimeout(() => {
+        setExitClone(null)
+      }, 400)
+    }, 350)
+  }, [count, currentIndex, products])
+
+  const next = useCallback(() => goTo(currentIndex + 1, -1), [currentIndex, goTo])
+  const prev = useCallback(() => goTo(currentIndex - 1, 1), [currentIndex, goTo])
 
   const resetTimer = useCallback(() => {
     if (timerRef.current) clearInterval(timerRef.current)
@@ -57,7 +88,10 @@ export function FeaturedCarousel({ products }: Props) {
 
   useEffect(() => {
     resetTimer()
-    return () => { if (timerRef.current) clearInterval(timerRef.current) }
+    return () => {
+      if (timerRef.current) clearInterval(timerRef.current)
+      if (exitTimeoutRef.current) clearTimeout(exitTimeoutRef.current)
+    }
   }, [resetTimer])
 
   const handleDragStart = (clientX: number) => {
@@ -104,12 +138,42 @@ export function FeaturedCarousel({ products }: Props) {
     return formatCurrency(product.price)
   }
 
+  const renderCardContent = (product: Product) => (
+    <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-700 overflow-hidden shadow-sm hover:shadow-md transition-shadow">
+      <div className="flex">
+        <div className="w-36 h-36 sm:w-44 sm:h-44 relative bg-gray-100 dark:bg-gray-800 flex-shrink-0">
+          <span className="absolute top-2 left-2 z-10 bg-primary-600 text-white text-[10px] font-semibold px-2 py-0.5 rounded-md shadow-sm flex items-center gap-1">
+            <Star className="w-3 h-3 fill-white" /> Destaque
+          </span>
+          {product.type === 'variavel' && (
+            <span className="absolute top-2 right-2 z-10 bg-purple-600 text-white text-[10px] font-semibold px-1.5 py-0.5 rounded-md shadow-sm">
+              Múltipla escolha
+            </span>
+          )}
+          {product.image ? (
+            <img src={product.image} alt={product.name} className="absolute inset-0 w-full h-full object-contain" draggable={false} />
+          ) : (
+            <div className="w-full h-full flex items-center justify-center text-gray-400">
+              <span className="text-5xl">🍔</span>
+            </div>
+          )}
+        </div>
+        <div className="flex-1 p-4 flex flex-col justify-center min-w-0">
+          <span className="text-xs text-primary-600 font-medium">{product.category.name}</span>
+          <h3 className="font-semibold text-gray-900 dark:text-gray-100 text-base sm:text-lg mt-0.5 line-clamp-2">{product.name}</h3>
+          {product.description && (
+            <p className="text-xs text-gray-500 dark:text-gray-400 mt-1 line-clamp-2">{product.description}</p>
+          )}
+          <p className="text-primary-600 font-bold text-lg mt-2">{getPrice(product)}</p>
+        </div>
+      </div>
+    </div>
+  )
+
   // Cascade stack like a deck of cards:
   // Back card (offset 2): position (0, 0) — top-left, lowest z
   // Mid card  (offset 1): position (step, step) — shifted right+down
   // Front card (offset 0): position (2*step, 2*step) — most right+down, highest z, draggable
-  const maxVisible = Math.min(count, 3)
-  const step = 8
 
   return (
     <div className="mb-8">
@@ -136,9 +200,46 @@ export function FeaturedCarousel({ products }: Props) {
       >
         {/* Fixed height container - all cards are absolute inside */}
         <div className="relative" style={{ height: `${176 + (maxVisible - 1) * step}px` }}>
-          {/* Render back-to-front so DOM order matches visual order */}
+          {/* Exit clone: slides out from front, then slides back into the back of deck */}
+          {exitClone && (() => {
+            const frontX = (maxVisible - 1) * step
+            const frontY = (maxVisible - 1) * step
+
+            let tx: number, ty: number, opacity: number, trans: string
+            if (exitPhase === 'out') {
+              // Starting position: front of cascade (no transition yet)
+              tx = frontX; ty = frontY; opacity = 1
+              trans = 'none'
+            } else if (exitPhase === 'sliding-out') {
+              // Slide off screen to the side
+              tx = exitClone.dir * 350; ty = frontY; opacity = 0
+              trans = 'transform 0.35s ease-in, opacity 0.35s ease-in'
+            } else {
+              // sliding-in: come from the opposite edge into back position (0,0)
+              tx = 0; ty = 0; opacity = 1
+              trans = 'transform 0.35s ease-out, opacity 0.35s ease-out'
+            }
+
+            return (
+              <div
+                key={`exit-${exitClone.product.id}`}
+                className="absolute top-0 block pointer-events-none"
+                style={{
+                  left: 0,
+                  right: `${(maxVisible - 1) * step}px`,
+                  zIndex: exitPhase === 'sliding-in' ? 1 : 40,
+                  transform: `translate(${tx}px, ${ty}px)`,
+                  opacity,
+                  transition: trans,
+                }}
+              >
+                {renderCardContent(exitClone.product)}
+              </div>
+            )
+          })()}
+
+          {/* Cascade cards - render back-to-front */}
           {(() => {
-            // Build array of [productIndex, offset] sorted by offset descending (back first)
             const cards: { product: typeof products[0]; offset: number }[] = []
             for (let i = 0; i < count; i++) {
               const offset = ((i - currentIndex) % count + count) % count
@@ -146,16 +247,26 @@ export function FeaturedCarousel({ products }: Props) {
                 cards.push({ product: products[i], offset })
               }
             }
-            // Sort: highest offset (back) renders first in DOM, lowest offset (front) last
             cards.sort((a, b) => b.offset - a.offset)
 
-            return cards.map(({ product, offset }) => {
-              // Position: back=0, mid=step, front=2*step
-              const posLevel = maxVisible - 1 - offset
-              const baseX = posLevel * step
-              const baseY = posLevel * step
+            // During drag, interpolate back cards toward their next position
+            const dragProgress = isDragging ? Math.min(1, Math.abs(deltaX) / 150) : 0
 
+            return cards.map(({ product, offset }) => {
+              const posLevel = maxVisible - 1 - offset
               const isFront = offset === 0
+
+              // During drag: back cards advance toward their next cascade position
+              let baseX: number, baseY: number
+              if (isDragging && !isFront && offset > 0) {
+                const nextPosLevel = posLevel + 1 // where this card will go after swap
+                baseX = (posLevel + (nextPosLevel - posLevel) * dragProgress) * step
+                baseY = (posLevel + (nextPosLevel - posLevel) * dragProgress) * step
+              } else {
+                baseX = posLevel * step
+                baseY = posLevel * step
+              }
+
               const dragX = isFront && isDragging ? deltaX : 0
 
               return (
@@ -163,64 +274,25 @@ export function FeaturedCarousel({ products }: Props) {
                   key={product.id}
                   href={`/cardapio/${product.slug}`}
                   onClick={(e) => { if (wasDragged.current) { e.preventDefault(); wasDragged.current = false } }}
-                  className="absolute left-0 right-0 top-0 block"
+                  className="absolute top-0 block"
                   style={{
+                    left: 0,
+                    right: `${(maxVisible - 1) * step}px`,
                     zIndex: 30 - offset * 10,
                     transform: `translate(${baseX + dragX}px, ${baseY}px)`,
-                    opacity: isFront && isDragging ? Math.max(0.2, 1 - Math.abs(deltaX) / 250) : 1,
-                    transition: isDragging && isFront ? 'none' : 'all 0.45s cubic-bezier(0.4, 0, 0.2, 1)',
+                    opacity: isFront && isDragging
+                      ? Math.max(0.2, 1 - Math.abs(deltaX) / 250)
+                      : 1,
+                    transition: isDragging
+                      ? 'none'
+                      : 'all 0.45s cubic-bezier(0.4, 0, 0.2, 1)',
                     pointerEvents: isFront ? 'auto' : 'none',
                   }}
                 >
-                <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-700 overflow-hidden shadow-sm hover:shadow-md transition-shadow">
-                  <div className="flex">
-                    {/* Image - same style as grid cards */}
-                    <div className="w-36 h-36 sm:w-44 sm:h-44 relative bg-gray-100 dark:bg-gray-800 flex-shrink-0">
-                      {/* Featured badge */}
-                      <span className="absolute top-2 left-2 z-10 bg-primary-600 text-white text-[10px] font-semibold px-2 py-0.5 rounded-md shadow-sm flex items-center gap-1">
-                        <Star className="w-3 h-3 fill-white" /> Destaque
-                      </span>
-                      {product.type === 'variavel' && (
-                        <span className="absolute top-2 right-2 z-10 bg-purple-600 text-white text-[10px] font-semibold px-1.5 py-0.5 rounded-md shadow-sm">
-                          Múltipla escolha
-                        </span>
-                      )}
-                      {product.image ? (
-                        <img
-                          src={product.image}
-                          alt={product.name}
-                          className="absolute inset-0 w-full h-full object-contain"
-                          draggable={false}
-                        />
-                      ) : (
-                        <div className="w-full h-full flex items-center justify-center text-gray-400">
-                          <span className="text-5xl">🍔</span>
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Content - same typography as grid cards */}
-                    <div className="flex-1 p-4 flex flex-col justify-center min-w-0">
-                      <span className="text-xs text-primary-600 font-medium">
-                        {product.category.name}
-                      </span>
-                      <h3 className="font-semibold text-gray-900 dark:text-gray-100 text-base sm:text-lg mt-0.5 line-clamp-2">
-                        {product.name}
-                      </h3>
-                      {product.description && (
-                        <p className="text-xs text-gray-500 dark:text-gray-400 mt-1 line-clamp-2">
-                          {product.description}
-                        </p>
-                      )}
-                      <p className="text-primary-600 font-bold text-lg mt-2">
-                        {getPrice(product)}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              </Link>
-            )
-          })
+                  {renderCardContent(product)}
+                </Link>
+              )
+            })
           })()}
         </div>
       </div>
@@ -231,7 +303,7 @@ export function FeaturedCarousel({ products }: Props) {
           {products.map((_, index) => (
             <button
               key={index}
-              onClick={() => { goTo(index); resetTimer() }}
+              onClick={() => { goTo(index, index > currentIndex ? -1 : 1); resetTimer() }}
               className={`h-2 rounded-full transition-all duration-300 ${
                 index === currentIndex
                   ? 'w-6 bg-primary-600'

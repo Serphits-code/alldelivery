@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useSession, signOut } from 'next-auth/react'
@@ -45,6 +45,23 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
   const { data: session } = useSession()
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [newOrderCount, setNewOrderCount] = useState(0)
+
+  const fetchNewOrderCount = useCallback(async () => {
+    try {
+      const res = await fetch('/api/admin/orders?status=novo')
+      if (res.ok) {
+        const orders = await res.json()
+        setNewOrderCount(orders.length)
+      }
+    } catch {}
+  }, [])
+
+  useEffect(() => {
+    fetchNewOrderCount()
+    const interval = setInterval(fetchNewOrderCount, 8000)
+    return () => clearInterval(interval)
+  }, [fetchNewOrderCount])
 
   return (
     <div className="min-h-screen bg-gray-100 dark:bg-gray-950">
@@ -97,6 +114,11 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
               >
                 <Icon className="w-5 h-5 flex-shrink-0" />
                 {item.label}
+                {item.href === '/admin/pedidos' && newOrderCount > 0 && (
+                  <span className="ml-auto bg-red-500 text-white text-xs font-bold rounded-full min-w-[20px] h-5 flex items-center justify-center px-1.5">
+                    {newOrderCount}
+                  </span>
+                )}
               </Link>
             )
           })}

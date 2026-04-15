@@ -3,6 +3,12 @@ import { prisma } from '@/lib/db'
 
 export async function POST(req: NextRequest) {
   try {
+  // Guard: delivery must be enabled
+  const deliverySetting = await prisma.setting.findUnique({ where: { key: 'delivery_enabled' } })
+  if (deliverySetting?.value !== 'true') {
+    return NextResponse.json({ error: 'Delivery está fechado no momento' }, { status: 400 })
+  }
+
   const body = await req.json()
   const {
     customerName,

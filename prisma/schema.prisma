@@ -237,6 +237,7 @@ enum OrderStatus {
 enum OrderType {
   delivery
   local
+  retirada
 }
 
 enum PaymentMethod {
@@ -344,6 +345,21 @@ model Setting {
   updatedAt DateTime @updatedAt
 
   @@map("settings")
+}
+
+// ==========================================
+// PUSH SUBSCRIPTIONS
+// ==========================================
+
+model PushSubscription {
+  id        String   @id @default(cuid())
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  notified  Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@map("push_subscriptions")
 }
 
 // ==========================================

@@ -272,6 +272,9 @@ export default function OrdersKanbanPage() {
                         {order.type === 'local' && (
                           <span className="badge bg-blue-100 dark:bg-blue-900/30 text-blue-800 dark:text-blue-400">Local</span>
                         )}
+                        {order.type === 'retirada' && (
+                          <span className="badge bg-amber-100 dark:bg-amber-900/30 text-amber-800 dark:text-amber-400">📦 Retirada</span>
+                        )}
                         {order.comanda && (
                           <span className="badge bg-purple-100 dark:bg-purple-900/30 text-purple-800 dark:text-purple-400">
                             Mesa #{order.comanda.number}

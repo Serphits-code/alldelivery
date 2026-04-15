@@ -41,8 +41,8 @@ function WhatsAppPageContent() {
       const res = await fetch('/api/admin/orders?status=novo')
       if (res.ok) {
         const orders = await res.json()
-        const pending = orders.filter((o: { paymentMethod: string; pixConfirmed: boolean }) =>
-          o.paymentMethod === 'pix' && !o.pixConfirmed
+        const pending = orders.filter((o: { paymentMethod: string; pixConfirmed: boolean; type: string }) =>
+          o.paymentMethod === 'pix' && !o.pixConfirmed && o.type !== 'retirada'
         )
         setPixOrders(pending)
       }
@@ -61,11 +61,11 @@ function WhatsAppPageContent() {
       if (i.flavors) {
         try {
           const fl = JSON.parse(i.flavors)
-          if (fl.length > 0) line += ` (${fl.join(', ')})`
+          if (fl.length > 0) line += `\n    Sabores: ${fl.join(', ')}`
         } catch {}
       }
       if (i.complements?.length > 0) {
-        line += `\n    🧩 ${i.complements.map((c) => c.complement.name).join(', ')}`
+        line += `\n    Complementos: ${i.complements.map((c) => c.complement.name).join(', ')}`
       }
       return line
     }).join('\n')
