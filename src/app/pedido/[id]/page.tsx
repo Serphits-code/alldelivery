@@ -18,6 +18,7 @@ interface OrderData {
   id: string
   orderNumber: number
   status: string
+  deliveryTrackingEnabled: boolean
   customerName: string
   customerAddress: string
   customerLat: number | null
@@ -40,6 +41,7 @@ interface OrderData {
 
 interface DriverLocation {
   available: boolean
+  trackingEnabled: boolean
   lat?: number
   lng?: number
 }
@@ -55,7 +57,7 @@ export default function OrderTrackingPage() {
   const params = useParams()
   const [order, setOrder] = useState<OrderData | null>(null)
   const [loading, setLoading] = useState(true)
-  const [driverLocation, setDriverLocation] = useState<DriverLocation>({ available: false })
+  const [driverLocation, setDriverLocation] = useState<DriverLocation>({ available: false, trackingEnabled: true })
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
   const fetchOrder = async () => {
@@ -72,7 +74,13 @@ export default function OrderTrackingPage() {
   const fetchDriverLocation = async () => {
     try {
       const res = await fetch(`/api/public/driver-location?t=${Date.now()}`)
-      if (res.ok) setDriverLocation(await res.json())
+      if (res.ok) {
+        const data = await res.json() as DriverLocation
+        setDriverLocation(data)
+        if (data.trackingEnabled === false) {
+          setOrder((prev) => prev ? { ...prev, deliveryTrackingEnabled: false } : prev)
+        }
+      }
     } catch {
       // ignore
     }
@@ -94,11 +102,19 @@ export default function OrderTrackingPage() {
 
   // Poll driver location every 3s when em_rota (faster for better tracking UX)
   useEffect(() => {
-    if (order?.status !== 'em_rota') return
+    if (!order || order.status !== 'em_rota') {
+      setDriverLocation((prev) => ({ ...prev, available: false }))
+      return
+    }
+    if (!order.deliveryTrackingEnabled) {
+      setDriverLocation({ available: false, trackingEnabled: false })
+      return
+    }
+
     fetchDriverLocation()
     const iv = setInterval(fetchDriverLocation, 3000)
     return () => clearInterval(iv)
-  }, [order?.status])
+  }, [order?.status, order?.deliveryTrackingEnabled])
 
   if (loading) {
     return (
@@ -120,7 +136,8 @@ export default function OrderTrackingPage() {
 
   const currentStepIndex = statusSteps.findIndex((s) => s.key === order.status)
   const isEmRota = order.status === 'em_rota'
-  const hasDriverPos = isEmRota && driverLocation.available && driverLocation.lat && driverLocation.lng
+  const showTrackingCard = isEmRota && order.deliveryTrackingEnabled
+  const hasDriverPos = showTrackingCard && driverLocation.available && driverLocation.lat && driverLocation.lng
   const hasCustomerPos = !!order.customerLat && !!order.customerLng
 
   return (
@@ -169,7 +186,7 @@ export default function OrderTrackingPage() {
         </div>
 
         {/* Em rota: live tracking */}
-        {isEmRota && (
+        {showTrackingCard && (
           <div className="card p-0 overflow-hidden">
             {/* Header */}
             <div className="bg-blue-600 text-white px-4 py-3 flex items-center gap-3">

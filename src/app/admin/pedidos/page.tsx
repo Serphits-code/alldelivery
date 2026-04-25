@@ -1,6 +1,18 @@
 'use client'
 
-import { useEffect, useState, useCallback, useRef } from 'react'
+import { useEffect, useState, useCallback, useRef, type ReactNode } from 'react'
+import {
+  DndContext,
+  MouseSensor,
+  TouchSensor,
+  useDraggable,
+  useDroppable,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+  type DragOverEvent,
+  type DragStartEvent,
+} from '@dnd-kit/core'
 import { useRouter } from 'next/navigation'
 import { formatCurrency, formatDate, formatPhone, getOrderStatusLabel, getPaymentMethodLabel } from '@/lib/utils'
 import { Phone, MapPin, Clock, X, ToggleLeft, ToggleRight, AlertTriangle } from 'lucide-react'
@@ -43,7 +55,230 @@ const columns = [
   { key: 'em_preparo', label: 'Em Preparo', color: 'border-yellow-500' },
   { key: 'em_rota', label: 'Em Rota', color: 'border-purple-500' },
   { key: 'entregue', label: 'Entregues', color: 'border-green-500' },
-]
+] as const
+
+type Column = (typeof columns)[number]
+type ColumnKey = Column['key']
+
+function isColumnKey(value: string | null): value is ColumnKey {
+  return value !== null && columns.some((column) => column.key === value)
+}
+
+interface KanbanColumnProps {
+  column: Column
+  orders: Order[]
+  isOver: boolean
+  hasActiveDrag: boolean
+  children: ReactNode
+}
+
+function KanbanColumn({ column, orders, isOver, hasActiveDrag, children }: KanbanColumnProps) {
+  const { setNodeRef } = useDroppable({ id: column.key })
+
+  return (
+    <div
+      ref={setNodeRef}
+      className={`rounded-xl p-4 transition-colors duration-150 ${
+        isOver ? 'bg-blue-50 dark:bg-blue-900/20 ring-2 ring-blue-300' : 'bg-gray-50 dark:bg-gray-800/50'
+      }`}
+    >
+      <div className={`border-b-2 ${column.color} pb-3 mb-4`}>
+        <h2 className="font-bold text-gray-800 dark:text-gray-100 flex items-center justify-between">
+          {column.label}
+          <span className="text-xs bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300 px-2 py-0.5 rounded-full">
+            {orders.length}
+          </span>
+        </h2>
+      </div>
+
+      <div className="space-y-3 max-h-[calc(100vh-220px)] overflow-y-auto">
+        {children}
+
+        {orders.length === 0 && (
+          <p className={`text-center text-sm py-8 transition-colors ${
+            isOver ? 'text-blue-400' : 'text-gray-400'
+          }`}>
+            {isOver ? '↓ Soltar aqui' : 'Nenhum pedido'}
+          </p>
+        )}
+        {orders.length > 0 && hasActiveDrag && isOver && (
+          <div className="border-2 border-dashed border-blue-300 rounded-lg h-16 flex items-center justify-center text-blue-400 text-sm">
+            ↓ Soltar aqui
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+interface OrderCardProps {
+  order: Order
+  onCancel: (orderId: string) => void
+  onOpenWhatsapp: (phone: string) => void
+}
+
+function OrderCard({ order, onCancel, onOpenWhatsapp }: OrderCardProps) {
+  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
+    id: order.id,
+    data: {
+      status: order.status,
+    },
+  })
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={{
+        transform: transform ? `translate3d(${transform.x}px, ${transform.y}px, 0)` : undefined,
+        zIndex: isDragging ? 20 : undefined,
+      }}
+      className={`bg-white dark:bg-gray-900 rounded-lg border border-gray-200 dark:border-gray-700 p-4 shadow-sm select-none transition-[opacity,transform] duration-150 ${
+        isDragging ? 'opacity-40 scale-95 shadow-lg' : 'opacity-100'
+      }`}
+    >
+      <div className="flex items-center justify-between mb-2">
+        <span className="font-bold text-gray-900 dark:text-white">#{order.orderNumber}</span>
+        <div className="flex items-center gap-1 flex-wrap justify-end">
+          <span className={`badge text-xs ${
+            order.paymentMethod === 'pix' ? (order.pixConfirmed ? 'bg-green-100 dark:bg-green-900/30 text-green-800 dark:text-green-400' : 'bg-yellow-100 dark:bg-yellow-900/30 text-yellow-800 dark:text-yellow-400 animate-pulse') :
+            order.paymentMethod === 'dinheiro' ? 'bg-amber-100 dark:bg-amber-900/30 text-amber-800 dark:text-amber-400' :
+            'bg-blue-100 dark:bg-blue-900/30 text-blue-800 dark:text-blue-400'
+          }`}>
+            {order.paymentMethod === 'pix' && !order.pixConfirmed && 'PIX ⏳'}
+            {order.paymentMethod === 'pix' && order.pixConfirmed && 'PIX'}
+            {order.paymentMethod === 'dinheiro' && '💵 Dinheiro'}
+            {order.paymentMethod === 'cartao_credito' && '💳 Crédito'}
+            {order.paymentMethod === 'cartao_debito' && '💳 Débito'}
+          </span>
+          {order.type === 'local' && (
+            <span className="badge bg-blue-100 dark:bg-blue-900/30 text-blue-800 dark:text-blue-400">Local</span>
+          )}
+          {order.type === 'retirada' && (
+            <span className="badge bg-amber-100 dark:bg-amber-900/30 text-amber-800 dark:text-amber-400">📦 Retirada</span>
+          )}
+          {order.comanda && (
+            <span className="badge bg-purple-100 dark:bg-purple-900/30 text-purple-800 dark:text-purple-400">
+              Mesa #{order.comanda.number}
+            </span>
+          )}
+        </div>
+      </div>
+
+      {order.paymentMethod === 'dinheiro' && order.changeFor && order.changeFor > order.total && (
+        <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg px-3 py-1.5 mb-2 text-xs">
+          <span className="text-amber-700 dark:text-amber-400">Troco para {formatCurrency(order.changeFor)}</span>
+          <span className="font-bold text-amber-900 dark:text-amber-300 ml-1">
+            → Dar {formatCurrency(order.changeFor - order.total)} de troco
+          </span>
+        </div>
+      )}
+
+      <p className="font-medium text-sm text-gray-900 dark:text-white">{order.customerName}</p>
+      {order.customerPhone && (
+        <button
+          onClick={() => onOpenWhatsapp(order.customerPhone)}
+          className="text-xs text-green-600 hover:underline flex items-center gap-1"
+        >
+          <Phone className="w-3 h-3" />
+          {formatPhone(order.customerPhone)}
+        </button>
+      )}
+      {order.customerAddress && (
+        <p className="text-xs text-gray-500 dark:text-gray-400 mt-1 flex items-start gap-1">
+          <MapPin className="w-3 h-3 mt-0.5 flex-shrink-0" />
+          {order.customerAddress}
+        </p>
+      )}
+      {order.observations && (
+        <p className="text-xs text-gray-500 dark:text-gray-400 italic mt-1">
+          Obs: {order.observations}
+        </p>
+      )}
+
+      <div className="mt-3 pt-3 border-t dark:border-gray-700 space-y-1">
+        {order.items.map((item) => (
+          <div key={item.id} className="text-xs flex justify-between items-start gap-2">
+            <div className="flex-1">
+              <span className="text-gray-800 dark:text-gray-200">
+                {item.quantity}x {item.product.name}
+              </span>
+              {item.flavors && (() => {
+                try {
+                  const fl = JSON.parse(item.flavors)
+                  return fl.length > 0 ? (
+                    <span className="text-purple-600 dark:text-purple-400 block ml-3">
+                      Sabores: {fl.join(', ')}
+                    </span>
+                  ) : null
+                } catch {
+                  return null
+                }
+              })()}
+              {item.extras.map((extra, index) => (
+                <span key={index} className="text-gray-500 dark:text-gray-400 block ml-3">
+                  + {extra.quantity}x {extra.extra.name}
+                </span>
+              ))}
+              {item.complements && item.complements.length > 0 && (
+                <span className="text-teal-600 dark:text-teal-400 block ml-3">
+                  🧩 {item.complements.map((complement) => complement.complement.name).join(', ')}
+                </span>
+              )}
+              {item.observations && (
+                <span className="text-gray-400 dark:text-gray-500 block ml-3 italic">
+                  {item.observations}
+                </span>
+              )}
+            </div>
+            <span className="text-gray-600 dark:text-gray-300 font-medium whitespace-nowrap">
+              {formatCurrency(item.totalPrice)}
+            </span>
+          </div>
+        ))}
+      </div>
+
+      <div className="mt-3 pt-3 border-t dark:border-gray-700 text-xs space-y-0.5">
+        <div className="flex justify-between text-gray-500 dark:text-gray-400">
+          <span>Subtotal</span>
+          <span>{formatCurrency(order.subtotal)}</span>
+        </div>
+        {order.deliveryFee > 0 && (
+          <div className="flex justify-between text-gray-500 dark:text-gray-400">
+            <span>Entrega</span>
+            <span>{formatCurrency(order.deliveryFee)}</span>
+          </div>
+        )}
+        <div className="flex justify-between font-bold text-gray-900 dark:text-white text-sm">
+          <span>Total</span>
+          <span>{formatCurrency(order.total)}</span>
+        </div>
+      </div>
+
+      <p className="text-xs text-gray-400 dark:text-gray-500 mt-2 flex items-center gap-1">
+        <Clock className="w-3 h-3" />
+        {formatDate(order.createdAt)}
+      </p>
+
+      <div className="mt-3 pt-3 border-t dark:border-gray-700 flex items-center justify-between gap-3">
+        <span
+          {...attributes}
+          {...listeners}
+          className="text-xs text-gray-400 dark:text-gray-500 select-none cursor-grab active:cursor-grabbing touch-none"
+          title="Segure e arraste para mudar o status"
+        >
+          ⠿ Arraste para mudar status
+        </span>
+        <button
+          onClick={() => onCancel(order.id)}
+          className="p-1.5 text-gray-400 hover:text-red-500 transition-colors"
+          title="Cancelar pedido"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+    </div>
+  )
+}
 
 export default function OrdersKanbanPage() {
   const router = useRouter()
@@ -55,6 +290,14 @@ export default function OrdersKanbanPage() {
   const [draggingId,  setDraggingId]  = useState<string | null>(null)
   const [dragOverCol, setDragOverCol] = useState<string | null>(null)
   const dragSourceStatus = useRef<string | null>(null)
+  const sensors = useSensors(
+    useSensor(MouseSensor, {
+      activationConstraint: { distance: 8 },
+    }),
+    useSensor(TouchSensor, {
+      activationConstraint: { delay: 150, tolerance: 8 },
+    })
+  )
 
   const fetchOrders = useCallback(async () => {
     try {
@@ -164,34 +407,35 @@ export default function OrdersKanbanPage() {
   }
 
   // ── Drag & Drop ──────────────────────────────────────────────────────────
-  const handleDragStart = (e: React.DragEvent, order: Order) => {
-    setDraggingId(order.id)
-    dragSourceStatus.current = order.status
-    e.dataTransfer.effectAllowed = 'move'
-    e.dataTransfer.setData('orderId', order.id)
-  }
-
-  const handleDragEnd = () => {
+  const resetDragState = () => {
     setDraggingId(null)
     setDragOverCol(null)
     dragSourceStatus.current = null
   }
 
-  const handleDragOver = (e: React.DragEvent, colKey: string) => {
-    e.preventDefault()
-    e.dataTransfer.dropEffect = 'move'
-    setDragOverCol(colKey)
+  const handleDragStart = (event: DragStartEvent) => {
+    setDraggingId(String(event.active.id))
+    dragSourceStatus.current = typeof event.active.data.current?.status === 'string'
+      ? event.active.data.current.status
+      : null
   }
 
-  const handleDrop = (e: React.DragEvent, colKey: string) => {
-    e.preventDefault()
-    const orderId = e.dataTransfer.getData('orderId')
-    setDraggingId(null)
-    setDragOverCol(null)
-    if (!orderId || dragSourceStatus.current === colKey) return
+  const handleDragOver = (event: DragOverEvent) => {
+    const overId = event.over ? String(event.over.id) : null
+    setDragOverCol(isColumnKey(overId) ? overId : null)
+  }
+
+  const handleDragEnd = (event: DragEndEvent) => {
+    const orderId = String(event.active.id)
+    const nextStatus = event.over ? String(event.over.id) : null
+    const sourceStatus = dragSourceStatus.current
+    resetDragState()
+
+    if (!isColumnKey(nextStatus) || !sourceStatus || sourceStatus === nextStatus) return
+
     // Optimistic update
-    setOrders((prev) => prev.map((o) => o.id === orderId ? { ...o, status: colKey } : o))
-    updateStatus(orderId, colKey)
+    setOrders((prev) => prev.map((o) => o.id === orderId ? { ...o, status: nextStatus } : o))
+    updateStatus(orderId, nextStatus)
   }
 
   return (
@@ -219,201 +463,39 @@ export default function OrdersKanbanPage() {
       </div>
 
       {/* Kanban Board */}
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-        {columns.map((col) => {
-          const columnOrders = orders.filter((o) => o.status === col.key)
-          const isOver = dragOverCol === col.key
-          return (
-            <div
-              key={col.key}
-              className={`rounded-xl p-4 transition-colors duration-150 ${
-                isOver ? 'bg-blue-50 dark:bg-blue-900/20 ring-2 ring-blue-300' : 'bg-gray-50 dark:bg-gray-800/50'
-              }`}
-              onDragOver={(e) => handleDragOver(e, col.key)}
-              onDragLeave={() => setDragOverCol(null)}
-              onDrop={(e) => handleDrop(e, col.key)}
-            >
-              <div className={`border-b-2 ${col.color} pb-3 mb-4`}>
-                <h2 className="font-bold text-gray-800 dark:text-gray-100 flex items-center justify-between">
-                  {col.label}
-                  <span className="text-xs bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300 px-2 py-0.5 rounded-full">
-                    {columnOrders.length}
-                  </span>
-                </h2>
-              </div>
+      <DndContext
+        sensors={sensors}
+        onDragStart={handleDragStart}
+        onDragOver={handleDragOver}
+        onDragEnd={handleDragEnd}
+        onDragCancel={resetDragState}
+      >
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+          {columns.map((col) => {
+            const columnOrders = orders.filter((o) => o.status === col.key)
+            const isOver = dragOverCol === col.key
 
-              <div className="space-y-3 max-h-[calc(100vh-220px)] overflow-y-auto">
+            return (
+              <KanbanColumn
+                key={col.key}
+                column={col}
+                orders={columnOrders}
+                isOver={isOver}
+                hasActiveDrag={draggingId !== null}
+              >
                 {columnOrders.map((order) => (
-                  <div
+                  <OrderCard
                     key={order.id}
-                    draggable
-                    onDragStart={(e) => handleDragStart(e, order)}
-                    onDragEnd={handleDragEnd}
-                    className={`bg-white dark:bg-gray-900 rounded-lg border border-gray-200 dark:border-gray-700 p-4 shadow-sm cursor-grab active:cursor-grabbing select-none transition-opacity duration-150 ${
-                      draggingId === order.id ? 'opacity-40 scale-95' : 'opacity-100'
-                    }`}
-                  >
-                    {/* Header */}
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="font-bold text-gray-900 dark:text-white">#{order.orderNumber}</span>
-                      <div className="flex items-center gap-1 flex-wrap justify-end">
-                        {/* Payment method badge (always shown) */}
-                        <span className={`badge text-xs ${
-                          order.paymentMethod === 'pix' ? (order.pixConfirmed ? 'bg-green-100 dark:bg-green-900/30 text-green-800 dark:text-green-400' : 'bg-yellow-100 dark:bg-yellow-900/30 text-yellow-800 dark:text-yellow-400 animate-pulse') :
-                          order.paymentMethod === 'dinheiro' ? 'bg-amber-100 dark:bg-amber-900/30 text-amber-800 dark:text-amber-400' :
-                          'bg-blue-100 dark:bg-blue-900/30 text-blue-800 dark:text-blue-400'
-                        }`}>
-                          {order.paymentMethod === 'pix' && !order.pixConfirmed && 'PIX ⏳'}
-                          {order.paymentMethod === 'pix' && order.pixConfirmed && 'PIX ✓'}
-                          {order.paymentMethod === 'dinheiro' && '💵 Dinheiro'}
-                          {order.paymentMethod === 'cartao_credito' && '💳 Crédito'}
-                          {order.paymentMethod === 'cartao_debito' && '💳 Débito'}
-                        </span>
-                        {order.type === 'local' && (
-                          <span className="badge bg-blue-100 dark:bg-blue-900/30 text-blue-800 dark:text-blue-400">Local</span>
-                        )}
-                        {order.type === 'retirada' && (
-                          <span className="badge bg-amber-100 dark:bg-amber-900/30 text-amber-800 dark:text-amber-400">📦 Retirada</span>
-                        )}
-                        {order.comanda && (
-                          <span className="badge bg-purple-100 dark:bg-purple-900/30 text-purple-800 dark:text-purple-400">
-                            Mesa #{order.comanda.number}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Troco info for dinheiro */}
-                    {order.paymentMethod === 'dinheiro' && order.changeFor && order.changeFor > order.total && (
-                      <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg px-3 py-1.5 mb-2 text-xs">
-                        <span className="text-amber-700 dark:text-amber-400">Troco para {formatCurrency(order.changeFor)}</span>
-                        <span className="font-bold text-amber-900 dark:text-amber-300 ml-1">
-                          → Dar {formatCurrency(order.changeFor - order.total)} de troco
-                        </span>
-                      </div>
-                    )}
-
-                    {/* Customer */}
-                    <p className="font-medium text-sm text-gray-900 dark:text-white">{order.customerName}</p>
-                    {order.customerPhone && (
-                      <button
-                        onClick={() => router.push(`/admin/whatsapp?phone=${encodeURIComponent(order.customerPhone)}`)}
-                        className="text-xs text-green-600 hover:underline flex items-center gap-1"
-                      >
-                        <Phone className="w-3 h-3" />
-                        {formatPhone(order.customerPhone)}
-                      </button>
-                    )}
-                    {order.customerAddress && (
-                      <p className="text-xs text-gray-500 dark:text-gray-400 mt-1 flex items-start gap-1">
-                        <MapPin className="w-3 h-3 mt-0.5 flex-shrink-0" />
-                        {order.customerAddress}
-                      </p>
-                    )}
-                    {order.observations && (
-                      <p className="text-xs text-gray-500 dark:text-gray-400 italic mt-1">
-                        Obs: {order.observations}
-                      </p>
-                    )}
-
-                    {/* Items */}
-                    <div className="mt-3 pt-3 border-t dark:border-gray-700 space-y-1">
-                      {order.items.map((item) => (
-                        <div key={item.id} className="text-xs flex justify-between items-start gap-2">
-                          <div className="flex-1">
-                          <span className="text-gray-800 dark:text-gray-200">
-                            {item.quantity}x {item.product.name}
-                          </span>
-                          {item.flavors && (() => {
-                            try {
-                              const fl = JSON.parse(item.flavors)
-                              return fl.length > 0 ? (
-                                <span className="text-purple-600 dark:text-purple-400 block ml-3">
-                                  Sabores: {fl.join(', ')}
-                                </span>
-                              ) : null
-                            } catch { return null }
-                          })()}
-                          {item.extras.map((e, i) => (
-                            <span key={i} className="text-gray-500 dark:text-gray-400 block ml-3">
-                              + {e.quantity}x {e.extra.name}
-                            </span>
-                          ))}
-                          {item.complements && item.complements.length > 0 && (
-                            <span className="text-teal-600 dark:text-teal-400 block ml-3">
-                              🧩 {item.complements.map((c) => c.complement.name).join(', ')}
-                            </span>
-                          )}
-                          {item.observations && (
-                            <span className="text-gray-400 dark:text-gray-500 block ml-3 italic">
-                              {item.observations}
-                            </span>
-                          )}
-                          </div>
-                          <span className="text-gray-600 dark:text-gray-300 font-medium whitespace-nowrap">
-                            {formatCurrency(item.totalPrice)}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-
-                    {/* Totals */}
-                    <div className="mt-3 pt-3 border-t dark:border-gray-700 text-xs space-y-0.5">
-                      <div className="flex justify-between text-gray-500 dark:text-gray-400">
-                        <span>Subtotal</span>
-                        <span>{formatCurrency(order.subtotal)}</span>
-                      </div>
-                      {order.deliveryFee > 0 && (
-                        <div className="flex justify-between text-gray-500 dark:text-gray-400">
-                          <span>Entrega</span>
-                          <span>{formatCurrency(order.deliveryFee)}</span>
-                        </div>
-                      )}
-                      <div className="flex justify-between font-bold text-gray-900 dark:text-white text-sm">
-                        <span>Total</span>
-                        <span>{formatCurrency(order.total)}</span>
-                      </div>
-                    </div>
-
-                    {/* Time */}
-                    <p className="text-xs text-gray-400 dark:text-gray-500 mt-2 flex items-center gap-1">
-                      <Clock className="w-3 h-3" />
-                      {formatDate(order.createdAt)}
-                    </p>
-
-                    {/* Actions */}
-                    <div className="mt-3 pt-3 border-t dark:border-gray-700 flex items-center justify-between">
-                      <span className="text-xs text-gray-400 dark:text-gray-500 select-none">
-                        ⠿ Arraste para mudar status
-                      </span>
-                      <button
-                        onClick={() => cancelOrder(order.id)}
-                        className="p-1.5 text-gray-400 hover:text-red-500 transition-colors"
-                        title="Cancelar pedido"
-                      >
-                        <X className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
+                    order={order}
+                    onCancel={cancelOrder}
+                    onOpenWhatsapp={(phone) => router.push(`/admin/whatsapp?phone=${encodeURIComponent(phone)}`)}
+                  />
                 ))}
-
-                {columnOrders.length === 0 && (
-                  <p className={`text-center text-sm py-8 transition-colors ${
-                    isOver ? 'text-blue-400' : 'text-gray-400'
-                  }`}>
-                    {isOver ? '↓ Soltar aqui' : 'Nenhum pedido'}
-                  </p>
-                )}
-                {columnOrders.length > 0 && isOver && (
-                  <div className="border-2 border-dashed border-blue-300 rounded-lg h-16 flex items-center justify-center text-blue-400 text-sm">
-                    ↓ Soltar aqui
-                  </div>
-                )}
-              </div>
-            </div>
-          )
-        })}
-      </div>
+              </KanbanColumn>
+            )
+          })}
+        </div>
+      </DndContext>
 
       {/* Close Delivery Confirmation Modal */}
       {showCloseModal && (

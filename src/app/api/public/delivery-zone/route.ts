@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
+import { findDeliveryZoneForPoint } from '@/lib/delivery-zones'
 
 // Check if a lat/lng falls in a delivery zone
 export async function GET(req: NextRequest) {
@@ -14,40 +15,13 @@ export async function GET(req: NextRequest) {
     orderBy: { priority: 'asc' },
   })
 
-  // Simple point-in-polygon check for each zone
-  for (const zone of zones) {
-    try {
-      const polygon: [number, number][] = JSON.parse(zone.geometry)
-      if (polygon.length < 3) continue
-
-      if (pointInPolygon([lat, lng], polygon)) {
-        return NextResponse.json({
-          zone: { id: zone.id, name: zone.name, fee: zone.fee },
-          found: true,
-        })
-      }
-    } catch {
-      continue
-    }
+  const zone = findDeliveryZoneForPoint(lat, lng, zones)
+  if (zone) {
+    return NextResponse.json({
+      zone: { id: zone.id, name: zone.name, fee: zone.fee },
+      found: true,
+    })
   }
 
   return NextResponse.json({ found: false, message: 'Fora da área de entrega' })
-}
-
-// Ray casting algorithm for point-in-polygon
-function pointInPolygon(point: [number, number], polygon: [number, number][]): boolean {
-  const [x, y] = point
-  let inside = false
-
-  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
-    const [xi, yi] = polygon[i]
-    const [xj, yj] = polygon[j]
-
-    const intersect =
-      yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi
-
-    if (intersect) inside = !inside
-  }
-
-  return inside
 }

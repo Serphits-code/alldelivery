@@ -1,8 +1,32 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
+import { prisma } from '@/lib/db'
 
 const VROOM_URL = process.env.VROOM_URL || 'http://localhost:5173'
+
+function parseCoordinate(value: string | undefined): number | null {
+  if (!value) return null
+  const parsed = Number.parseFloat(value)
+  return Number.isFinite(parsed) ? parsed : null
+}
+
+async function getDepotLocation() {
+  const rows = await prisma.setting.findMany({
+    where: { key: { in: ['vroom_depot_lat', 'vroom_depot_lng'] } },
+  })
+
+  const map: Record<string, string> = {}
+  rows.forEach((row) => {
+    map[row.key] = row.value
+  })
+
+  const lat = parseCoordinate(map.vroom_depot_lat)
+  const lng = parseCoordinate(map.vroom_depot_lng)
+
+  if (lat == null || lng == null) return null
+  return [lat, lng] as [number, number]
+}
 
 /**
  * POST /api/entregador/optimize
@@ -19,6 +43,7 @@ export async function POST(req: NextRequest) {
     }
 
     const { driverLat, driverLng, deliveries } = await req.json()
+    const depotLocation = await getDepotLocation()
 
     if (!driverLat || !driverLng || !deliveries?.length) {
       return NextResponse.json({ error: 'Dados insuficientes' }, { status: 400 })
@@ -36,6 +61,7 @@ export async function POST(req: NextRequest) {
         id: 1,
         profile: 'bike',
         start: [driverLng, driverLat],
+        ...(depotLocation ? { end: [depotLocation[1], depotLocation[0]] } : {}),
         steps: undefined as unknown,
       },
     ]
@@ -63,7 +89,7 @@ export async function POST(req: NextRequest) {
       if (vroomData?.code !== undefined) {
         console.warn('[VROOM] Engine error:', vroomData.error)
       }
-      return NextResponse.json(await fallbackSort(driverLat, driverLng, deliveries))
+      return NextResponse.json(await fallbackSort(driverLat, driverLng, deliveries, depotLocation))
     }
 
     // Extract the optimized order from VROOM response
@@ -72,7 +98,7 @@ export async function POST(req: NextRequest) {
       distance: number; duration: number; service: number
     }>)?.[0]
     if (!route) {
-      return NextResponse.json(await fallbackSort(driverLat, driverLng, deliveries))
+      return NextResponse.json(await fallbackSort(driverLat, driverLng, deliveries, depotLocation))
     }
 
     const optimizedSteps = route.steps
@@ -85,21 +111,36 @@ export async function POST(req: NextRequest) {
       }))
 
     const orderedIds = optimizedSteps.map((s) => s.orderId)
+    const reversedSteps = [...route.steps].reverse()
+    const endStep = reversedSteps.find((step) => step.type === 'end')
+    const lastJobStep = reversedSteps.find((step) => step.type === 'job')
+    const returnToBase = depotLocation && endStep
+      ? {
+          configured: true,
+          location: [endStep.location[1], endStep.location[0]] as [number, number],
+          arrival: endStep.arrival,
+          distance: Math.max(0, endStep.distance - (lastJobStep?.distance ?? 0)),
+          duration: Math.max(0, endStep.arrival - (lastJobStep?.arrival ?? 0)),
+        }
+      : { configured: false }
 
     // Fetch actual road geometry from OSRM (server-side, no CORS issues)
     const routeGeometry = await fetchOsrmGeometry(
       driverLat, driverLng,
-      optimizedSteps.map((s) => s.location)
+      optimizedSteps.map((s) => s.location),
+      returnToBase.configured ? returnToBase.location : null
     )
 
     return NextResponse.json({
       orderedIds,
       steps: optimizedSteps,
       routeGeometry,
+      depotLocation,
       summary: {
         totalDistance: route.distance,
         totalDuration: route.duration,
         service: 'vroom',
+        returnToBase,
       },
     })
   } catch (err) {
@@ -115,7 +156,8 @@ export async function POST(req: NextRequest) {
 async function fallbackSort(
   driverLat: number,
   driverLng: number,
-  deliveries: { id: string; lat: number; lng: number }[]
+  deliveries: { id: string; lat: number; lng: number }[],
+  depotLocation: [number, number] | null = null
 ) {
   const toRad = (d: number) => (d * Math.PI) / 180
   const haversine = (lat1: number, lng1: number, lat2: number, lng2: number) => {
@@ -132,23 +174,52 @@ async function fallbackSort(
     (a, b) => haversine(driverLat, driverLng, a.lat, a.lng) - haversine(driverLat, driverLng, b.lat, b.lng)
   )
 
-  const steps = sorted.map((d) => ({
-    orderId: d.id,
-    location: [d.lat, d.lng] as [number, number],
-    arrival: 0,
-    distance: Math.round(haversine(driverLat, driverLng, d.lat, d.lng)),
-  }))
+  let previousLat = driverLat
+  let previousLng = driverLng
+  let cumulativeDistance = 0
+  const steps = sorted.map((d) => {
+    const segmentDistance = haversine(previousLat, previousLng, d.lat, d.lng)
+    cumulativeDistance += segmentDistance
+    previousLat = d.lat
+    previousLng = d.lng
+
+    return {
+      orderId: d.id,
+      location: [d.lat, d.lng] as [number, number],
+      arrival: 0,
+      distance: Math.round(cumulativeDistance),
+    }
+  })
+
+  const returnDistance = depotLocation
+    ? Math.round(haversine(previousLat, previousLng, depotLocation[0], depotLocation[1]))
+    : 0
 
   const routeGeometry = await fetchOsrmGeometry(
     driverLat, driverLng,
-    steps.map((s) => s.location)
+    steps.map((s) => s.location),
+    depotLocation
   )
 
   return {
     orderedIds: sorted.map((d) => d.id),
     steps,
     routeGeometry,
-    summary: { totalDistance: 0, totalDuration: 0, service: 'fallback' },
+    depotLocation,
+    summary: {
+      totalDistance: Math.round(cumulativeDistance + returnDistance),
+      totalDuration: 0,
+      service: 'fallback',
+      returnToBase: depotLocation
+        ? {
+            configured: true,
+            location: depotLocation,
+            arrival: 0,
+            distance: returnDistance,
+            duration: 0,
+          }
+        : { configured: false },
+    },
   }
 }
 
@@ -160,12 +231,16 @@ async function fallbackSort(
 async function fetchOsrmGeometry(
   driverLat: number,
   driverLng: number,
-  locations: [number, number][] // [lat, lng]
+  locations: [number, number][], // [lat, lng]
+  finalLocation: [number, number] | null = null
 ): Promise<[number, number][] | null> {
   // Build coords string as "lng,lat;lng,lat;..."
   const waypoints: string[] = [`${driverLng},${driverLat}`]
   for (const [lat, lng] of locations) {
     waypoints.push(`${lng},${lat}`)
+  }
+  if (finalLocation) {
+    waypoints.push(`${finalLocation[1]},${finalLocation[0]}`)
   }
 
   if (waypoints.length < 2) {

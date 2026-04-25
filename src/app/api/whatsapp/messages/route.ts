@@ -4,7 +4,7 @@ import * as evo from '@/lib/evolution-api'
 import fs from 'fs'
 import path from 'path'
 
-// Throttle: per-contact sync every 5s (frontend polls every 3s)
+// Throttle: per-contact sync for callers that explicitly opt in.
 const lastSyncMap = new Map<string, number>()
 const SYNC_INTERVAL = 5_000
 
@@ -12,14 +12,14 @@ export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url)
   const contactId = searchParams.get('contactId')
   const limit = Math.min(parseInt(searchParams.get('limit') || '100'), 500)
-  const skipSync = searchParams.get('skipSync') === '1'
+  const shouldSync = searchParams.get('sync') === '1'
 
   if (!contactId) return NextResponse.json({ error: 'contactId required' }, { status: 400 })
 
-  // ---- Inline sync: fetch latest from Evolution API (throttled per contact) ----
+  // ---- Optional sync: only callers that explicitly opt in should hit Evolution ----
   const now = Date.now()
   const lastSync = lastSyncMap.get(contactId) || 0
-  if (!skipSync && now - lastSync > SYNC_INTERVAL) {
+  if (shouldSync && now - lastSync > SYNC_INTERVAL) {
     lastSyncMap.set(contactId, now)
     try {
       await inlineSync(contactId)
@@ -33,17 +33,17 @@ export async function GET(req: NextRequest) {
       contactId,
       NOT: { remoteMessageId: { startsWith: 'preview_' } },
     },
-    orderBy: { timestamp: 'asc' },
+    orderBy: { timestamp: 'desc' },
     take: limit,
   })
 
-  return NextResponse.json(messages)
+  return NextResponse.json(messages.reverse())
 }
 
 /**
  * Quick inline sync: pull recent messages from Evolution API for this contact
  * and save any new ones to DB (including media download).
- * Runs on every GET request to ensure near real-time without webhooks.
+ * Runs only for callers that explicitly request a sync.
  */
 async function inlineSync(contactId: string) {
   const contact = await prisma.whatsAppContact.findUnique({
@@ -51,10 +51,9 @@ async function inlineSync(contactId: string) {
     include: { instance: true },
   })
   if (!contact?.instance || contact.instance.status !== 'connected') return
-  if (!evo.isValidPhoneNumber(contact.phone)) return
 
   // Fetch last 20 messages for speed (polling happens every 5s due to throttle)
-  const result = await evo.fetchMessages(contact.instance.name, contact.phone, 20)
+  const result = await evo.fetchMessagesForContact(contact.instance.name, contact, 20)
   if (!result.ok || !result.data) return
 
   const apiMessages = result.data as Array<Record<string, unknown>>

@@ -27,7 +27,7 @@ export async function POST(req: NextRequest) {
   }
 
   // Fetch last 150 messages from Evolution API
-  const result = await evo.fetchMessages(contact.instance.name, contact.phone, 150)
+  const result = await evo.fetchMessagesForContact(contact.instance.name, contact, 150)
   if (!result.ok || !result.data) {
     return NextResponse.json({ error: result.error || 'Erro ao buscar mensagens' }, { status: 500 })
   }

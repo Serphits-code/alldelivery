@@ -4,11 +4,13 @@ import { useState, useEffect, useRef, useCallback } from 'react'
 import Link from 'next/link'
 import { formatCurrency } from '@/lib/utils'
 import { Star, Flame } from 'lucide-react'
+import { getAvailableFlavors } from '@/lib/product-availability'
 
 interface ProductFlavor {
   id: string
   name: string
   price: number | null
+  active: boolean
 }
 
 interface Product {
@@ -18,6 +20,7 @@ interface Product {
   description: string | null
   price: number
   image: string | null
+  active: boolean
   type: 'simples' | 'variavel'
   categoryId: string
   category: { id: string; name: string }
@@ -128,7 +131,7 @@ export function FeaturedCarousel({ products }: Props) {
 
   const getPrice = (product: Product) => {
     if (product.type === 'variavel' && product.flavors.length > 0) {
-      const prices = product.flavors.filter(f => f.price != null).map(f => f.price as number)
+      const prices = getAvailableFlavors(product.flavors).filter(f => f.price != null).map(f => f.price as number)
       if (prices.length >= 2) {
         const min = Math.min(...prices)
         const max = Math.max(...prices)
@@ -211,11 +214,12 @@ export function FeaturedCarousel({ products }: Props) {
               tx = frontX; ty = frontY; opacity = 1
               trans = 'none'
             } else if (exitPhase === 'sliding-out') {
-              // Slide off screen to the side
+              // Slide off screen to the side the user dragged
               tx = exitClone.dir * 350; ty = frontY; opacity = 0
               trans = 'transform 0.35s ease-in, opacity 0.35s ease-in'
             } else {
-              // sliding-in: come from the opposite edge into back position (0,0)
+              // sliding-in: come from the opposite edge back into the back of deck (0,0)
+              // No transition on first frame — snap to off-screen opposite side, then animate in
               tx = 0; ty = 0; opacity = 1
               trans = 'transform 0.35s ease-out, opacity 0.35s ease-out'
             }
@@ -251,17 +255,27 @@ export function FeaturedCarousel({ products }: Props) {
 
             // During drag, interpolate back cards toward their next position
             const dragProgress = isDragging ? Math.min(1, Math.abs(deltaX) / 150) : 0
+            // Determine drag direction: left = next (cards advance), right = prev (cards retreat)
+            const isDragLeft = deltaX < 0
 
             return cards.map(({ product, offset }) => {
               const posLevel = maxVisible - 1 - offset
               const isFront = offset === 0
 
-              // During drag: back cards advance toward their next cascade position
+              // During drag: back cards interpolate toward their destination
               let baseX: number, baseY: number
               if (isDragging && !isFront && offset > 0) {
-                const nextPosLevel = posLevel + 1 // where this card will go after swap
-                baseX = (posLevel + (nextPosLevel - posLevel) * dragProgress) * step
-                baseY = (posLevel + (nextPosLevel - posLevel) * dragProgress) * step
+                if (isDragLeft) {
+                  // Dragging left (next): back cards advance forward in cascade
+                  const targetLevel = Math.min(posLevel + 1, maxVisible - 1)
+                  baseX = (posLevel + (targetLevel - posLevel) * dragProgress) * step
+                  baseY = (posLevel + (targetLevel - posLevel) * dragProgress) * step
+                } else {
+                  // Dragging right (prev): back cards retreat slightly in cascade
+                  const targetLevel = Math.max(posLevel - 1, 0)
+                  baseX = (posLevel + (targetLevel - posLevel) * dragProgress) * step
+                  baseY = (posLevel + (targetLevel - posLevel) * dragProgress) * step
+                }
               } else {
                 baseX = posLevel * step
                 baseY = posLevel * step

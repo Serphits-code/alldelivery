@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 import toast from 'react-hot-toast'
 import { useCartStore, type CartItemExtra, type CartItemFlavor } from '@/store/cart'
 import { formatCurrency } from '@/lib/utils'
+import { getAvailableComplements, getAvailableFlavors, isProductSoldOut } from '@/lib/product-availability'
 
 interface Extra {
   extra: {
@@ -19,6 +20,7 @@ interface ProductFlavorData {
   id: string
   name: string
   price: number | null
+  active: boolean
 }
 
 interface Product {
@@ -28,6 +30,7 @@ interface Product {
   description: string | null
   price: number
   image: string | null
+  active: boolean
   hasExtras: boolean
   type: 'simples' | 'variavel'
   maxFlavors: number
@@ -35,7 +38,7 @@ interface Product {
   ingredients: { ingredient: { id: string; name: string } }[]
   extras: Extra[]
   flavors: ProductFlavorData[]
-  complements: { complement: { id: string; name: string } }[]
+  complements: { complement: { id: string; name: string; active: boolean } }[]
 }
 
 export function ProductDetail({ product }: { product: Product }) {
@@ -47,9 +50,12 @@ export function ProductDetail({ product }: { product: Product }) {
   const [selectedFlavors, setSelectedFlavors] = useState<string[]>([])
   const [selectedComplements, setSelectedComplements] = useState<string[]>([])
 
+  const availableFlavors = getAvailableFlavors(product.flavors)
+  const availableComplements = getAvailableComplements(product.complements)
   const hasExtras = product.hasExtras && product.extras.length > 0
   const isVariable = product.type === 'variavel' && product.flavors.length > 0
-  const hasComplements = product.complements && product.complements.length > 0
+  const hasComplements = availableComplements.length > 0
+  const soldOut = isProductSoldOut(product)
 
   // Multi-step flow: info -> flavors (if variable) -> extras (if has extras) -> complements (if has complements)
   const [step, setStep] = useState<'info' | 'flavors' | 'extras' | 'complements'>('info')
@@ -64,6 +70,10 @@ export function ProductDetail({ product }: { product: Product }) {
   }
 
   const handleNextFromInfo = () => {
+    if (soldOut) {
+      toast.error('Produto esgotado no momento')
+      return
+    }
     if (isVariable) {
       goToStep('flavors')
     } else if (hasExtras) {
@@ -90,6 +100,12 @@ export function ProductDetail({ product }: { product: Product }) {
   }
 
   const handleToggleFlavor = (flavorId: string) => {
+    const flavor = product.flavors.find((current) => current.id === flavorId)
+    if (!flavor || flavor.active === false) {
+      toast.error('Esse sabor está indisponível no momento')
+      return
+    }
+
     setSelectedFlavors((prev) => {
       if (prev.includes(flavorId)) {
         return prev.filter((id) => id !== flavorId)
@@ -133,6 +149,10 @@ export function ProductDetail({ product }: { product: Product }) {
   const totalPrice = unitTotal * quantity
 
   const handleAddToCart = () => {
+    if (soldOut) {
+      toast.error('Produto esgotado no momento')
+      return
+    }
     if (isVariable && selectedFlavors.length === 0) {
       toast.error('Selecione pelo menos 1 sabor')
       return
@@ -157,7 +177,7 @@ export function ProductDetail({ product }: { product: Product }) {
       extras,
       flavors,
       complements: selectedComplements.map((cId) => {
-        const pc = product.complements.find((c) => c.complement.id === cId)
+        const pc = availableComplements.find((c) => c.complement.id === cId)
         return pc?.complement.name || ''
       }).filter(Boolean),
     })
@@ -199,6 +219,12 @@ export function ProductDetail({ product }: { product: Product }) {
               <span className="text-sm text-primary-600 font-medium">{product.category.name}</span>
               <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100 mt-1">{product.name}</h1>
 
+              {soldOut && (
+                <div className="mt-3 inline-flex self-start rounded-full bg-red-100 dark:bg-red-900/30 px-3 py-1 text-sm font-medium text-red-600 dark:text-red-400">
+                  Esgotado no momento
+                </div>
+              )}
+
               {product.description && (
                 <p className="text-gray-600 dark:text-gray-400 mt-3">{product.description}</p>
               )}
@@ -219,9 +245,9 @@ export function ProductDetail({ product }: { product: Product }) {
               <p className="text-2xl font-bold text-primary-600 mt-4">{formatCurrency(product.price)}</p>
 
               <div className="mt-auto pt-6">
-                <button onClick={handleNextFromInfo} className="btn-primary w-full py-3 text-base">
+                <button onClick={handleNextFromInfo} disabled={soldOut} className="btn-primary w-full py-3 text-base disabled:opacity-50 disabled:cursor-not-allowed">
                   <ShoppingCart className="w-5 h-5 mr-2" />
-                  {isVariable ? 'Escolher Sabores' : 'Fazer Pedido'}
+                  {soldOut ? 'Produto esgotado' : isVariable ? 'Escolher Sabores' : 'Fazer Pedido'}
                 </button>
               </div>
             </div>
@@ -245,27 +271,36 @@ export function ProductDetail({ product }: { product: Product }) {
               <div className="space-y-2 overflow-y-auto flex-1">
                 {product.flavors.map((flavor) => {
                   const isSelected = selectedFlavors.includes(flavor.id)
+                  const isAvailable = flavor.active !== false
                   return (
                     <button key={flavor.id} type="button"
                       onClick={() => handleToggleFlavor(flavor.id)}
+                      disabled={!isAvailable}
                       className={`w-full flex items-center justify-between p-3 rounded-lg border text-left transition-colors ${
-                        isSelected
+                        !isAvailable
+                          ? 'border-gray-200 dark:border-gray-700 bg-gray-100 dark:bg-gray-800/60 opacity-60 cursor-not-allowed'
+                          : isSelected
                           ? 'border-purple-400 bg-purple-50 dark:bg-purple-900/20'
                           : 'border-gray-100 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800'
                       }`}>
                       <div className="flex items-center gap-3">
                         <div className={`w-6 h-6 rounded-full border-2 flex items-center justify-center transition-colors ${
-                          isSelected ? 'border-purple-500 bg-purple-500' : 'border-gray-300 dark:border-gray-600'
+                          !isAvailable
+                            ? 'border-gray-300 dark:border-gray-600 bg-gray-200 dark:bg-gray-700'
+                            : isSelected ? 'border-purple-500 bg-purple-500' : 'border-gray-300 dark:border-gray-600'
                         }`}>
                           {isSelected && <Check className="w-3.5 h-3.5 text-white" />}
                         </div>
-                        <span className={`text-sm font-medium ${isSelected ? 'text-purple-700 dark:text-purple-400' : 'text-gray-800 dark:text-gray-200'}`}>
+                        <span className={`text-sm font-medium ${!isAvailable ? 'text-gray-500 dark:text-gray-400' : isSelected ? 'text-purple-700 dark:text-purple-400' : 'text-gray-800 dark:text-gray-200'}`}>
                           {flavor.name}
                         </span>
                       </div>
-                      {flavor.price != null && (
-                        <span className="text-sm text-purple-600 dark:text-purple-400">{formatCurrency(flavor.price)}</span>
-                      )}
+                      <div className="flex items-center gap-2">
+                        {!isAvailable && <span className="text-xs text-red-500 dark:text-red-400">Indisponível</span>}
+                        {flavor.price != null && (
+                          <span className="text-sm text-purple-600 dark:text-purple-400">{formatCurrency(flavor.price)}</span>
+                        )}
+                      </div>
                     </button>
                   )
                 })}
@@ -367,21 +402,21 @@ export function ProductDetail({ product }: { product: Product }) {
                 <button
                   type="button"
                   onClick={() => {
-                    const allIds = product.complements.map((c) => c.complement.id)
+                    const allIds = availableComplements.map((c) => c.complement.id)
                     setSelectedComplements((prev) =>
                       prev.length === allIds.length ? [] : allIds
                     )
                   }}
                   className="text-sm font-medium text-teal-600 hover:text-teal-700 transition-colors"
                 >
-                  {selectedComplements.length === product.complements.length
+                  {selectedComplements.length === availableComplements.length
                     ? '✕ Desmarcar todos'
                     : '✓ Incluir todos'}
                 </button>
               </div>
 
               <div className="flex flex-wrap gap-2 overflow-y-auto flex-1 content-start">
-                {product.complements.map((pc) => {
+                {availableComplements.map((pc) => {
                   const isSelected = selectedComplements.includes(pc.complement.id)
                   return (
                     <button

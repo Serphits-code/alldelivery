@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { usePathname } from 'next/navigation'
 import { ShoppingCart, Menu, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useCartStore } from '@/store/cart'
@@ -9,6 +10,7 @@ import { useAppearance } from '@/components/providers/appearance-provider'
 export function PublicLayout({ children }: { children: React.ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [hydrated, setHydrated] = useState(false)
+  const pathname = usePathname()
   const itemCount = useCartStore((s) => s.getItemCount())
   const subtotal = useCartStore((s) => s.getSubtotal())
   const { storeName, storeLogo } = useAppearance()
@@ -17,6 +19,8 @@ export function PublicLayout({ children }: { children: React.ReactNode }) {
 
   const displayCount = hydrated ? itemCount : 0
   const displaySubtotal = hydrated ? subtotal : 0
+  const isMenuPage = pathname === '/' || pathname.startsWith('/cardapio/')
+  const showFloatingCart = displayCount > 0 && isMenuPage
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-950 flex flex-col">
@@ -85,12 +89,12 @@ export function PublicLayout({ children }: { children: React.ReactNode }) {
       </footer>
 
       {/* Spacer so floating mobile cart doesn't overlap footer */}
-      {displayCount > 0 && (
+      {showFloatingCart && (
         <div className="h-24 md:hidden" aria-hidden="true" />
       )}
 
       {/* Floating Cart Bar */}
-      {displayCount > 0 && (
+      {showFloatingCart && (
         <div className="fixed bottom-0 left-0 right-0 z-50 p-4 md:p-0">
           <Link href="/carrinho">
             <div className="md:fixed md:bottom-6 md:right-6 md:w-auto bg-primary-600 text-white rounded-xl md:rounded-2xl shadow-lg p-4 flex items-center justify-between md:gap-4 cursor-pointer hover:bg-primary-700 transition-colors">

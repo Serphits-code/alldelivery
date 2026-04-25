@@ -16,6 +16,7 @@ export async function middleware(request: NextRequest) {
     pathname.startsWith('/api/public') ||
     pathname.startsWith('/api/auth') ||
     pathname.startsWith('/api/whatsapp/webhook') ||
+    pathname.startsWith('/api/print') ||
     pathname.startsWith('/login') ||
     pathname.startsWith('/_next') ||
     pathname.startsWith('/uploads') ||

@@ -46,7 +46,7 @@ export async function POST(req: NextRequest) {
 
     for (const contact of contacts) {
       try {
-        const result = await evo.fetchMessages(instance.name, contact.phone, 50)
+        const result = await evo.fetchMessagesForContact(instance.name, contact, 50)
         if (!result.ok || !result.data) continue
 
         const apiMessages = result.data as Array<Record<string, unknown>>

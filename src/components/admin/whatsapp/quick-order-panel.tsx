@@ -5,18 +5,20 @@ import dynamic from 'next/dynamic'
 import { Search, Plus, Minus, ShoppingCart, Send, User, Phone, MapPin, Trash2, X, ChevronRight, ChevronLeft, Navigation, History, Package, Clock, UtensilsCrossed } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { formatCurrency, getOrderStatusLabel, getPaymentMethodLabel } from '@/lib/utils'
+import { getAvailableComplements, getAvailableFlavors, isProductSoldOut } from '@/lib/product-availability'
 
 interface Product {
   id: string
   name: string
   price: number
   image: string | null
+  active: boolean
   type: 'simples' | 'variavel'
   maxFlavors: number
   category: { name: string }
   extras: { extra: { id: string; name: string; price: number } }[]
-  flavors: { id: string; name: string; price: number | null }[]
-  complements: { complement: { id: string; name: string } }[]
+  flavors: { id: string; name: string; price: number | null; active: boolean }[]
+  complements: { complement: { id: string; name: string; active: boolean } }[]
 }
 
 interface CartItem {
@@ -42,6 +44,12 @@ interface ContactOrder {
   total: number
   createdAt: string
   items: { id: string; quantity: number; product: { name: string } }[]
+}
+
+interface DeliveryZoneInfo {
+  id: string
+  name: string
+  fee: number
 }
 
 const AdminMapPicker = dynamic(() => import('./AdminMapPicker'), { ssr: false })
@@ -70,8 +78,10 @@ export function QuickOrderPanel({ contact }: Props) {
   const [addressReference, setAddressReference] = useState('')
   const [customerLat, setCustomerLat] = useState<number | null>(null)
   const [customerLng, setCustomerLng] = useState<number | null>(null)
+  const [deliveryZone, setDeliveryZone] = useState<DeliveryZoneInfo | null>(null)
   const [showMap, setShowMap] = useState(false)
   const [geocoding, setGeocoding] = useState(false)
+  const [checkingZone, setCheckingZone] = useState(false)
   const [paymentMethod, setPaymentMethod] = useState('pix')
   const [orderType, setOrderType] = useState<'delivery' | 'local'>('delivery')
   const [loading, setLoading] = useState(false)
@@ -128,14 +138,42 @@ export function QuickOrderPanel({ contact }: Props) {
   }
 
   const fetchProducts = async () => {
-    const res = await fetch('/api/admin/products?active=true')
+    const res = await fetch('/api/admin/products')
     if (res.ok) setProducts(await res.json())
   }
 
+  const checkDeliveryZone = async (lat: number, lng: number): Promise<boolean> => {
+    setCheckingZone(true)
+    try {
+      const res = await fetch(`/api/public/delivery-zone?lat=${lat}&lng=${lng}`)
+      const data = await res.json().catch(() => ({}))
+
+      if (res.ok && data.zone) {
+        setDeliveryZone(data.zone)
+        return true
+      }
+
+      setDeliveryZone(null)
+      toast.error(data.error || data.message || 'Local fora da área de entrega.')
+      return false
+    } catch {
+      setDeliveryZone(null)
+      toast.error('Erro ao verificar zona de entrega.')
+      return false
+    } finally {
+      setCheckingZone(false)
+    }
+  }
+
   const openProductModal = (product: Product) => {
+    if (isProductSoldOut(product)) {
+      toast.error('Produto esgotado no momento')
+      return
+    }
+
     const hasExtras = product.extras.length > 0
-    const isVariable = product.type === 'variavel' && product.flavors.length > 0
-    const hasComplements = product.complements?.length > 0
+    const isVariable = product.type === 'variavel' && getAvailableFlavors(product.flavors).length > 0
+    const hasComplements = getAvailableComplements(product.complements).length > 0
     if (hasExtras || isVariable || hasComplements) {
       setModalProduct(product)
       setModalExtras(product.extras.map((e) => ({ extraId: e.extra.id, name: e.extra.name, price: e.extra.price, quantity: 0 })))
@@ -161,7 +199,11 @@ export function QuickOrderPanel({ contact }: Props) {
 
   const handleModalAdd = () => {
     if (!modalProduct) return
-    const isVariable = modalProduct.type === 'variavel' && modalProduct.flavors.length > 0
+    if (modalSoldOut) {
+      toast.error('Produto esgotado no momento')
+      return
+    }
+    const isVariable = modalProduct.type === 'variavel' && modalAvailableFlavors.length > 0
     if (isVariable && modalFlavors.length === 0) {
       toast.error('Selecione pelo menos 1 sabor')
       return
@@ -174,27 +216,48 @@ export function QuickOrderPanel({ contact }: Props) {
   // keep old name for backwards compat
   const addToCart = openProductModal
 
+  const modalAvailableFlavors = modalProduct ? getAvailableFlavors(modalProduct.flavors) : []
+  const modalAvailableComplements = modalProduct ? getAvailableComplements(modalProduct.complements) : []
+  const modalSoldOut = modalProduct ? isProductSoldOut(modalProduct) : false
+
   const geocodeAddress = async () => {
     const parts = [addressStreet, addressNumber, addressNeighborhood].filter(Boolean).join(', ')
     if (!parts) return
     setGeocoding(true)
     try {
       const res = await fetch(`/api/public/geocode?address=${encodeURIComponent(parts)}`)
-      if (res.ok) {
-        const data = await res.json()
-        if (data.lat && data.lng) {
-          setCustomerLat(data.lat)
-          setCustomerLng(data.lng)
-          setShowMap(true)
-        } else {
-          toast.error('Endereço não encontrado, ajuste o pin manualmente')
-          setShowMap(true)
-        }
+      const data = await res.json().catch(() => ({}))
+
+      if (!res.ok) {
+        toast.error(data.error || 'Endereço não encontrado, ajuste o pin manualmente')
+        setShowMap(true)
+        return
+      }
+
+      if (data.lat && data.lng) {
+        setCustomerLat(data.lat)
+        setCustomerLng(data.lng)
+        setShowMap(true)
+      } else {
+        toast.error('Endereço não encontrado, ajuste o pin manualmente')
+        setShowMap(true)
       }
     } catch {
       setShowMap(true)
     } finally {
       setGeocoding(false)
+    }
+  }
+
+  const handleConfirmLocation = async () => {
+    if (customerLat == null || customerLng == null) {
+      toast.error('Selecione a localização no mapa')
+      return
+    }
+
+    const zoneMatched = await checkDeliveryZone(customerLat, customerLng)
+    if (zoneMatched) {
+      setShowMap(false)
     }
   }
 
@@ -224,6 +287,9 @@ export function QuickOrderPanel({ contact }: Props) {
     return sum + (basePrice + extrasTotal) * item.quantity
   }, 0)
 
+  const deliveryFee = orderType === 'delivery' ? (deliveryZone?.fee ?? 0) : 0
+  const total = subtotal + deliveryFee
+
   const handleCreateOrder = async () => {
     if (!customerName || !customerPhone) {
       toast.error('Preencha nome e telefone')
@@ -232,6 +298,19 @@ export function QuickOrderPanel({ contact }: Props) {
     if (cart.length === 0) {
       toast.error('Adicione itens ao pedido')
       return
+    }
+
+    if (orderType === 'delivery') {
+      if (customerLat == null || customerLng == null) {
+        toast.error('Ajuste o pin no mapa para calcular a taxa de entrega')
+        setShowMap(true)
+        return
+      }
+      if (!deliveryZone) {
+        toast.error('Confirme a localização no mapa para validar a zona de entrega')
+        setShowMap(true)
+        return
+      }
     }
 
     const customerAddress = [addressStreet, addressNeighborhood].filter(Boolean).join(', ')
@@ -249,6 +328,8 @@ export function QuickOrderPanel({ contact }: Props) {
           reference: addressReference || null,
           customerLat,
           customerLng,
+          deliveryZoneId: orderType === 'delivery' ? deliveryZone?.id : null,
+          deliveryFee,
           paymentMethod,
           type: orderType,
           items: cart.map((item) => ({
@@ -276,6 +357,7 @@ export function QuickOrderPanel({ contact }: Props) {
         setAddressReference('')
         setCustomerLat(null)
         setCustomerLng(null)
+        setDeliveryZone(null)
         setShowMap(false)
 
         // Refresh this contact's order history
@@ -368,7 +450,7 @@ export function QuickOrderPanel({ contact }: Props) {
       {(!contact || activeTab === 'criar') && (step === 'products' ? (
         <>
           {/* Search bar */}
-          <div className="p-3 border-b dark:border-gray-700">
+          <div className="border-b p-2.5 dark:border-gray-700">
             <div className="relative">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 dark:text-gray-500" />
               <input
@@ -400,7 +482,7 @@ export function QuickOrderPanel({ contact }: Props) {
           <div className="flex-1 overflow-y-auto">
             {catalogMode === 'categories' ? (
               /* === Category cards grid === */
-              <div className="p-3 grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-2 gap-2 p-2.5">
                 {categories.map((cat) => {
                   const catProducts = products.filter((p) => p.category.name === cat)
                   const thumb = catProducts.find((p) => p.image)?.image
@@ -408,18 +490,18 @@ export function QuickOrderPanel({ contact }: Props) {
                     <button
                       key={cat}
                       onClick={() => setSelectedCategory(cat)}
-                      className="relative flex flex-col items-center justify-end rounded-xl overflow-hidden bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 hover:border-primary-500 dark:hover:border-primary-500 transition-all group aspect-square shadow-sm"
+                      className="group relative flex aspect-[0.84] flex-col items-center justify-end overflow-hidden rounded-lg border border-gray-200 bg-gray-100 shadow-sm transition-all hover:border-primary-500 dark:border-gray-700 dark:bg-gray-800 dark:hover:border-primary-500"
                     >
                       {thumb ? (
-                        <img src={thumb} alt={cat} className="absolute inset-0 w-full h-full object-contain group-hover:scale-105 transition-transform duration-300" />
+                        <img src={thumb} alt={cat} className="absolute inset-0 h-full w-full object-contain transition-transform duration-300 group-hover:scale-105" />
                       ) : (
                         <div className="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-gray-200 to-gray-300 dark:from-gray-700 dark:to-gray-600">
                           <UtensilsCrossed className="w-8 h-8 text-gray-400 dark:text-gray-500" />
                         </div>
                       )}
-                      <div className="relative w-full bg-gradient-to-t from-black/70 to-transparent pt-6 pb-2 px-2">
-                        <p className="text-white text-xs font-bold leading-tight truncate">{cat}</p>
-                        <p className="text-white/70 text-[10px]">{catProducts.length} produto{catProducts.length !== 1 ? 's' : ''}</p>
+                      <div className="relative w-full bg-gradient-to-t from-black/70 to-transparent px-2 pb-1.5 pt-5">
+                        <p className="truncate text-[11px] font-bold leading-tight text-white">{cat}</p>
+                        <p className="text-[9px] text-white/70">{catProducts.length} produto{catProducts.length !== 1 ? 's' : ''}</p>
                       </div>
                     </button>
                   )
@@ -427,35 +509,41 @@ export function QuickOrderPanel({ contact }: Props) {
               </div>
             ) : (
               /* === Product cards with photos === */
-              <div className="p-3 space-y-2">
-                {filtered.map((product) => (
-                  <div
-                    key={product.id}
-                    className="flex items-center gap-3 p-2 bg-gray-50 dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 hover:border-primary-400 dark:hover:border-primary-500 transition-colors"
-                  >
-                    {/* Thumbnail */}
-                    <div className="w-14 h-14 rounded-lg overflow-hidden flex-shrink-0 bg-gray-200 dark:bg-gray-700">
-                      {product.image ? (
-                        <img src={product.image} alt={product.name} className="w-full h-full object-contain" />
-                      ) : (
-                        <div className="w-full h-full flex items-center justify-center">
-                          <UtensilsCrossed className="w-5 h-5 text-gray-400" />
-                        </div>
-                      )}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="font-semibold text-sm text-gray-900 dark:text-white leading-tight truncate">{product.name}</p>
-                      {search && <p className="text-[11px] text-gray-400 dark:text-gray-500">{product.category.name}</p>}
-                      <p className="text-sm font-bold text-primary-600 mt-0.5">{formatCurrency(product.price)}</p>
-                    </div>
-                    <button
-                      onClick={() => addToCart(product)}
-                      className="flex-shrink-0 w-8 h-8 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition-colors flex items-center justify-center"
+              <div className="space-y-2 p-2.5">
+                {filtered.map((product) => {
+                  const soldOut = isProductSoldOut(product)
+                  return (
+                    <div
+                      key={product.id}
+                      className={`flex items-center gap-2 p-2 rounded-lg border transition-colors ${soldOut ? 'bg-gray-100 dark:bg-gray-800/70 border-gray-200 dark:border-gray-700 opacity-70' : 'bg-gray-50 dark:bg-gray-800 border-gray-100 dark:border-gray-700 hover:border-primary-400 dark:hover:border-primary-500'}`}
                     >
-                      <Plus className="w-4 h-4" />
-                    </button>
-                  </div>
-                ))}
+                      <div className="h-12 w-12 flex-shrink-0 overflow-hidden rounded-lg bg-gray-200 dark:bg-gray-700">
+                        {product.image ? (
+                          <img src={product.image} alt={product.name} className="w-full h-full object-contain" />
+                        ) : (
+                          <div className="w-full h-full flex items-center justify-center">
+                            <UtensilsCrossed className="w-5 h-5 text-gray-400" />
+                          </div>
+                        )}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="truncate text-[13px] font-semibold leading-tight text-gray-900 dark:text-white">{product.name}</p>
+                        {search && <p className="text-[11px] text-gray-400 dark:text-gray-500">{product.category.name}</p>}
+                        <div className="flex items-center gap-2 mt-0.5">
+                          <p className={`text-sm font-bold ${soldOut ? 'text-red-500 dark:text-red-400' : 'text-primary-600'}`}>{formatCurrency(product.price)}</p>
+                          {soldOut && <span className="text-[11px] font-medium text-red-500 dark:text-red-400">Esgotado</span>}
+                        </div>
+                      </div>
+                      <button
+                        onClick={() => addToCart(product)}
+                        disabled={soldOut}
+                        className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-primary-600 text-white transition-colors hover:bg-primary-700 disabled:cursor-not-allowed disabled:bg-gray-300 disabled:dark:bg-gray-700"
+                      >
+                        <Plus className="w-4 h-4" />
+                      </button>
+                    </div>
+                  )
+                })}
                 {filtered.length === 0 && (
                   <p className="text-center text-sm text-gray-400 dark:text-gray-500 py-8">Nenhum produto encontrado</p>
                 )}
@@ -465,8 +553,8 @@ export function QuickOrderPanel({ contact }: Props) {
 
           {/* Cart summary */}
           {cart.length > 0 && (
-            <div className="border-t bg-white dark:bg-gray-900 p-3">
-              <div className="max-h-40 overflow-y-auto space-y-2 mb-3">
+            <div className="border-t bg-white p-2.5 dark:bg-gray-900">
+              <div className="mb-3 max-h-36 space-y-2 overflow-y-auto">
                 {cart.map((item, index) => (
                   <div key={index} className="flex items-center justify-between text-sm">
                     <div className="flex items-center gap-2 flex-1 min-w-0">
@@ -510,7 +598,7 @@ export function QuickOrderPanel({ contact }: Props) {
                 ))}
               </div>
 
-              <div className="flex items-center justify-between font-bold text-base mb-3">
+              <div className="mb-3 flex items-center justify-between text-base font-bold">
                 <span>Total:</span>
                 <span className="text-primary-600">{formatCurrency(subtotal)}</span>
               </div>
@@ -527,7 +615,7 @@ export function QuickOrderPanel({ contact }: Props) {
         </>
       ) : (
         /* Checkout Step */
-        <div className="flex-1 overflow-y-auto p-4 space-y-4">
+        <div className="flex-1 space-y-3 overflow-y-auto p-3">
           <button
             onClick={() => setStep('products')}
             className="text-sm text-primary-600 hover:underline"
@@ -625,7 +713,12 @@ export function QuickOrderPanel({ contact }: Props) {
               <input
                 type="text"
                 value={addressStreet}
-                onChange={(e) => setAddressStreet(e.target.value)}
+                onChange={(e) => {
+                  setAddressStreet(e.target.value)
+                  setCustomerLat(null)
+                  setCustomerLng(null)
+                  setDeliveryZone(null)
+                }}
                 className="input"
                 placeholder="Rua / Avenida / Bairro"
               />
@@ -634,14 +727,24 @@ export function QuickOrderPanel({ contact }: Props) {
                 <input
                   type="text"
                   value={addressNumber}
-                  onChange={(e) => setAddressNumber(e.target.value)}
+                  onChange={(e) => {
+                    setAddressNumber(e.target.value)
+                    setCustomerLat(null)
+                    setCustomerLng(null)
+                    setDeliveryZone(null)
+                  }}
                   className="input"
                   placeholder="Número *"
                 />
                 <input
                   type="text"
                   value={addressNeighborhood}
-                  onChange={(e) => setAddressNeighborhood(e.target.value)}
+                  onChange={(e) => {
+                    setAddressNeighborhood(e.target.value)
+                    setCustomerLat(null)
+                    setCustomerLng(null)
+                    setDeliveryZone(null)
+                  }}
                   className="input"
                   placeholder="Bairro"
                 />
@@ -658,7 +761,13 @@ export function QuickOrderPanel({ contact }: Props) {
               {/* Map button */}
               <button
                 type="button"
-                onClick={geocodeAddress}
+                onClick={() => {
+                  if (customerLat != null && customerLng != null) {
+                    setShowMap(true)
+                    return
+                  }
+                  geocodeAddress()
+                }}
                 disabled={geocoding || !addressStreet}
                 className="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-lg border border-primary-300 bg-primary-50 text-primary-700 text-sm font-medium hover:bg-primary-100 transition-colors disabled:opacity-50"
               >
@@ -696,10 +805,11 @@ export function QuickOrderPanel({ contact }: Props) {
                     )}
                     <div className="p-3 border-t">
                       <button
-                        onClick={() => setShowMap(false)}
+                        onClick={handleConfirmLocation}
+                        disabled={checkingZone}
                         className="btn-primary w-full"
                       >
-                        Confirmar localização
+                        {checkingZone ? 'Validando zona...' : 'Confirmar localização'}
                       </button>
                     </div>
                   </div>
@@ -726,16 +836,32 @@ export function QuickOrderPanel({ contact }: Props) {
                 <span>{formatCurrency(item.product.price * item.quantity)}</span>
               </div>
             ))}
+            {orderType === 'delivery' && deliveryZone && (
+              <div className="text-xs text-gray-500 dark:text-gray-400 pt-1">
+                Zona <span className="font-medium text-gray-700 dark:text-gray-200">{deliveryZone.name}</span>
+                {' • '}Taxa {formatCurrency(deliveryZone.fee)}
+              </div>
+            )}
+            <div className="border-t pt-2 mt-2 flex justify-between text-sm">
+              <span>Subtotal</span>
+              <span>{formatCurrency(subtotal)}</span>
+            </div>
+            {orderType === 'delivery' && (
+              <div className="flex justify-between text-sm">
+                <span>Taxa de entrega</span>
+                <span>{formatCurrency(deliveryFee)}</span>
+              </div>
+            )}
             <div className="border-t pt-2 mt-2 flex justify-between font-bold">
               <span>Total</span>
-              <span className="text-primary-600">{formatCurrency(subtotal)}</span>
+              <span className="text-primary-600">{formatCurrency(total)}</span>
             </div>
           </div>
 
           <button
             onClick={handleCreateOrder}
             disabled={loading}
-            className="btn-primary w-full py-3"
+            className="btn-primary w-full py-2.5"
           >
             <Send className="w-4 h-4 mr-2" />
             {loading ? 'Criando...' : 'Criar Pedido'}
@@ -839,11 +965,13 @@ export function QuickOrderPanel({ contact }: Props) {
                   <div className="flex flex-wrap gap-2">
                     {modalProduct.flavors.map((flavor) => {
                       const isSelected = modalFlavors.includes(flavor.name)
+                      const isAvailable = flavor.active !== false
                       return (
                         <button
                           key={flavor.id}
                           type="button"
                           onClick={() => {
+                            if (!isAvailable) return
                             setModalFlavors((prev) => {
                               if (isSelected) return prev.filter((n) => n !== flavor.name)
                               if (prev.length >= modalProduct.maxFlavors) {
@@ -853,14 +981,18 @@ export function QuickOrderPanel({ contact }: Props) {
                               return [...prev, flavor.name]
                             })
                           }}
+                          disabled={!isAvailable}
                           className={`px-3 py-1.5 rounded-lg border text-sm font-medium transition-colors ${
-                            isSelected
+                            !isAvailable
+                              ? 'border-gray-200 dark:border-gray-700 text-gray-400 dark:text-gray-500 bg-gray-50 dark:bg-gray-800 cursor-not-allowed'
+                              : isSelected
                               ? 'border-purple-400 bg-purple-50 dark:bg-purple-900/20 text-purple-600 dark:text-purple-400'
                               : 'border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800'
                           }`}
                         >
                           {flavor.name}
                           {flavor.price != null && <span className="ml-1 text-xs opacity-70">{formatCurrency(flavor.price)}</span>}
+                          {!isAvailable && <span className="ml-1 text-[11px] opacity-70">indisponível</span>}
                         </button>
                       )
                     })}
@@ -869,23 +1001,23 @@ export function QuickOrderPanel({ contact }: Props) {
               )}
 
               {/* Complements */}
-              {modalProduct.complements?.length > 0 && (
+              {modalAvailableComplements.length > 0 && (
                 <div>
                   <div className="flex items-center justify-between mb-2">
                     <p className="text-xs font-semibold text-teal-500 uppercase tracking-wide">Complementos</p>
                     <button
                       type="button"
                       onClick={() => {
-                        const allNames = modalProduct.complements.map((c) => c.complement.name)
+                        const allNames = modalAvailableComplements.map((c) => c.complement.name)
                         setModalComplements((prev) => prev.length === allNames.length ? [] : allNames)
                       }}
                       className="text-xs text-teal-600 hover:text-teal-700 font-medium"
                     >
-                      {modalComplements.length === modalProduct.complements.length ? '✕ Desmarcar' : '✓ Todos'}
+                      {modalComplements.length === modalAvailableComplements.length ? '✕ Desmarcar' : '✓ Todos'}
                     </button>
                   </div>
                   <div className="flex flex-wrap gap-2">
-                    {modalProduct.complements.map((pc) => {
+                    {modalAvailableComplements.map((pc) => {
                       const isSelected = modalComplements.includes(pc.complement.name)
                       return (
                         <button

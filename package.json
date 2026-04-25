@@ -14,6 +14,7 @@
     "db:studio": "bunx prisma studio"
   },
   "dependencies": {
+    "@dnd-kit/core": "^6.3.1",
     "@prisma/client": "^6.2.0",
     "bcryptjs": "^2.4.3",
     "chart.js": "^4.4.0",

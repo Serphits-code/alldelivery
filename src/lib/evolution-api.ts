@@ -315,19 +315,79 @@ export async function fetchChats(instanceName: string) {
   return apiCall(`/chat/findChats/${instanceName}`, 'POST', { where: {} })
 }
 
-export async function fetchMessages(
+export interface MessageSyncContactRef {
+  phone: string
+  jid?: string | null
+  lidPhone?: string | null
+}
+
+function normalizeRemoteJidCandidate(value: string): string | null {
+  const raw = value.trim()
+  if (!raw) return null
+  if (raw === 'status@broadcast' || raw === '0@s.whatsapp.net') return null
+  if (isGroupJid(raw)) return null
+
+  if (raw.includes('@')) {
+    if (isLidJid(raw)) {
+      const lid = jidToPhone(raw)
+      return lid ? `${lid}@lid` : null
+    }
+
+    if (raw.includes('@s.whatsapp.net')) {
+      const phone = normalizePhone(jidToPhone(raw))
+      return isValidPhoneNumber(phone) ? `${phone}@s.whatsapp.net` : null
+    }
+
+    return raw
+  }
+
+  const clean = raw.replace(/\D/g, '')
+  if (!clean) return null
+  if (isLidNumber(clean)) return `${clean}@lid`
+  if (!isValidPhoneNumber(clean)) return null
+  return `${normalizePhone(clean)}@s.whatsapp.net`
+}
+
+export function buildMessageSyncRemoteJids(contact: MessageSyncContactRef): string[] {
+  const candidates = new Set<string>()
+
+  const addCandidate = (value?: string | null) => {
+    if (!value) return
+    const remoteJid = normalizeRemoteJidCandidate(value)
+    if (remoteJid) candidates.add(remoteJid)
+  }
+
+  addCandidate(contact.jid)
+  addCandidate(contact.phone)
+  addCandidate(contact.lidPhone)
+
+  const altPhone = getAlternativeBrazilianNumber(normalizePhone(contact.phone))
+  if (altPhone) addCandidate(altPhone)
+
+  return Array.from(candidates)
+}
+
+function getMessageTimestampValue(message: unknown): number {
+  const record = message as { messageTimestamp?: unknown }
+  const raw = Number(record.messageTimestamp ?? 0)
+  return Number.isFinite(raw) && raw > 0 ? raw : 0
+}
+
+async function fetchMessagesForRemoteJid(
   instanceName: string,
-  phone: string,
+  remoteJid: string,
   count = 150
 ): Promise<EvolutionResponse<unknown[]>> {
-  const remoteJid = buildRemoteJid(phone)
+  const normalizedRemoteJid = normalizeRemoteJidCandidate(remoteJid)
+  if (!normalizedRemoteJid) return { ok: true, data: [] }
+
   const allMessages: unknown[] = []
   const perPage = Math.min(count, 100)
   let page = 1
 
   while (allMessages.length < count) {
     const result = await apiCall(`/chat/findMessages/${instanceName}`, 'POST', {
-      where: { key: { remoteJid } },
+      where: { key: { remoteJid: normalizedRemoteJid } },
       limit: perPage,
       page,
     })
@@ -356,6 +416,78 @@ export async function fetchMessages(
   }
 
   return { ok: true, data: allMessages.slice(0, count) }
+}
+
+export async function fetchMessages(
+  instanceName: string,
+  phoneOrRemoteJid: string,
+  count = 150
+): Promise<EvolutionResponse<unknown[]>> {
+  const remoteJid = phoneOrRemoteJid.includes('@')
+    ? phoneOrRemoteJid
+    : buildRemoteJid(phoneOrRemoteJid)
+
+  return fetchMessagesForRemoteJid(instanceName, remoteJid, count)
+}
+
+export async function fetchMessagesForContact(
+  instanceName: string,
+  contact: MessageSyncContactRef,
+  count = 150
+): Promise<EvolutionResponse<unknown[]>> {
+  const remoteJids = buildMessageSyncRemoteJids(contact)
+  if (remoteJids.length === 0) return { ok: true, data: [] }
+  if (remoteJids.length === 1) {
+    return fetchMessagesForRemoteJid(instanceName, remoteJids[0], count)
+  }
+
+  const merged: unknown[] = []
+  const seenIds = new Set<string>()
+  const seenFallbackKeys = new Set<string>()
+  let hasSuccessfulFetch = false
+  let lastError: string | undefined
+
+  for (const remoteJid of remoteJids) {
+    const result = await fetchMessagesForRemoteJid(instanceName, remoteJid, count)
+    if (!result.ok) {
+      lastError = result.error
+      continue
+    }
+
+    hasSuccessfulFetch = true
+
+    for (const rawMessage of result.data || []) {
+      const record = rawMessage as {
+        key?: Record<string, unknown>
+        messageTimestamp?: unknown
+        messageType?: unknown
+      }
+
+      const messageId = record.key?.id ? String(record.key.id) : ''
+      if (messageId) {
+        if (seenIds.has(messageId)) continue
+        seenIds.add(messageId)
+      } else {
+        const fallbackKey = [
+          remoteJid,
+          String(record.messageTimestamp ?? ''),
+          String(record.messageType ?? ''),
+          String(record.key?.fromMe ?? ''),
+        ].join(':')
+        if (seenFallbackKeys.has(fallbackKey)) continue
+        seenFallbackKeys.add(fallbackKey)
+      }
+
+      merged.push(rawMessage)
+    }
+  }
+
+  if (!hasSuccessfulFetch && lastError) {
+    return { ok: false, error: lastError }
+  }
+
+  merged.sort((a, b) => getMessageTimestampValue(b) - getMessageTimestampValue(a))
+  return { ok: true, data: merged.slice(0, count) }
 }
 
 export async function findMessages(

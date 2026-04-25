@@ -14,6 +14,7 @@ import { useAddressHistoryStore } from '@/store/address-history'
 import { useCustomerProfileStore } from '@/store/customer-profile'
 import { PublicLayout } from '@/components/public/public-layout'
 import { formatCurrency } from '@/lib/utils'
+import { normalizePixMode, pixUsesWhatsappConfirmation, type PixMode } from '@/lib/pix-mode'
 
 const PinConfirmMap = dynamic(() => import('@/components/public/PinConfirmMap'), { ssr: false })
 
@@ -91,6 +92,7 @@ export default function CheckoutPage() {
   const [observations, setObservations] = useState('')
   const [paymentMethod, setPaymentMethod] = useState('pix')
   const [changeFor, setChangeFor] = useState('')
+  const [pixMode, setPixMode] = useState<PixMode>('manual')
 
   // Cidade configurada pelo admin
   const [cityContext, setCityContext] = useState('')
@@ -101,6 +103,13 @@ export default function CheckoutPage() {
         if (d.city_name && d.city_state) setCityContext(`${d.city_name} - ${d.city_state}`)
         else if (d.city_name) setCityContext(d.city_name)
       })
+      .catch(() => {})
+  }, [])
+
+  useEffect(() => {
+    fetch('/api/public/pix-mode')
+      .then((r) => r.json())
+      .then((d) => setPixMode(normalizePixMode(d.pixMode)))
       .catch(() => {})
   }, [])
 
@@ -276,6 +285,20 @@ export default function CheckoutPage() {
 
   // ── Finalizar pedido ──────────────────────────────────────────────────────
   const handleSubmit = async () => {
+    const parsedChangeFor = Number(changeFor)
+
+    if (paymentMethod === 'dinheiro') {
+      if (!changeFor.trim()) {
+        toast.error('Informe o valor para troco')
+        return
+      }
+
+      if (!Number.isFinite(parsedChangeFor) || parsedChangeFor < total) {
+        toast.error('O valor para troco deve ser maior ou igual ao total')
+        return
+      }
+    }
+
     setLoading(true)
     try {
       const res = await fetch('/api/public/orders', {
@@ -294,7 +317,7 @@ export default function CheckoutPage() {
           deliveryFee,
           type: orderType,
           paymentMethod,
-          changeFor: paymentMethod === 'dinheiro' && changeFor ? parseFloat(changeFor) : null,
+          changeFor: paymentMethod === 'dinheiro' ? parsedChangeFor : null,
           items: items.map((item) => ({
             productId: item.productId,
             quantity: item.quantity,
@@ -320,7 +343,11 @@ export default function CheckoutPage() {
         customerProfile.setProfile(phone.replace(/\D/g, ''), name)
         clearCart()
         toast.success('Pedido realizado com sucesso!')
-        router.push(paymentMethod === 'pix' ? `/pedido/${data.id}/pix` : `/pedido/${data.id}`)
+        router.push(
+          paymentMethod === 'pix' && pixUsesWhatsappConfirmation(pixMode)
+            ? `/pedido/${data.id}/pix`
+            : `/pedido/${data.id}`
+        )
       } else {
         toast.error(data.error || 'Erro ao criar pedido')
       }
@@ -945,14 +972,26 @@ export default function CheckoutPage() {
                       </button>
                     ))}
                   </div>
+                  {paymentMethod === 'pix' && (
+                    <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
+                      {pixMode === 'maquineta'
+                        ? 'PIX na maquineta: o entregador leva a maquineta para receber na entrega.'
+                        : pixMode === 'gateway'
+                          ? 'Gateway em breve. Por enquanto, a confirmação do PIX continua pelo WhatsApp.'
+                          : 'Após finalizar o pedido, envie o comprovante via WhatsApp para confirmar o PIX.'}
+                    </p>
+                  )}
                   {paymentMethod === 'dinheiro' && (
                     <div className="mt-3">
-                      <label className="label">Troco para</label>
+                      <label className="label">Troco para *</label>
                       <input
                         type="number" value={changeFor} onChange={(e) => setChangeFor(e.target.value)}
                         placeholder={`Ex: ${Math.ceil(total / 10) * 10}`} className="input"
-                        min={total} step="0.01"
+                        min={total} step="0.01" required
                       />
+                      {!changeFor && (
+                        <p className="text-xs text-red-500 mt-1">Informe o valor para troco para continuar.</p>
+                      )}
                       {changeFor && parseFloat(changeFor) > total && (
                         <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
                           Troco: <span className="font-bold text-primary-600">{formatCurrency(parseFloat(changeFor) - total)}</span>

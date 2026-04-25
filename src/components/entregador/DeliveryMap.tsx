@@ -24,9 +24,11 @@ interface RouteStep {
 interface Props {
   driverLat: number | null
   driverLng: number | null
+  depotLocation: [number, number] | null
   deliveries: Delivery[]
   routeSteps: RouteStep[]
   routeGeometry: [number, number][] | null
+  centerRequestKey: number
   onMarkerClick: (id: string) => void
 }
 
@@ -78,21 +80,43 @@ function driverIcon() {
   })
 }
 
+function depotIcon() {
+  return L.divIcon({
+    className: '',
+    iconSize: [34, 34],
+    iconAnchor: [17, 17],
+    html: `<div style="
+      width:34px;height:34px;
+      background:#f97316;
+      color:#fff;
+      border-radius:50%;
+      display:flex;align-items:center;justify-content:center;
+      font-size:18px;
+      border:3px solid #fff;
+      box-shadow:0 2px 8px rgba(0,0,0,.35);
+    ">🏪</div>`,
+  })
+}
+
 // ── Component ───────────────────────────────────────────────────────────────
 
 export default function DeliveryMap({
   driverLat,
   driverLng,
+  depotLocation,
   deliveries,
   routeSteps,
   routeGeometry,
+  centerRequestKey,
   onMarkerClick,
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<L.Map | null>(null)
   const driverMarkerRef = useRef<L.Marker | null>(null)
+  const depotMarkerRef = useRef<L.Marker | null>(null)
   const deliveryMarkersRef = useRef<L.Marker[]>([])
   const routeLineRef = useRef<L.Polyline | null>(null)
+  const handledCenterRequestRef = useRef(0)
 
   // ── Init map once ──────────────────────────────────────────────────────
   useEffect(() => {
@@ -135,6 +159,26 @@ export default function DeliveryMap({
     }
   }, [driverLat, driverLng])
 
+  // ── Update depot marker ───────────────────────────────────────────────
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map) return
+
+    if (depotMarkerRef.current) {
+      depotMarkerRef.current.remove()
+      depotMarkerRef.current = null
+    }
+
+    if (depotLocation) {
+      depotMarkerRef.current = L.marker(depotLocation, {
+        icon: depotIcon(),
+        zIndexOffset: 600,
+      })
+        .addTo(map)
+        .bindTooltip('Base / estabelecimento', { direction: 'top', offset: [0, -18] })
+    }
+  }, [depotLocation])
+
   // ── Update delivery markers ────────────────────────────────────────────
   useEffect(() => {
     const map = mapRef.current
@@ -155,16 +199,42 @@ export default function DeliveryMap({
 
       deliveryMarkersRef.current.push(marker)
     })
+  }, [deliveries, onMarkerClick])
 
-    // Fit bounds
-    const points: L.LatLngExpression[] = deliveries.map((d) => [d.lat, d.lng])
+  // ── Center route on demand ─────────────────────────────────────────────
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || centerRequestKey === 0 || handledCenterRequestRef.current === centerRequestKey) return
+
+    const points: [number, number][] = []
+
+    if (routeGeometry && routeGeometry.length > 0) {
+      points.push(...routeGeometry)
+    } else if (routeSteps.length > 0) {
+      points.push(...routeSteps.map((step) => step.location))
+    } else {
+      points.push(...deliveries.map((delivery) => [delivery.lat, delivery.lng] as [number, number]))
+    }
+
     if (driverLat != null && driverLng != null) {
       points.push([driverLat, driverLng])
     }
-    if (points.length > 0) {
-      map.fitBounds(L.latLngBounds(points as [number, number][]).pad(0.15))
+
+    if (depotLocation) {
+      points.push(depotLocation)
     }
-  }, [deliveries, driverLat, driverLng, onMarkerClick])
+
+    if (points.length === 1) {
+      map.setView(points[0], Math.max(map.getZoom(), 16))
+      handledCenterRequestRef.current = centerRequestKey
+      return
+    }
+
+    if (points.length > 1) {
+      map.fitBounds(L.latLngBounds(points).pad(0.15))
+      handledCenterRequestRef.current = centerRequestKey
+    }
+  }, [centerRequestKey, deliveries, depotLocation, driverLat, driverLng, routeGeometry, routeSteps])
 
   // ── Draw actual road route ────────────────────────────────────────────
   useEffect(() => {
@@ -197,10 +267,13 @@ export default function DeliveryMap({
     routeSteps.forEach((step) => {
       waypoints.push([step.location[0], step.location[1]])
     })
+    if (depotLocation) {
+      waypoints.push(depotLocation)
+    }
     if (waypoints.length >= 2) {
       drawStraightLine(map, waypoints)
     }
-  }, [routeGeometry, routeSteps, driverLat, driverLng])
+  }, [routeGeometry, routeSteps, depotLocation, driverLat, driverLng])
 
   return (
     <div ref={containerRef} style={{ width: '100%', height: '100%' }} />

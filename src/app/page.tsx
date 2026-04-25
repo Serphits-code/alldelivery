@@ -4,17 +4,18 @@ import { ProductGrid } from '@/components/public/product-grid'
 import { CategoryFilter } from '@/components/public/category-filter'
 import { DeliveryBanner } from '@/components/public/delivery-banner'
 import { FeaturedCarousel } from '@/components/public/featured-carousel'
+import { categoryOrderBy } from '@/lib/category-order'
+import { isProductSoldOut } from '@/lib/product-availability'
 
 export const dynamic = 'force-dynamic'
 
 export default async function HomePage() {
   const categories = await prisma.category.findMany({
     where: { active: true },
-    orderBy: { order: 'asc' },
+    orderBy: categoryOrderBy,
   })
 
   const products = await prisma.product.findMany({
-    where: { active: true },
     include: {
       category: true,
       ingredients: { include: { ingredient: true } },
@@ -23,7 +24,7 @@ export default async function HomePage() {
     orderBy: { name: 'asc' },
   })
 
-  const featuredProducts = products.filter((p) => p.featured)
+  const featuredProducts = products.filter((p) => p.featured && !isProductSoldOut(p))
 
   const deliveryOpen = await prisma.setting.findUnique({
     where: { key: 'delivery_enabled' },
@@ -41,7 +42,7 @@ export default async function HomePage() {
           <FeaturedCarousel products={featuredProducts} />
         )}
         <CategoryFilter categories={categories} />
-        <ProductGrid products={products} />
+        <ProductGrid products={products} categories={categories} />
       </div>
     </PublicLayout>
   )

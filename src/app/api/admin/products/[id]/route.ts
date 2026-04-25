@@ -97,10 +97,11 @@ export async function PATCH(
     await prisma.productFlavor.deleteMany({ where: { productId: id } })
     if (flavors.length > 0) {
       await prisma.productFlavor.createMany({
-        data: flavors.map((f: { name: string; price?: number }) => ({
+        data: flavors.map((f: { name: string; price?: number; active?: boolean }) => ({
           productId: id,
           name: f.name,
           price: f.price ?? null,
+          active: f.active ?? true,
         })),
       })
     }

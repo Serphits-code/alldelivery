@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { Plus, Pencil, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Pencil, Plus, Trash2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 
 interface Category {
@@ -13,6 +13,13 @@ interface Category {
   _count: { products: number }
 }
 
+function applyLocalCategoryOrder(categories: Category[]): Category[] {
+  return categories.map((category, index) => ({
+    ...category,
+    order: index,
+  }))
+}
+
 export default function CategoriesPage() {
   const [categories, setCategories] = useState<Category[]>([])
   const [showForm, setShowForm] = useState(false)
@@ -20,6 +27,7 @@ export default function CategoriesPage() {
   const [name, setName] = useState('')
   const [order, setOrder] = useState(0)
   const [active, setActive] = useState(true)
+  const [reorderingId, setReorderingId] = useState<string | null>(null)
 
   useEffect(() => { fetchCategories() }, [])
 
@@ -28,7 +36,53 @@ export default function CategoriesPage() {
     if (res.ok) setCategories(await res.json())
   }
 
-  const resetForm = () => { setName(''); setOrder(0); setActive(true); setEditing(null); setShowForm(false) }
+  const resetForm = () => { setName(''); setOrder(categories.length); setActive(true); setEditing(null); setShowForm(false) }
+
+  const openNewForm = () => {
+    setEditing(null)
+    setName('')
+    setOrder(categories.length)
+    setActive(true)
+    setShowForm(true)
+  }
+
+  const handleMove = async (categoryId: string, direction: 'up' | 'down') => {
+    if (reorderingId) return
+
+    const currentIndex = categories.findIndex((category) => category.id === categoryId)
+    if (currentIndex === -1) return
+
+    const targetIndex = direction === 'up' ? currentIndex - 1 : currentIndex + 1
+    if (targetIndex < 0 || targetIndex >= categories.length) return
+
+    const previousCategories = categories
+    const reordered = [...categories]
+    const [movedCategory] = reordered.splice(currentIndex, 1)
+    reordered.splice(targetIndex, 0, movedCategory)
+
+    setReorderingId(categoryId)
+    setCategories(applyLocalCategoryOrder(reordered))
+
+    try {
+      const res = await fetch('/api/admin/categories', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ orderedIds: reordered.map((category) => category.id) }),
+      })
+      const data = await res.json()
+
+      if (!res.ok) {
+        throw new Error(data.error || 'Erro ao reordenar categorias')
+      }
+
+      setCategories(data)
+    } catch (error) {
+      setCategories(previousCategories)
+      toast.error(error instanceof Error ? error.message : 'Erro ao reordenar categorias')
+    } finally {
+      setReorderingId(null)
+    }
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -60,7 +114,7 @@ export default function CategoriesPage() {
     <div>
       <div className="flex items-center justify-between mb-6">
         <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Categorias</h1>
-        <button onClick={() => { resetForm(); setShowForm(true) }} className="btn-primary">
+        <button onClick={openNewForm} className="btn-primary">
           <Plus className="w-4 h-4 mr-2" /> Nova Categoria
         </button>
       </div>
@@ -89,6 +143,9 @@ export default function CategoriesPage() {
       )}
 
       <div className="card">
+        <p className="mb-4 text-sm text-gray-500 dark:text-gray-400">
+          Use as setas para definir a ordem em que as categorias aparecem no cardapio do cliente.
+        </p>
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b dark:border-gray-700 text-left">
@@ -100,7 +157,7 @@ export default function CategoriesPage() {
             </tr>
           </thead>
           <tbody className="divide-y dark:divide-gray-700">
-            {categories.map((cat) => (
+            {categories.map((cat, index) => (
               <tr key={cat.id} className="hover:bg-gray-50 dark:hover:bg-gray-800">
                 <td className="py-3 font-medium text-gray-900 dark:text-white">{cat.name}</td>
                 <td className="py-3 text-gray-600 dark:text-gray-400">{cat.order}</td>
@@ -111,6 +168,26 @@ export default function CategoriesPage() {
                   </span>
                 </td>
                 <td className="py-3 text-right">
+                  <button
+                    type="button"
+                    onClick={() => handleMove(cat.id, 'up')}
+                    disabled={reorderingId !== null || index === 0}
+                    className="p-1.5 hover:bg-gray-100 dark:hover:bg-gray-800 rounded disabled:opacity-40 disabled:cursor-not-allowed"
+                    title="Mover para cima"
+                    aria-label={`Mover ${cat.name} para cima`}
+                  >
+                    <ArrowUp className="w-4 h-4 text-gray-500 dark:text-gray-400" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleMove(cat.id, 'down')}
+                    disabled={reorderingId !== null || index === categories.length - 1}
+                    className="p-1.5 hover:bg-gray-100 dark:hover:bg-gray-800 rounded disabled:opacity-40 disabled:cursor-not-allowed"
+                    title="Mover para baixo"
+                    aria-label={`Mover ${cat.name} para baixo`}
+                  >
+                    <ArrowDown className="w-4 h-4 text-gray-500 dark:text-gray-400" />
+                  </button>
                   <button onClick={() => { setEditing(cat); setName(cat.name); setOrder(cat.order); setActive(cat.active); setShowForm(true) }} className="p-1.5 hover:bg-gray-100 dark:hover:bg-gray-800 rounded">
                     <Pencil className="w-4 h-4 text-gray-500 dark:text-gray-400" />
                   </button>

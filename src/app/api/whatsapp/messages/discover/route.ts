@@ -92,7 +92,11 @@ export async function POST(req: NextRequest) {
 
       // Sync last 20 messages for this new contact
       try {
-        const messagesResult = await evo.fetchMessages(instance.name, phone, 20)
+        const messagesResult = await evo.fetchMessagesForContact(instance.name, {
+          phone,
+          jid: resolvedJid,
+          lidPhone: isLid ? evo.jidToPhone(jid) : null,
+        }, 20)
         if (messagesResult.ok && messagesResult.data) {
           const apiMessages = messagesResult.data as Array<Record<string, unknown>>
           for (const apiMsg of apiMessages) {

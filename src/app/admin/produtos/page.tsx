@@ -16,11 +16,14 @@ interface Product {
   type: 'simples' | 'variavel'
   category: { name: string }
   complements: { complementId: string }[]
+  flavors: Flavor[]
 }
 
 interface Flavor {
+  id?: string
   name: string
   price?: number | null
+  active: boolean
 }
 
 export default function ProductsPage() {
@@ -48,11 +51,16 @@ export default function ProductsPage() {
   const [flavors, setFlavors] = useState<Flavor[]>([])
   const [newFlavorName, setNewFlavorName] = useState('')
   const [newFlavorPrice, setNewFlavorPrice] = useState('')
+  const [showAvailabilityModal, setShowAvailabilityModal] = useState(false)
+  const [availabilityProduct, setAvailabilityProduct] = useState<Product | null>(null)
+  const [availabilityActive, setAvailabilityActive] = useState(true)
+  const [availabilityFlavors, setAvailabilityFlavors] = useState<Flavor[]>([])
+  const [availabilitySaving, setAvailabilitySaving] = useState(false)
 
   const [categories, setCategories] = useState<{ id: string; name: string }[]>([])
   const [ingredients, setIngredients] = useState<{ id: string; name: string }[]>([])
   const [extras, setExtras] = useState<{ id: string; name: string; price: number }[]>([])
-  const [complements, setComplements] = useState<{ id: string; name: string }[]>([])
+  const [complements, setComplements] = useState<{ id: string; name: string; active: boolean }[]>([])
 
   useEffect(() => {
     fetchProducts()
@@ -119,7 +127,7 @@ export default function ProductsPage() {
       setSelectedComplements(full.complements?.map((c: any) => c.complementId) || [])
       setProductType(full.type || 'simples')
       setMaxFlavors(full.maxFlavors || 1)
-      setFlavors(full.flavors?.map((f: any) => ({ name: f.name, price: f.price })) || [])
+      setFlavors(full.flavors?.map((f: any) => ({ id: f.id, name: f.name, price: f.price, active: f.active ?? true })) || [])
       setShowForm(true)
     }
   }
@@ -210,7 +218,7 @@ export default function ProductsPage() {
       return
     }
     const flavorPrice = newFlavorPrice ? parseFloat(newFlavorPrice.replace(',', '.')) : undefined
-    setFlavors([...flavors, { name: trimmed, price: flavorPrice || null }])
+    setFlavors([...flavors, { name: trimmed, price: flavorPrice || null, active: true }])
     setNewFlavorName('')
     setNewFlavorPrice('')
   }
@@ -218,6 +226,81 @@ export default function ProductsPage() {
   const handleRemoveFlavor = (index: number) => {
     setFlavors(flavors.filter((_, i) => i !== index))
   }
+
+  const handleToggleFlavorInForm = (index: number) => {
+    setFlavors((prev) => prev.map((flavor, currentIndex) => currentIndex === index ? { ...flavor, active: !flavor.active } : flavor))
+  }
+
+  const handleSimpleAvailabilityToggle = async (product: Product) => {
+    const res = await fetch(`/api/admin/products/${product.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ active: !product.active }),
+    })
+
+    if (res.ok) {
+      toast.success(product.active ? 'Produto marcado como esgotado' : 'Produto marcado como disponível')
+      fetchProducts()
+      return
+    }
+
+    const data = await res.json().catch(() => ({}))
+    toast.error(data.error || 'Erro ao atualizar disponibilidade')
+  }
+
+  const openAvailabilityModal = (product: Product) => {
+    setAvailabilityProduct(product)
+    setAvailabilityActive(product.active)
+    setAvailabilityFlavors(product.flavors?.map((flavor) => ({ ...flavor, active: flavor.active ?? true })) || [])
+    setShowAvailabilityModal(true)
+  }
+
+  const handleAvailabilitySave = async () => {
+    if (!availabilityProduct) return
+    setAvailabilitySaving(true)
+    try {
+      const res = await fetch(`/api/admin/products/${availabilityProduct.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          active: availabilityActive,
+          flavors: availabilityFlavors.map((flavor) => ({
+            name: flavor.name,
+            price: flavor.price ?? null,
+            active: flavor.active,
+          })),
+        }),
+      })
+
+      if (res.ok) {
+        toast.success('Disponibilidade atualizada')
+        setShowAvailabilityModal(false)
+        setAvailabilityProduct(null)
+        fetchProducts()
+        return
+      }
+
+      const data = await res.json().catch(() => ({}))
+      toast.error(data.error || 'Erro ao salvar disponibilidade')
+    } finally {
+      setAvailabilitySaving(false)
+    }
+  }
+
+  const renderToggle = (checked: boolean, onClick: () => void) => (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${checked ? 'bg-green-500' : 'bg-gray-400 dark:bg-gray-600'}`}
+      aria-label={checked ? 'Marcar como esgotado' : 'Marcar como disponível'}
+    >
+      <span
+        className={`inline-block h-5 w-5 transform rounded-full bg-white transition-transform ${checked ? 'translate-x-5' : 'translate-x-1'}`}
+      />
+    </button>
+  )
+
+  const getActiveFlavorCount = (product: Product) => (product.flavors || []).filter((flavor) => flavor.active !== false).length
 
   const filtered = products.filter((p) =>
     p.name.toLowerCase().includes(search.toLowerCase())
@@ -366,7 +449,18 @@ export default function ProductsPage() {
                       <div className="space-y-1.5 max-h-48 overflow-y-auto">
                         {flavors.map((flavor, idx) => (
                           <div key={idx} className="flex items-center justify-between px-3 py-2 rounded-lg bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700">
-                            <span className="text-sm text-gray-800 dark:text-gray-200">{flavor.name}</span>
+                            <div>
+                              <span className="text-sm text-gray-800 dark:text-gray-200">{flavor.name}</span>
+                              <div className="mt-1">
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleFlavorInForm(idx)}
+                                  className={`text-[11px] font-medium px-2 py-0.5 rounded-full ${flavor.active ? 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400' : 'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300'}`}
+                                >
+                                  {flavor.active ? 'Disponível' : 'Indisponível'}
+                                </button>
+                              </div>
+                            </div>
                             <div className="flex items-center gap-2">
                               {flavor.price != null && (
                                 <span className="text-xs text-purple-600 dark:text-purple-400 font-medium">{formatCurrency(flavor.price)}</span>
@@ -487,6 +581,7 @@ export default function ProductsPage() {
                               className="rounded text-teal-600 sr-only"
                             />
                             {checked ? '✓ ' : ''}{comp.name}
+                            {!comp.active && <span className="text-[11px] text-gray-400">(indisponível)</span>}
                           </label>
                         )
                       })}
@@ -559,9 +654,29 @@ export default function ProductsPage() {
                 <td className="py-3 text-gray-600 dark:text-gray-400">{product.category.name}</td>
                 <td className="py-3 text-gray-900 dark:text-white font-medium">{formatCurrency(product.price)}</td>
                 <td className="py-3">
-                  <span className={`badge ${product.active ? 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400' : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400'}`}>
-                    {product.active ? 'Ativo' : 'Inativo'}
-                  </span>
+                  <div className="flex items-center gap-3">
+                    {renderToggle(product.active, () => {
+                      if (product.type === 'variavel') {
+                        openAvailabilityModal(product)
+                        return
+                      }
+                      handleSimpleAvailabilityToggle(product)
+                    })}
+                    <div className="flex flex-col">
+                      <span className={`text-xs font-medium ${product.active ? 'text-green-600 dark:text-green-400' : 'text-gray-500 dark:text-gray-400'}`}>
+                        {product.active ? 'Disponível' : 'Esgotado'}
+                      </span>
+                      {product.type === 'variavel' && (
+                        <button
+                          type="button"
+                          onClick={() => openAvailabilityModal(product)}
+                          className="text-left text-[11px] text-purple-600 hover:text-purple-700 dark:text-purple-400"
+                        >
+                          {getActiveFlavorCount(product)}/{product.flavors.length} sabores ativos
+                        </button>
+                      )}
+                    </div>
+                  </div>
                 </td>
                 <td className="py-3 text-right">
                   <div className="flex items-center justify-end gap-1">
@@ -578,6 +693,77 @@ export default function ProductsPage() {
           </tbody>
         </table>
       </div>
+
+      {showAvailabilityModal && availabilityProduct && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-gray-900 rounded-xl shadow-xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6">
+            <div className="flex items-start justify-between gap-4 mb-4">
+              <div>
+                <h2 className="text-lg font-bold text-gray-900 dark:text-white">Disponibilidade do produto</h2>
+                <p className="text-sm text-gray-500 dark:text-gray-400">{availabilityProduct.name}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => { setShowAvailabilityModal(false); setAvailabilityProduct(null) }}
+                className="p-1.5 hover:bg-gray-100 dark:hover:bg-gray-800 rounded"
+              >
+                <X className="w-4 h-4 text-gray-500 dark:text-gray-400" />
+              </button>
+            </div>
+
+            <div className="rounded-lg border border-gray-200 dark:border-gray-700 p-4 mb-4">
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <p className="font-medium text-gray-900 dark:text-white">Produto no cardápio</p>
+                  <p className="text-sm text-gray-500 dark:text-gray-400">Quando desligado, aparece como esgotado.</p>
+                </div>
+                {renderToggle(availabilityActive, () => setAvailabilityActive((prev) => !prev))}
+              </div>
+            </div>
+
+            {availabilityProduct.type === 'variavel' && (
+              <div className="rounded-lg border border-purple-200 dark:border-purple-800 overflow-hidden">
+                <div className="px-4 py-3 bg-purple-50 dark:bg-purple-900/20 border-b border-purple-200 dark:border-purple-800">
+                  <p className="font-medium text-purple-700 dark:text-purple-400">Sabores</p>
+                  <p className="text-sm text-purple-600 dark:text-purple-300">Controle sabores indisponíveis sem tirar o produto inteiro do ar.</p>
+                </div>
+                <div className="p-3 space-y-2 max-h-72 overflow-y-auto">
+                  {availabilityFlavors.length === 0 && (
+                    <p className="text-sm text-gray-500 dark:text-gray-400">Nenhum sabor cadastrado.</p>
+                  )}
+                  {availabilityFlavors.map((flavor, index) => (
+                    <div key={`${flavor.name}-${index}`} className="flex items-center justify-between rounded-lg border border-gray-200 dark:border-gray-700 px-3 py-2">
+                      <div>
+                        <p className="text-sm font-medium text-gray-900 dark:text-white">{flavor.name}</p>
+                        {flavor.price != null && (
+                          <p className="text-xs text-purple-600 dark:text-purple-400">{formatCurrency(flavor.price)}</p>
+                        )}
+                      </div>
+                      {renderToggle(flavor.active, () => {
+                        setAvailabilityFlavors((prev) => prev.map((current, currentIndex) => currentIndex === index ? { ...current, active: !current.active } : current))
+                      })}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="flex gap-3 pt-5">
+              <button type="button" onClick={handleAvailabilitySave} className="btn-primary flex-1" disabled={availabilitySaving}>
+                {availabilitySaving ? 'Salvando...' : 'Salvar disponibilidade'}
+              </button>
+              <button
+                type="button"
+                onClick={() => { setShowAvailabilityModal(false); setAvailabilityProduct(null) }}
+                className="btn-secondary"
+                disabled={availabilitySaving}
+              >
+                Cancelar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

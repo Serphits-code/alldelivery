@@ -9,9 +9,11 @@ import { formatCurrency, formatPhone, generateWhatsAppLink } from '@/lib/utils'
 const DeliveryMap = dynamic(() => import('@/components/entregador/DeliveryMap'), { ssr: false }) as React.ComponentType<{
   driverLat: number | null
   driverLng: number | null
+  depotLocation: [number, number] | null
   deliveries: { id: string; lat: number; lng: number; label: string; name: string; orderNumber: number; selected: boolean }[]
   routeSteps: RouteStep[]
   routeGeometry: [number, number][] | null
+  centerRequestKey: number
   onMarkerClick: (id: string) => void
 }>
 
@@ -35,6 +37,7 @@ interface Order {
   customerLat: number | null
   customerLng: number | null
   paymentMethod: string
+  changeFor: number | null
   subtotal: number
   deliveryFee: number
   total: number
@@ -49,13 +52,29 @@ interface RouteStep {
   distance: number
 }
 
+interface RouteSummary {
+  totalDistance: number
+  totalDuration: number
+  service: string
+  returnToBase?: {
+    configured: boolean
+    location?: [number, number]
+    arrival?: number
+    distance?: number
+    duration?: number
+  }
+}
+
 export default function EntregadorPage() {
   const [orders, setOrders] = useState<Order[]>([])
   const [optimizedIds, setOptimizedIds] = useState<string[]>([])
   const [routeSteps, setRouteSteps] = useState<RouteStep[]>([])
   const [routeGeometry, setRouteGeometry] = useState<[number, number][] | null>(null)
+  const [routeSummary, setRouteSummary] = useState<RouteSummary | null>(null)
+  const [depotLocation, setDepotLocation] = useState<[number, number] | null>(null)
   const [driverPos, setDriverPos] = useState<{ lat: number; lng: number } | null>(null)
   const [selectedOrder, setSelectedOrder] = useState<string | null>(null)
+  const [centerMapRequest, setCenterMapRequest] = useState(0)
   const [loading, setLoading] = useState(true)
   const [optimizing, setOptimizing] = useState(false)
   const watchIdRef = useRef<number | null>(null)
@@ -216,6 +235,8 @@ export default function EntregadorPage() {
         setOptimizedIds(data.orderedIds)
         setRouteSteps(data.steps || [])
         setRouteGeometry(data.routeGeometry || null)
+        setRouteSummary(data.summary || null)
+        setDepotLocation(data.depotLocation || null)
 
         if (data.routeGeometry) {
           toast.success(
@@ -284,6 +305,25 @@ export default function EntregadorPage() {
 
   const remaining = orders.filter((o) => !optimizedIds.includes(o.id))
   const finalOrders = [...sortedOrders, ...remaining.filter((o) => !sortedOrders.includes(o))]
+  const returnToBaseSummary = routeSummary?.returnToBase?.configured ? routeSummary.returnToBase : null
+
+  const formatDistance = (meters: number) => {
+    if (meters < 1000) return `${Math.round(meters)} m`
+    return `${(meters / 1000).toFixed(1)} km`
+  }
+
+  const formatDuration = (seconds: number) => {
+    const totalMinutes = Math.round(seconds / 60)
+    const hours = Math.floor(totalMinutes / 60)
+    const minutes = totalMinutes % 60
+    if (hours > 0) return `${hours}h ${minutes.toString().padStart(2, '0')}min`
+    return `${totalMinutes} min`
+  }
+
+  const returnAvailableAt =
+    returnToBaseSummary?.arrival && returnToBaseSummary.arrival > 0
+      ? new Date(Date.now() + returnToBaseSummary.arrival * 1000)
+      : null
 
   // ── Map data ─────────────────────────────────────────────────────────────
   const mapDeliveries = finalOrders
@@ -297,6 +337,13 @@ export default function EntregadorPage() {
       orderNumber: o.orderNumber,
       selected: o.id === selectedOrder,
     }))
+
+  const canCenterMap =
+    mapDeliveries.length > 0 ||
+    routeSteps.length > 0 ||
+    Boolean(routeGeometry?.length) ||
+    Boolean(driverPos) ||
+    Boolean(depotLocation)
 
   return (
     <div className="space-y-4">
@@ -329,16 +376,61 @@ export default function EntregadorPage() {
       </div>
 
       {/* Map */}
-      <div className="card p-0 overflow-hidden" style={{ height: '45vh', minHeight: 300 }}>
+      <div className="card p-0 overflow-hidden relative" style={{ height: '45vh', minHeight: 300 }}>
+        <button
+          type="button"
+          onClick={() => setCenterMapRequest((current) => current + 1)}
+          disabled={!canCenterMap}
+          className="absolute right-3 top-3 z-[1000] inline-flex items-center gap-2 rounded-full border border-white/80 bg-white/95 px-3 py-2 text-sm font-semibold text-gray-700 shadow-lg backdrop-blur disabled:cursor-not-allowed disabled:opacity-60 dark:border-gray-700/80 dark:bg-gray-900/95 dark:text-gray-100"
+        >
+          <Navigation className="h-4 w-4" />
+          Centralizar rota
+        </button>
         <DeliveryMap
           driverLat={driverPos?.lat ?? null}
           driverLng={driverPos?.lng ?? null}
+          depotLocation={depotLocation}
           deliveries={mapDeliveries}
           routeSteps={routeSteps}
           routeGeometry={routeGeometry}
+          centerRequestKey={centerMapRequest}
           onMarkerClick={(id: string) => setSelectedOrder(id === selectedOrder ? null : id)}
         />
       </div>
+
+      {returnToBaseSummary && (
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div className="card">
+            <p className="text-xs uppercase tracking-wide text-gray-400 dark:text-gray-500">Ciclo total</p>
+            <p className="mt-1 text-lg font-bold text-gray-900 dark:text-white">
+              {routeSummary ? formatDistance(routeSummary.totalDistance) : '—'}
+            </p>
+            <p className="text-sm text-gray-500 dark:text-gray-400">
+              {routeSummary && routeSummary.totalDuration > 0 ? formatDuration(routeSummary.totalDuration) : 'Estimativa simplificada'}
+            </p>
+          </div>
+          <div className="card">
+            <p className="text-xs uppercase tracking-wide text-gray-400 dark:text-gray-500">Volta para a base</p>
+            <p className="mt-1 text-lg font-bold text-gray-900 dark:text-white">
+              {typeof returnToBaseSummary.distance === 'number' ? formatDistance(returnToBaseSummary.distance) : '—'}
+            </p>
+            <p className="text-sm text-gray-500 dark:text-gray-400">
+              {returnToBaseSummary.duration && returnToBaseSummary.duration > 0
+                ? formatDuration(returnToBaseSummary.duration)
+                : 'Retorno incluído na rota'}
+            </p>
+          </div>
+          <div className="card">
+            <p className="text-xs uppercase tracking-wide text-gray-400 dark:text-gray-500">Disponível novamente</p>
+            <p className="mt-1 text-lg font-bold text-gray-900 dark:text-white">
+              {returnAvailableAt
+                ? returnAvailableAt.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+                : 'Ao concluir a rota'}
+            </p>
+            <p className="text-sm text-gray-500 dark:text-gray-400">Retorno ao estabelecimento</p>
+          </div>
+        </div>
+      )}
 
       {/* GPS status */}
       {!driverPos && (
@@ -487,6 +579,12 @@ export default function EntregadorPage() {
                         <span>Forma de pagamento</span>
                         <span>{paymentLabel}</span>
                       </div>
+                      {order.paymentMethod === 'dinheiro' && order.changeFor && order.changeFor > order.total && (
+                        <div className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-xs text-amber-800 dark:border-amber-800 dark:bg-amber-900/20 dark:text-amber-300">
+                          <div>Troco para {formatCurrency(order.changeFor)}</div>
+                          <div className="font-bold">Dar {formatCurrency(order.changeFor - order.total)} de troco</div>
+                        </div>
+                      )}
                     </div>
 
                     {/* Botão Entregue */}

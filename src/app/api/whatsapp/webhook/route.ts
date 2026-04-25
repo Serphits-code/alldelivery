@@ -288,7 +288,12 @@ async function resolveLidCascade(
 ): Promise<string> {
   // Strategy 1: DB lidPhone mapping
   const mappedContact = await prisma.whatsAppContact.findFirst({
-    where: { lidPhone: lidNumber },
+    where: {
+      OR: [
+        { lidPhone: lidNumber },
+        { lidPhone: `${lidNumber}@lid` },
+      ],
+    },
   })
   if (mappedContact && evo.isValidPhoneNumber(mappedContact.phone)) {
     return mappedContact.phone

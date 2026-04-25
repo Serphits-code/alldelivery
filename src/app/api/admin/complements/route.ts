@@ -10,7 +10,7 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
-  const { name } = await req.json()
-  const complement = await prisma.complement.create({ data: { name } })
+  const { name, active } = await req.json()
+  const complement = await prisma.complement.create({ data: { name, active: active ?? true } })
   return NextResponse.json(complement, { status: 201 })
 }

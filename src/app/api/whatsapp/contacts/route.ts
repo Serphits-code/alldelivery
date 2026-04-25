@@ -8,11 +8,11 @@ const CHAT_SYNC_INTERVAL = 30_000
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url)
-  const skipSync = searchParams.get('skipSync') === '1'
+  const shouldSync = searchParams.get('sync') === '1'
 
-  // ---- Lightweight sync: discover new chats from Evolution API (throttled) ----
+  // ---- Optional sync: only callers that explicitly opt in should hit Evolution ----
   const now = Date.now()
-  if (!skipSync && now - lastChatSync > CHAT_SYNC_INTERVAL) {
+  if (shouldSync && now - lastChatSync > CHAT_SYNC_INTERVAL) {
     lastChatSync = now
     try {
       await syncNewChats()
@@ -196,7 +196,7 @@ export async function POST(req: NextRequest) {
           profilePicUrl: contactInfo?.profilePicUrl || c.profilePicUrl || undefined,
           lastMessageAt: lastMessageAt || undefined,
           // Save LID mapping if we resolved one
-          ...(jid.includes('@lid') ? { lidPhone: jid } : {}),
+          ...(jid.includes('@lid') ? { lidPhone: evo.jidToPhone(jid) } : {}),
         },
         create: {
           jid: resolvedJid,
@@ -205,7 +205,7 @@ export async function POST(req: NextRequest) {
           profilePicUrl: contactInfo?.profilePicUrl || c.profilePicUrl || null,
           instanceId: instance.id,
           lastMessageAt: lastMessageAt || undefined,
-          ...(jid.includes('@lid') ? { lidPhone: jid } : {}),
+          ...(jid.includes('@lid') ? { lidPhone: evo.jidToPhone(jid) } : {}),
         },
       })
 
@@ -271,7 +271,7 @@ export async function POST(req: NextRequest) {
 }
 
 /**
- * Lightweight sync: check Evolution API for recently active chats
+ * Lightweight opt-in sync: check Evolution API for recently active chats
  * and create contacts for any we don't have yet.
  */
 async function syncNewChats() {

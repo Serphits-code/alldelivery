@@ -222,15 +222,14 @@ export function WhatsAppPanel({ onSelectContact, selectedContactId, prefillPhone
       const connected = await fetchInstances()
       if (connected) {
         await fetchContacts()
-        syncContacts()
       }
     })()
 
-    // Polling fallback (backup if SSE drops)
+    // Polling fallback (backup if SSE or webhooks lag behind)
     const interval = setInterval(() => {
       fetchInstances()
       if (isConnectedRef.current) fetchContacts()
-    }, 8000)
+    }, 20000)
 
     // ---- SSE: real-time push from webhook ----
     let es: EventSource | null = null
@@ -275,10 +274,10 @@ export function WhatsAppPanel({ onSelectContact, selectedContactId, prefillPhone
   useEffect(() => {
     if (activeContact) {
       fetchMessages(activeContact.id)
-      // Reduced polling interval — SSE handles real-time, polling is safety net
+      // SSE handles real-time; keep a lighter fallback poll for stale sessions.
       const interval = setInterval(() => {
         if (activeContactRef.current) fetchMessages(activeContactRef.current.id)
-      }, 5000)
+      }, 15000)
       return () => clearInterval(interval)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -889,7 +888,7 @@ export function WhatsAppPanel({ onSelectContact, selectedContactId, prefillPhone
     <div className="flex h-full">
       {/* ===== Contact List ===== */}
       <div className={cn(
-        'w-80 border-r border-gray-200 dark:border-gray-700 flex flex-col bg-white dark:bg-gray-900',
+        'w-[17rem] xl:w-80 border-r border-gray-200 dark:border-gray-700 flex flex-col bg-white dark:bg-gray-900',
         !showContactList && 'hidden md:flex'
       )}>
         <div className="p-3 border-b">

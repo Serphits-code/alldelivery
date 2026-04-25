@@ -67,7 +67,13 @@ export async function POST(req: NextRequest) {
           ? { create: complementIds.map((id: string) => ({ complementId: id })) }
           : undefined,
         flavors: flavors?.length
-          ? { create: flavors.map((f: { name: string; price?: number }) => ({ name: f.name, price: f.price ?? null })) }
+          ? {
+              create: flavors.map((f: { name: string; price?: number; active?: boolean }) => ({
+                name: f.name,
+                price: f.price ?? null,
+                active: f.active ?? true,
+              })),
+            }
           : undefined,
       },
     })

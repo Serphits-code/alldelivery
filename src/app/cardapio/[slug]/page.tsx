@@ -22,7 +22,10 @@ export default async function ProductPage({ params }: Props) {
         where: { extra: { active: true } },
         include: { extra: true },
       },
-      complements: { include: { complement: true } },
+      complements: {
+        where: { complement: { active: true } },
+        include: { complement: true },
+      },
       flavors: true,
     },
   })

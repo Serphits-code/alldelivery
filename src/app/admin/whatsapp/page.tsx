@@ -97,7 +97,7 @@ function WhatsAppPageContent() {
   }
 
   return (
-    <div className="flex flex-col h-[calc(100vh-8rem)] gap-3">
+    <div className="flex min-h-[calc(100vh-8rem)] flex-col gap-3 xl:h-[calc(100vh-8rem)]">
       {/* PIX Pending Orders Bar */}
       {pixOrders.length > 0 && (
         <div className="flex-shrink-0">
@@ -143,9 +143,9 @@ function WhatsAppPageContent() {
       )}
 
       {/* Main panels */}
-      <div className="flex flex-1 gap-4 min-h-0">
+      <div className="flex flex-1 min-h-0 flex-col gap-3 lg:flex-row lg:gap-4">
         {/* WhatsApp Panel */}
-        <div className={`${orderPanelOpen ? 'w-[60%]' : 'w-full'} flex flex-col transition-all duration-300`}>
+        <div className={`${orderPanelOpen ? 'lg:flex-1' : 'w-full'} min-w-0 flex flex-col transition-all duration-300`}>
           <div className="flex items-center justify-between mb-3">
             <h1 className="text-xl font-bold text-gray-900 dark:text-white flex items-center gap-2">
               <MessageCircle className="w-6 h-6 text-green-600" />
@@ -162,7 +162,7 @@ function WhatsAppPageContent() {
               )}
             </button>
           </div>
-          <div className="flex-1 overflow-hidden rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900">
+          <div className="flex-1 min-h-[30rem] overflow-hidden rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 lg:min-h-0">
             <WhatsAppPanel
               onSelectContact={(contact) => setSelectedContact(contact)}
               selectedContactId={selectedContact?.id || null}
@@ -175,14 +175,14 @@ function WhatsAppPageContent() {
 
         {/* Quick Order Panel */}
         {orderPanelOpen && (
-          <div className="w-[40%] flex flex-col transition-all duration-300">
+          <div className="flex flex-col transition-all duration-300 lg:w-[21rem] lg:flex-none xl:w-[23rem] 2xl:w-[24rem]">
             <div className="flex items-center justify-between mb-3">
               <h2 className="text-lg font-bold text-gray-900 dark:text-white flex items-center gap-2">
                 <ShoppingBag className="w-5 h-5 text-primary-600" />
                 Criar Pedido
               </h2>
             </div>
-            <div className="flex-1 overflow-hidden rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900">
+            <div className="flex-1 min-h-[32rem] overflow-hidden rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 lg:min-h-0">
               <QuickOrderPanel contact={selectedContact} />
             </div>
           </div>
