@@ -3,7 +3,7 @@
 import { useEffect, useState, useCallback, useRef } from 'react'
 import dynamic from 'next/dynamic'
 import toast from 'react-hot-toast'
-import { RefreshCw, Navigation, Check, Phone, MapPin, Package, ChevronDown } from 'lucide-react'
+import { RefreshCw, Navigation, Check, Phone, MapPin, Package, ChevronDown, PlusCircle, MinusCircle, ShoppingBag } from 'lucide-react'
 import { formatCurrency, formatPhone, generateWhatsAppLink } from '@/lib/utils'
 
 const DeliveryMap = dynamic(() => import('@/components/entregador/DeliveryMap'), { ssr: false }) as React.ComponentType<{
@@ -28,6 +28,9 @@ interface OrderItem {
 interface Order {
   id: string
   orderNumber: number
+  status: string
+  driverId: string | null
+  driver: { id: string; name: string } | null
   customerName: string
   customerPhone: string
   customerAddress: string | null
@@ -204,9 +207,15 @@ export default function EntregadorPage() {
       return
     }
 
-    const deliveriesWithCoords = orders.filter((o) => o.customerLat && o.customerLng)
+    const bagOrdersForRoute = orders.filter((o) => o.driverId)
+    if (bagOrdersForRoute.length === 0) {
+      toast('Coloque pedidos na sua bag para criar a rota', { icon: 'ℹ️' })
+      return
+    }
+
+    const deliveriesWithCoords = bagOrdersForRoute.filter((o) => o.customerLat && o.customerLng)
     if (deliveriesWithCoords.length === 0) {
-      toast('Nenhum pedido com coordenadas para otimizar', { icon: 'ℹ️' })
+      toast('Nenhum pedido da sua bag tem coordenadas para otimizar', { icon: 'ℹ️' })
       return
     }
 
@@ -262,12 +271,43 @@ export default function EntregadorPage() {
 
   // ── Auto-optimize when order IDs change ──────────────────────────────────
   useEffect(() => {
-    const currentIds = orders.map((o) => o.id).sort().join(',')
-    if (driverPos && orders.length > 0 && currentIds !== prevOrderIdsRef.current) {
+    const currentIds = orders.filter((o) => o.driverId).map((o) => o.id).sort().join(',')
+    if (!currentIds) {
+      prevOrderIdsRef.current = ''
+      setOptimizedIds([])
+      setRouteSteps([])
+      setRouteGeometry(null)
+      setRouteSummary(null)
+      setDepotLocation(null)
+      return
+    }
+
+    if (driverPos && currentIds !== prevOrderIdsRef.current) {
       prevOrderIdsRef.current = currentIds
       optimizeRoute()
     }
   }, [orders, driverPos, optimizeRoute])
+
+  const updateBag = async (orderId: string, action: 'claim' | 'release') => {
+    try {
+      const res = await fetch(`/api/entregador/orders/${orderId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action }),
+      })
+      const data = await res.json().catch(() => null)
+      if (!res.ok) {
+        toast.error(data?.error || 'Erro ao atualizar bag')
+        fetchOrders()
+        return
+      }
+
+      toast.success(action === 'claim' ? 'Pedido colocado na bag' : 'Pedido removido da bag')
+      fetchOrders()
+    } catch {
+      toast.error('Erro ao atualizar bag')
+    }
+  }
 
   // ── Mark as delivered ────────────────────────────────────────────────────
   const markDelivered = async (orderId: string) => {
@@ -297,14 +337,18 @@ export default function EntregadorPage() {
   }
 
   // ── Sort orders by optimization ──────────────────────────────────────────
-  const sortedOrders = optimizedIds.length > 0
-    ? optimizedIds
-        .map((id) => orders.find((o) => o.id === id))
-        .filter(Boolean) as Order[]
-    : orders
+  const bagOrders = orders.filter((o) => o.driverId)
+  const availableOrders = orders.filter((o) => !o.driverId)
 
-  const remaining = orders.filter((o) => !optimizedIds.includes(o.id))
-  const finalOrders = [...sortedOrders, ...remaining.filter((o) => !sortedOrders.includes(o))]
+  const sortedBagOrders = optimizedIds.length > 0
+    ? optimizedIds
+        .map((id) => bagOrders.find((o) => o.id === id))
+        .filter(Boolean) as Order[]
+    : bagOrders
+
+  const remainingBagOrders = bagOrders.filter((o) => !optimizedIds.includes(o.id))
+  const finalBagOrders = [...sortedBagOrders, ...remainingBagOrders.filter((o) => !sortedBagOrders.includes(o))]
+  const finalOrders = [...finalBagOrders, ...availableOrders]
   const returnToBaseSummary = routeSummary?.returnToBase?.configured ? routeSummary.returnToBase : null
 
   const formatDistance = (meters: number) => {
@@ -326,7 +370,7 @@ export default function EntregadorPage() {
       : null
 
   // ── Map data ─────────────────────────────────────────────────────────────
-  const mapDeliveries = finalOrders
+  const mapDeliveries = finalBagOrders
     .filter((o) => o.customerLat && o.customerLng)
     .map((o, idx) => ({
       id: o.id,
@@ -352,14 +396,16 @@ export default function EntregadorPage() {
         <div>
           <h2 className="text-xl font-bold text-gray-900 dark:text-white flex items-center gap-2">
             <Package className="w-6 h-6 text-primary-600" />
-            Entregas em Rota
+            Bag do Entregador
           </h2>
-          <p className="text-sm text-gray-500 dark:text-gray-400">{orders.length} entrega{orders.length !== 1 ? 's' : ''} pendente{orders.length !== 1 ? 's' : ''}</p>
+          <p className="text-sm text-gray-500 dark:text-gray-400">
+            {bagOrders.length} na bag · {availableOrders.length} disponíve{availableOrders.length === 1 ? 'l' : 'is'} em rota
+          </p>
         </div>
         <div className="flex gap-2">
           <button
             onClick={optimizeRoute}
-            disabled={optimizing || orders.length === 0}
+            disabled={optimizing || bagOrders.length === 0}
             className="btn-primary text-sm flex items-center gap-2 disabled:opacity-50"
           >
             <Navigation className={`w-4 h-4 ${optimizing ? 'animate-spin' : ''}`} />
@@ -452,6 +498,8 @@ export default function EntregadorPage() {
         <div className="space-y-3">
           {finalOrders.map((order, idx) => {
             const isOpen = order.id === selectedOrder
+            const isInBag = Boolean(order.driverId)
+            const routeIndex = finalBagOrders.findIndex((bagOrder) => bagOrder.id === order.id)
             const paymentLabel =
               order.paymentMethod === 'pix' ? 'PIX' :
               order.paymentMethod === 'dinheiro' ? 'Dinheiro' :
@@ -472,12 +520,15 @@ export default function EntregadorPage() {
                 >
                   <div className="flex items-center gap-3">
                     <div className="w-9 h-9 rounded-full bg-primary-600 text-white font-bold text-sm flex items-center justify-center shrink-0 shadow">
-                      {idx + 1}
+                      {isInBag && routeIndex >= 0 ? routeIndex + 1 : '+'}
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="font-bold text-gray-900 dark:text-white">#{order.orderNumber}</span>
                         <span className="text-xs bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 rounded px-1.5 py-0.5">{paymentLabel}</span>
+                        <span className={`text-xs rounded px-1.5 py-0.5 ${isInBag ? 'bg-green-50 text-green-700 dark:bg-green-900/30 dark:text-green-300' : 'bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300'}`}>
+                          {isInBag ? 'Minha bag' : 'Disponível'}
+                        </span>
                         {order.deliveryZone && (
                           <span className="text-xs bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 rounded px-1.5 py-0.5">{order.deliveryZone.name}</span>
                         )}
@@ -496,6 +547,34 @@ export default function EntregadorPage() {
                     </div>
                   </div>
                 </button>
+
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {isInBag ? (
+                    <button
+                      type="button"
+                      onClick={() => updateBag(order.id, 'release')}
+                      className="inline-flex items-center gap-2 rounded-lg border border-gray-200 px-3 py-2 text-xs font-semibold text-gray-600 transition-colors hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+                    >
+                      <MinusCircle className="h-4 w-4" />
+                      Remover da bag
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => updateBag(order.id, 'claim')}
+                      className="inline-flex items-center gap-2 rounded-lg bg-green-600 px-3 py-2 text-xs font-bold text-white transition-colors hover:bg-green-700"
+                    >
+                      <PlusCircle className="h-4 w-4" />
+                      Colocar na bag
+                    </button>
+                  )}
+                  {isInBag && (
+                    <span className="inline-flex items-center gap-1 rounded-lg bg-primary-50 px-3 py-2 text-xs font-semibold text-primary-700 dark:bg-primary-900/20 dark:text-primary-300">
+                      <ShoppingBag className="h-4 w-4" />
+                      Rota será calculada por esta bag
+                    </span>
+                  )}
+                </div>
 
                 {/* ── Corpo expansível ── */}
                 {isOpen && (
@@ -587,14 +666,15 @@ export default function EntregadorPage() {
                       )}
                     </div>
 
-                    {/* Botão Entregue */}
-                    <button
-                      onClick={() => markDelivered(order.id)}
-                      className="w-full py-3 bg-green-600 hover:bg-green-700 text-white rounded-xl text-sm font-bold transition-colors flex items-center justify-center gap-2 shadow-sm"
-                    >
-                      <Check className="w-5 h-5" />
-                      Marcar como Entregue
-                    </button>
+                    {isInBag && (
+                      <button
+                        onClick={() => markDelivered(order.id)}
+                        className="w-full py-3 bg-green-600 hover:bg-green-700 text-white rounded-xl text-sm font-bold transition-colors flex items-center justify-center gap-2 shadow-sm"
+                      >
+                        <Check className="w-5 h-5" />
+                        Marcar como Entregue
+                      </button>
+                    )}
                   </div>
                 )}
               </div>

@@ -23,7 +23,12 @@ model User {
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
-  orders Order[]
+  ordersAsCreator Order[] @relation("OrderCreatedBy")
+  ordersAsDriver  Order[] @relation("OrderDriver")
+
+  driverLat       Float?
+  driverLng       Float?
+  driverUpdatedAt DateTime?
 
   @@map("users")
 }
@@ -39,13 +44,13 @@ enum Role {
 // ==========================================
 
 model Category {
-  id        String    @id @default(cuid())
-  name      String    @unique
-  slug      String    @unique
-  order     Int       @default(0)
-  active    Boolean   @default(true)
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
+  id        String   @id @default(cuid())
+  name      String   @unique
+  slug      String   @unique
+  order     Int      @default(0)
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   products Product[]
 
@@ -76,11 +81,11 @@ model Product {
   categoryId String
   category   Category @relation(fields: [categoryId], references: [id])
 
-  ingredients  ProductIngredient[]
-  extras       ProductExtra[]
-  flavors      ProductFlavor[]
-  complements  ProductComplement[]
-  orderItems   OrderItem[]
+  ingredients ProductIngredient[]
+  extras      ProductExtra[]
+  flavors     ProductFlavor[]
+  complements ProductComplement[]
+  orderItems  OrderItem[]
 
   @@map("products")
 }
@@ -153,7 +158,7 @@ model Complement {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  products         ProductComplement[]
+  products             ProductComplement[]
   orderItemComplements OrderItemComplement[]
 
   @@map("complements")
@@ -176,10 +181,10 @@ model ProductComplement {
 // ==========================================
 
 model Order {
-  id              String      @id @default(cuid())
-  orderNumber     Int         @unique @default(autoincrement())
-  status          OrderStatus @default(novo)
-  type            OrderType   @default(delivery)
+  id          String      @id @default(cuid())
+  orderNumber Int         @unique @default(autoincrement())
+  status      OrderStatus @default(novo)
+  type        OrderType   @default(delivery)
 
   // Customer info
   customerName    String
@@ -190,41 +195,46 @@ model Order {
   observations    String?
 
   // Location
-  customerLat     Float?
-  customerLng     Float?
-  deliveryZoneId  String?
-  deliveryZone    DeliveryZone? @relation(fields: [deliveryZoneId], references: [id])
+  customerLat    Float?
+  customerLng    Float?
+  deliveryZoneId String?
+  deliveryZone   DeliveryZone? @relation(fields: [deliveryZoneId], references: [id])
 
   // Payment
-  paymentMethod   PaymentMethod @default(pix)
-  pixConfirmed    Boolean       @default(false)
-  changeFor       Float?        // Troco para (dinheiro) — valor que o cliente vai pagar
+  paymentMethod PaymentMethod @default(pix)
+  pixConfirmed  Boolean       @default(false)
+  changeFor     Float? // Troco para (dinheiro) — valor que o cliente vai pagar
 
   // Totals
-  subtotal        Float
-  deliveryFee     Float         @default(0)
-  total           Float
+  subtotal    Float
+  deliveryFee Float @default(0)
+  total       Float
 
   // Comanda (local orders)
-  comandaId       String?
-  comanda         Comanda? @relation(fields: [comandaId], references: [id])
+  comandaId String?
+  comanda   Comanda? @relation(fields: [comandaId], references: [id])
 
   // User who created (garcom/admin)
-  userId          String?
-  user            User?    @relation(fields: [userId], references: [id])
+  userId String?
+  user   User?   @relation("OrderCreatedBy", fields: [userId], references: [id])
+
+  // Driver who picked this order for delivery
+  driverId String?
+  driver   User?   @relation("OrderDriver", fields: [driverId], references: [id])
 
   // Timestamps
-  preparedAt      DateTime?
-  sentAt          DateTime?
-  deliveredAt     DateTime?
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
+  preparedAt  DateTime?
+  sentAt      DateTime?
+  deliveredAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
 
   items OrderItem[]
 
   @@index([status])
   @@index([createdAt])
   @@index([comandaId])
+  @@index([driverId])
   @@map("orders")
 }
 
@@ -282,7 +292,7 @@ model OrderItemExtra {
 }
 
 model OrderItemComplement {
-  id           String @id @default(cuid())
+  id String @id @default(cuid())
 
   orderItemId  String
   orderItem    OrderItem  @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
@@ -297,15 +307,15 @@ model OrderItemComplement {
 // ==========================================
 
 model DeliveryZone {
-  id          String  @id @default(cuid())
-  name        String
-  fee         Float
-  color       String  @default("#3B82F6")
-  active      Boolean @default(true)
-  priority    Int     @default(0)
-  geometry    String  // GeoJSON polygon stored as JSON string
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id        String   @id @default(cuid())
+  name      String
+  fee       Float
+  color     String   @default("#3B82F6")
+  active    Boolean  @default(true)
+  priority  Int      @default(0)
+  geometry  String // GeoJSON polygon stored as JSON string
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   orders Order[]
 
@@ -369,13 +379,13 @@ model PushSubscription {
 // ==========================================
 
 model WhatsAppInstance {
-  id            String   @id @default(cuid())
-  name          String   @unique
-  sellerName    String   @default("Vendedor")
-  status        String   @default("disconnected") // disconnected | connecting | connected
-  phoneNumber   String?
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  id          String   @id @default(cuid())
+  name        String   @unique
+  sellerName  String   @default("Vendedor")
+  status      String   @default("disconnected") // disconnected | connecting | connected
+  phoneNumber String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
   contacts WhatsAppContact[]
   messages WhatsAppMessage[]
@@ -384,14 +394,14 @@ model WhatsAppInstance {
 }
 
 model WhatsAppContact {
-  id            String   @id @default(cuid())
-  jid           String   @unique
+  id            String  @id @default(cuid())
+  jid           String  @unique
   name          String?
   phone         String
   lidPhone      String?
   profilePicUrl String?
   notes         String?
-  unreadCount   Int      @default(0)
+  unreadCount   Int     @default(0)
 
   instanceId String?
   instance   WhatsAppInstance? @relation(fields: [instanceId], references: [id], onDelete: SetNull)
@@ -431,19 +441,19 @@ model WhatsAppContactTag {
 }
 
 model WhatsAppMessage {
-  id                String   @id @default(cuid())
-  remoteMessageId   String?
-  content           String?
-  mediaUrl          String?
-  type              String   @default("text") // text | image | video | audio | document
-  mediaMimetype     String?
-  mediaFileName     String?
-  fromMe            Boolean  @default(false)
-  timestamp         DateTime @default(now())
-  status            String   @default("sent") // sent | delivered | read
+  id              String   @id @default(cuid())
+  remoteMessageId String?
+  content         String?
+  mediaUrl        String?
+  type            String   @default("text") // text | image | video | audio | document
+  mediaMimetype   String?
+  mediaFileName   String?
+  fromMe          Boolean  @default(false)
+  timestamp       DateTime @default(now())
+  status          String   @default("sent") // sent | delivered | read
 
   contactId  String
-  contact    WhatsAppContact  @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  contact    WhatsAppContact   @relation(fields: [contactId], references: [id], onDelete: Cascade)
   instanceId String?
   instance   WhatsAppInstance? @relation(fields: [instanceId], references: [id], onDelete: SetNull)
 

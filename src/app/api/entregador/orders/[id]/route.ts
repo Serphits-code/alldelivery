@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
+import type { OrderStatus } from '@prisma/client'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/db'
+import { getOrderStatusUpdateData } from '@/lib/order-status'
 
 export async function PATCH(
   req: NextRequest,
@@ -14,19 +16,67 @@ export async function PATCH(
     }
 
     const { id } = await params
-    const { status } = await req.json()
+    const driverId = session.user.id
+    const { status, action } = await req.json()
+
+    if (action === 'claim') {
+      const result = await prisma.order.updateMany({
+        where: {
+          id,
+          status: 'em_rota',
+          OR: [{ driverId: null }, { driverId }],
+        },
+        data: { driverId },
+      })
+
+      if (result.count === 0) {
+        return NextResponse.json({ error: 'Pedido já está na bag de outro entregador' }, { status: 409 })
+      }
+
+      const order = await prisma.order.findUnique({
+        where: { id },
+        select: { id: true, orderNumber: true, status: true, driver: { select: { id: true, name: true } } },
+      })
+
+      return NextResponse.json(order)
+    }
+
+    if (action === 'release') {
+      const result = await prisma.order.updateMany({
+        where: { id, status: 'em_rota', driverId },
+        data: { driverId: null },
+      })
+
+      if (result.count === 0) {
+        return NextResponse.json({ error: 'Pedido não está na sua bag' }, { status: 409 })
+      }
+
+      return NextResponse.json({ ok: true })
+    }
 
     if (!['entregue', 'em_rota'].includes(status)) {
       return NextResponse.json({ error: 'Status inválido' }, { status: 400 })
     }
 
-    const data: Record<string, unknown> = { status }
-    if (status === 'entregue') data.deliveredAt = new Date()
+    const current = await prisma.order.findUnique({
+      where: { id },
+      select: { status: true, driverId: true },
+    })
+
+    if (!current) {
+      return NextResponse.json({ error: 'Pedido não encontrado' }, { status: 404 })
+    }
+
+    if (status === 'entregue' && current.driverId !== driverId) {
+      return NextResponse.json({ error: 'Coloque este pedido na sua bag antes de entregar' }, { status: 403 })
+    }
+
+    const nextStatus = status as OrderStatus
 
     const order = await prisma.order.update({
       where: { id },
-      data,
-      select: { id: true, orderNumber: true, status: true },
+      data: getOrderStatusUpdateData(nextStatus, current.status),
+      select: { id: true, orderNumber: true, status: true, driver: { select: { id: true, name: true } } },
     })
 
     return NextResponse.json(order)

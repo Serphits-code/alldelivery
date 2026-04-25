@@ -32,6 +32,7 @@ export async function GET(req: NextRequest) {
   const orders = await prisma.order.findMany({
     where,
     include: {
+      driver: { select: { id: true, name: true } },
       comanda: { select: { number: true } },
       items: {
         include: {

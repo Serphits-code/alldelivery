@@ -15,7 +15,7 @@ import {
 } from '@dnd-kit/core'
 import { useRouter } from 'next/navigation'
 import { formatCurrency, formatDate, formatPhone, getOrderStatusLabel, getPaymentMethodLabel } from '@/lib/utils'
-import { Phone, MapPin, Clock, X, ToggleLeft, ToggleRight, AlertTriangle } from 'lucide-react'
+import { Phone, MapPin, Clock, X, ToggleLeft, ToggleRight, AlertTriangle, Truck } from 'lucide-react'
 import toast from 'react-hot-toast'
 
 interface OrderItem {
@@ -46,6 +46,11 @@ interface Order {
   total: number
   comandaId: string | null
   comanda: { number: number } | null
+  driverId: string | null
+  driver: { id: string; name: string } | null
+  preparedAt: string | null
+  sentAt: string | null
+  deliveredAt: string | null
   createdAt: string
   items: OrderItem[]
 }
@@ -62,6 +67,49 @@ type ColumnKey = Column['key']
 
 function isColumnKey(value: string | null): value is ColumnKey {
   return value !== null && columns.some((column) => column.key === value)
+}
+
+function formatElapsed(start: string | null | undefined, end?: string | null) {
+  if (!start) return null
+  const startTime = new Date(start).getTime()
+  const endTime = end ? new Date(end).getTime() : Date.now()
+  const diffMs = Math.max(0, endTime - startTime)
+  const minutes = Math.floor(diffMs / 60000)
+
+  if (minutes < 1) return '<1min'
+  if (minutes < 60) return `${minutes}min`
+
+  const hours = Math.floor(minutes / 60)
+  const rest = minutes % 60
+  return rest > 0 ? `${hours}h ${rest}min` : `${hours}h`
+}
+
+function getStageTimer(order: Order) {
+  if (order.status === 'novo') return `Novo há ${formatElapsed(order.createdAt)}`
+  if (order.status === 'em_preparo') return `Preparo há ${formatElapsed(order.preparedAt || order.createdAt)}`
+  if (order.status === 'em_rota') return `Em rota há ${formatElapsed(order.sentAt || order.preparedAt || order.createdAt)}`
+  if (order.status === 'entregue') {
+    const total = formatElapsed(order.createdAt, order.deliveredAt)
+    const route = formatElapsed(order.sentAt, order.deliveredAt)
+    return route ? `Rota ${route} | total ${total}` : `Entregue em ${total}`
+  }
+  return `Atualizado há ${formatElapsed(order.createdAt)}`
+}
+
+function getStageChips(order: Order) {
+  const chips: { label: string; value: string }[] = []
+  const newEnd = order.preparedAt || order.sentAt || order.deliveredAt || null
+  const newElapsed = formatElapsed(order.createdAt, newEnd)
+  if (newElapsed) chips.push({ label: 'Novo', value: newElapsed })
+
+  const prepEnd = order.sentAt || order.deliveredAt || null
+  const prepElapsed = formatElapsed(order.preparedAt, prepEnd)
+  if (prepElapsed) chips.push({ label: 'Preparo', value: prepElapsed })
+
+  const routeElapsed = formatElapsed(order.sentAt, order.deliveredAt || null)
+  if (routeElapsed) chips.push({ label: 'Rota', value: routeElapsed })
+
+  return chips
 }
 
 interface KanbanColumnProps {
@@ -124,6 +172,7 @@ function OrderCard({ order, onCancel, onOpenWhatsapp }: OrderCardProps) {
       status: order.status,
     },
   })
+  const stageChips = getStageChips(order)
 
   return (
     <div
@@ -256,8 +305,26 @@ function OrderCard({ order, onCancel, onOpenWhatsapp }: OrderCardProps) {
 
       <p className="text-xs text-gray-400 dark:text-gray-500 mt-2 flex items-center gap-1">
         <Clock className="w-3 h-3" />
-        {formatDate(order.createdAt)}
+        {getStageTimer(order)}
       </p>
+      <p className="text-[11px] text-gray-400 dark:text-gray-500 mt-1">
+        Criado {formatDate(order.createdAt)}
+      </p>
+      {stageChips.length > 1 && (
+        <div className="mt-2 flex flex-wrap gap-1.5 text-[11px] text-gray-500 dark:text-gray-400">
+          {stageChips.map((chip) => (
+            <span key={chip.label} className="rounded-full bg-gray-100 px-2 py-0.5 dark:bg-gray-800">
+              {chip.label}: {chip.value}
+            </span>
+          ))}
+        </div>
+      )}
+      {order.status === 'em_rota' && (
+        <p className={`mt-2 flex items-center gap-1 text-xs ${order.driver ? 'text-purple-600 dark:text-purple-400' : 'text-amber-600 dark:text-amber-400'}`}>
+          <Truck className="h-3.5 w-3.5" />
+          {order.driver ? `Na bag de ${order.driver.name}` : 'Aguardando entregador pegar na bag'}
+        </p>
+      )}
 
       <div className="mt-3 pt-3 border-t dark:border-gray-700 flex items-center justify-between gap-3">
         <span

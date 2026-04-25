@@ -73,7 +73,7 @@ export default function OrderTrackingPage() {
 
   const fetchDriverLocation = async () => {
     try {
-      const res = await fetch(`/api/public/driver-location?t=${Date.now()}`)
+      const res = await fetch(`/api/public/driver-location?orderId=${params.id}&t=${Date.now()}`)
       if (res.ok) {
         const data = await res.json() as DriverLocation
         setDriverLocation(data)

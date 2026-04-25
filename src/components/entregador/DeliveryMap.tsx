@@ -1,8 +1,9 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
+import { Compass, RotateCcw, RotateCw } from 'lucide-react'
 import { addSatelliteTiles } from '@/lib/map-tiles'
 
 interface Delivery {
@@ -30,6 +31,17 @@ interface Props {
   routeGeometry: [number, number][] | null
   centerRequestKey: number
   onMarkerClick: (id: string) => void
+}
+
+type RotatableMap = L.Map & {
+  setBearing?: (bearing: number) => void
+  getBearing?: () => number
+}
+
+type RotatableMapOptions = L.MapOptions & {
+  rotate?: boolean
+  touchRotate?: boolean
+  bearing?: number
 }
 
 // ── Ícones ──────────────────────────────────────────────────────────────────
@@ -117,25 +129,51 @@ export default function DeliveryMap({
   const deliveryMarkersRef = useRef<L.Marker[]>([])
   const routeLineRef = useRef<L.Polyline | null>(null)
   const handledCenterRequestRef = useRef(0)
+  const [bearing, setBearing] = useState(0)
+
+  const setMapBearing = useCallback((nextBearing: number) => {
+    const normalized = ((Math.round(nextBearing) % 360) + 360) % 360
+    const map = mapRef.current as RotatableMap | null
+    map?.setBearing?.(normalized)
+    setBearing(normalized)
+  }, [])
 
   // ── Init map once ──────────────────────────────────────────────────────
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return
 
-    const map = L.map(containerRef.current, {
-      center: [-8.05, -34.87], // default: Recife
-      zoom: 13,
-      zoomControl: true,
-      attributionControl: false,
-    })
+    let disposed = false
 
-    // Satellite tiles: Google hybrid → Esri fallback
-    addSatelliteTiles(map, L)
+    const init = async () => {
+      await import('leaflet-rotate')
+      if (!containerRef.current || mapRef.current || disposed) return
 
-    mapRef.current = map
+      const map = L.map(containerRef.current, {
+        center: [-8.05, -34.87], // default: Recife
+        zoom: 13,
+        zoomControl: true,
+        attributionControl: false,
+        rotate: true,
+        touchRotate: true,
+        bearing: 0,
+      } as RotatableMapOptions) as RotatableMap
+
+      const syncBearing = () => {
+        setBearing(((Math.round(map.getBearing?.() ?? 0) % 360) + 360) % 360)
+      }
+      map.on('rotate', syncBearing)
+
+      // Satellite tiles: Google hybrid → Esri fallback
+      addSatelliteTiles(map, L)
+
+      mapRef.current = map
+    }
+
+    init()
 
     return () => {
-      map.remove()
+      disposed = true
+      mapRef.current?.remove()
       mapRef.current = null
     }
   }, [])
@@ -276,7 +314,36 @@ export default function DeliveryMap({
   }, [routeGeometry, routeSteps, depotLocation, driverLat, driverLng])
 
   return (
-    <div ref={containerRef} style={{ width: '100%', height: '100%' }} />
+    <div className="relative h-full w-full">
+      <div ref={containerRef} style={{ width: '100%', height: '100%' }} />
+      <div className="absolute bottom-3 right-3 z-[1000] flex items-center overflow-hidden rounded-full border border-white/80 bg-white/95 shadow-lg backdrop-blur dark:border-gray-700/80 dark:bg-gray-900/95">
+        <button
+          type="button"
+          onClick={() => setMapBearing(bearing - 15)}
+          className="p-2 text-gray-700 transition-colors hover:bg-gray-100 dark:text-gray-100 dark:hover:bg-gray-800"
+          title="Girar mapa para a esquerda"
+        >
+          <RotateCcw className="h-4 w-4" />
+        </button>
+        <button
+          type="button"
+          onClick={() => setMapBearing(0)}
+          className="flex min-w-[4rem] items-center justify-center gap-1 border-x border-gray-200 px-2 py-2 text-xs font-semibold text-gray-700 transition-colors hover:bg-gray-100 dark:border-gray-700 dark:text-gray-100 dark:hover:bg-gray-800"
+          title="Voltar mapa para o norte"
+        >
+          <Compass className="h-4 w-4" />
+          {bearing}°
+        </button>
+        <button
+          type="button"
+          onClick={() => setMapBearing(bearing + 15)}
+          className="p-2 text-gray-700 transition-colors hover:bg-gray-100 dark:text-gray-100 dark:hover:bg-gray-800"
+          title="Girar mapa para a direita"
+        >
+          <RotateCw className="h-4 w-4" />
+        </button>
+      </div>
+    </div>
   )
 }
 

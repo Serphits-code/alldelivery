@@ -19,8 +19,17 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'lat e lng obrigatórios' }, { status: 400 })
   }
 
-  // Upsert driver position in the settings table
+  const updatedAt = new Date()
+
   await prisma.$transaction([
+    prisma.user.update({
+      where: { id: session.user.id },
+      data: {
+        driverLat: lat,
+        driverLng: lng,
+        driverUpdatedAt: updatedAt,
+      },
+    }),
     prisma.setting.upsert({
       where: { key: 'driver_lat' },
       update: { value: String(lat) },
@@ -33,8 +42,8 @@ export async function POST(req: NextRequest) {
     }),
     prisma.setting.upsert({
       where: { key: 'driver_updated_at' },
-      update: { value: new Date().toISOString() },
-      create: { key: 'driver_updated_at', value: new Date().toISOString() },
+      update: { value: updatedAt.toISOString() },
+      create: { key: 'driver_updated_at', value: updatedAt.toISOString() },
     }),
   ])
 

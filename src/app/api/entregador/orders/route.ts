@@ -10,9 +10,18 @@ export async function GET() {
       return NextResponse.json({ error: 'Não autenticado' }, { status: 401 })
     }
 
+    const driverId = session.user.id
+
     const orders = await prisma.order.findMany({
-      where: { status: 'em_rota' },
+      where: {
+        status: 'em_rota',
+        OR: [
+          { driverId: null },
+          { driverId },
+        ],
+      },
       include: {
+        driver: { select: { id: true, name: true } },
         items: {
           include: {
             product: { select: { name: true } },

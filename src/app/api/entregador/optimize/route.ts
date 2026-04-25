@@ -44,9 +44,24 @@ export async function POST(req: NextRequest) {
 
     const { driverLat, driverLng, deliveries } = await req.json()
     const depotLocation = await getDepotLocation()
+    const sessionDriverId = session.user.id
 
     if (!driverLat || !driverLng || !deliveries?.length) {
       return NextResponse.json({ error: 'Dados insuficientes' }, { status: 400 })
+    }
+
+    const requestedIds = deliveries.map((delivery: { id: string }) => delivery.id)
+    const assignedOrders = await prisma.order.findMany({
+      where: {
+        id: { in: requestedIds },
+        status: 'em_rota',
+        driverId: sessionDriverId,
+      },
+      select: { id: true },
+    })
+    const assignedIds = new Set(assignedOrders.map((order) => order.id))
+    if (assignedIds.size !== requestedIds.length) {
+      return NextResponse.json({ error: 'Otimize apenas pedidos que estão na sua bag' }, { status: 403 })
     }
 
     // VROOM expects coordinates as [lng, lat]
