@@ -27,6 +27,7 @@ export async function POST(req: NextRequest) {
       { key: 'novo', label: 'Novos Pedidos' },
       { key: 'em_preparo', label: 'Em Preparo' },
       { key: 'em_rota', label: 'Em Rota' },
+      { key: 'pronto_retirada', label: 'Balcão' },
       { key: 'entregue', label: 'Entregues' },
     ],
   })

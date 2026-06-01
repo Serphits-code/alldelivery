@@ -25,6 +25,7 @@ model User {
 
   ordersAsCreator Order[] @relation("OrderCreatedBy")
   ordersAsDriver  Order[] @relation("OrderDriver")
+  activeDriverRoute DriverActiveRoute? @relation("DriverActiveRoute")
 
   driverLat       Float?
   driverLng       Float?
@@ -223,11 +224,12 @@ model Order {
   driver   User?   @relation("OrderDriver", fields: [driverId], references: [id])
 
   // Timestamps
-  preparedAt  DateTime?
-  sentAt      DateTime?
-  deliveredAt DateTime?
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  preparedAt       DateTime?
+  sentAt           DateTime?
+  readyForPickupAt DateTime?
+  deliveredAt      DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
 
   items OrderItem[]
 
@@ -242,6 +244,7 @@ enum OrderStatus {
   novo
   em_preparo
   em_rota
+  pronto_retirada
   entregue
   cancelado
 }
@@ -266,6 +269,7 @@ model OrderItem {
   totalPrice   Float?
   observations String?
   flavors      String? // JSON array of selected flavor names
+  ingredientsSnapshot String? // JSON array of base ingredient names at order time
 
   orderId   String
   order     Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
@@ -279,9 +283,10 @@ model OrderItem {
 }
 
 model OrderItemExtra {
-  id       String @id @default(cuid())
-  quantity Int    @default(1)
-  price    Float
+  id           String  @id @default(cuid())
+  quantity     Int     @default(1)
+  price        Float
+  nameSnapshot String?
 
   orderItemId String
   orderItem   OrderItem @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
@@ -372,6 +377,47 @@ model PushSubscription {
   createdAt DateTime @default(now())
 
   @@map("push_subscriptions")
+}
+
+model CustomerPushSubscription {
+  id            String   @id @default(cuid())
+  customerPhone String
+  endpoint      String
+  p256dh        String
+  auth          String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([customerPhone, endpoint])
+  @@index([customerPhone])
+  @@map("customer_push_subscriptions")
+}
+
+model CustomerContactProfile {
+  id                  String   @id @default(cuid())
+  phoneKey            String   @unique
+  notes               String?
+  displayNameOverride String?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  @@map("customer_contact_profiles")
+}
+
+model DriverActiveRoute {
+  id            String   @id @default(cuid())
+  driverId      String   @unique
+  orderedIds    Json
+  steps         Json
+  routeGeometry Json?
+  depotLocation Json?
+  summary       Json?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  driver User @relation("DriverActiveRoute", fields: [driverId], references: [id], onDelete: Cascade)
+
+  @@map("driver_active_routes")
 }
 
 // ==========================================

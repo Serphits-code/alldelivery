@@ -15,7 +15,8 @@ import {
 } from '@dnd-kit/core'
 import { useRouter } from 'next/navigation'
 import { formatCurrency, formatDate, formatPhone, getOrderStatusLabel, getPaymentMethodLabel } from '@/lib/utils'
-import { Phone, MapPin, Clock, X, ToggleLeft, ToggleRight, AlertTriangle, Truck } from 'lucide-react'
+import { formatOrderAddress } from '@/lib/order-address'
+import { Phone, MapPin, Clock, X, ToggleLeft, ToggleRight, AlertTriangle, Truck, PackageCheck } from 'lucide-react'
 import toast from 'react-hot-toast'
 
 interface OrderItem {
@@ -37,6 +38,8 @@ interface Order {
   customerName: string
   customerPhone: string
   customerAddress: string | null
+  addressNumber: string | null
+  reference: string | null
   observations: string | null
   paymentMethod: string
   pixConfirmed: boolean
@@ -50,6 +53,7 @@ interface Order {
   driver: { id: string; name: string } | null
   preparedAt: string | null
   sentAt: string | null
+  readyForPickupAt: string | null
   deliveredAt: string | null
   createdAt: string
   items: OrderItem[]
@@ -62,11 +66,14 @@ const columns = [
   { key: 'entregue', label: 'Entregues', color: 'border-green-500' },
 ] as const
 
+const pickupDrop = { key: 'pronto_retirada', label: 'Balcão', color: 'border-orange-500' } as const
+
 type Column = (typeof columns)[number]
 type ColumnKey = Column['key']
+type StatusDropKey = ColumnKey | typeof pickupDrop.key
 
-function isColumnKey(value: string | null): value is ColumnKey {
-  return value !== null && columns.some((column) => column.key === value)
+function isDropStatus(value: string | null): value is StatusDropKey {
+  return value !== null && (columns.some((column) => column.key === value) || value === pickupDrop.key)
 }
 
 function formatElapsed(start: string | null | undefined, end?: string | null) {
@@ -88,6 +95,7 @@ function getStageTimer(order: Order) {
   if (order.status === 'novo') return `Novo há ${formatElapsed(order.createdAt)}`
   if (order.status === 'em_preparo') return `Preparo há ${formatElapsed(order.preparedAt || order.createdAt)}`
   if (order.status === 'em_rota') return `Em rota há ${formatElapsed(order.sentAt || order.preparedAt || order.createdAt)}`
+  if (order.status === 'pronto_retirada') return `No balcão há ${formatElapsed(order.readyForPickupAt || order.preparedAt || order.createdAt)}`
   if (order.status === 'entregue') {
     const total = formatElapsed(order.createdAt, order.deliveredAt)
     const route = formatElapsed(order.sentAt, order.deliveredAt)
@@ -98,16 +106,19 @@ function getStageTimer(order: Order) {
 
 function getStageChips(order: Order) {
   const chips: { label: string; value: string }[] = []
-  const newEnd = order.preparedAt || order.sentAt || order.deliveredAt || null
+  const newEnd = order.preparedAt || order.sentAt || order.readyForPickupAt || order.deliveredAt || null
   const newElapsed = formatElapsed(order.createdAt, newEnd)
   if (newElapsed) chips.push({ label: 'Novo', value: newElapsed })
 
-  const prepEnd = order.sentAt || order.deliveredAt || null
+  const prepEnd = order.readyForPickupAt || order.sentAt || order.deliveredAt || null
   const prepElapsed = formatElapsed(order.preparedAt, prepEnd)
   if (prepElapsed) chips.push({ label: 'Preparo', value: prepElapsed })
 
   const routeElapsed = formatElapsed(order.sentAt, order.deliveredAt || null)
   if (routeElapsed) chips.push({ label: 'Rota', value: routeElapsed })
+
+  const pickupElapsed = formatElapsed(order.readyForPickupAt, null)
+  if (pickupElapsed) chips.push({ label: 'Balcão', value: pickupElapsed })
 
   return chips
 }
@@ -118,6 +129,57 @@ interface KanbanColumnProps {
   isOver: boolean
   hasActiveDrag: boolean
   children: ReactNode
+}
+
+interface PickupShelfProps {
+  orders: Order[]
+  isOver: boolean
+  hasActiveDrag: boolean
+  children: ReactNode
+}
+
+function PickupShelf({ orders, isOver, hasActiveDrag, children }: PickupShelfProps) {
+  const { setNodeRef } = useDroppable({ id: pickupDrop.key })
+
+  return (
+    <div
+      ref={setNodeRef}
+      className={`mt-4 rounded-xl p-4 transition-colors duration-150 ${
+        isOver ? 'bg-orange-50 dark:bg-orange-900/20 ring-2 ring-orange-300' : 'bg-gray-50 dark:bg-gray-800/50'
+      }`}
+    >
+      <div className={`border-b-2 ${pickupDrop.color} pb-3 mb-4`}>
+        <h2 className="font-bold text-gray-800 dark:text-gray-100 flex items-center justify-between gap-3">
+          <span className="flex items-center gap-2">
+            <PackageCheck className="h-4 w-4 text-orange-500" />
+            {pickupDrop.label} - Prontos para Retirada
+          </span>
+          <span className="text-xs bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300 px-2 py-0.5 rounded-full">
+            {orders.length}
+          </span>
+        </h2>
+      </div>
+
+      <div className="flex gap-3 overflow-x-auto pb-1">
+        {children}
+
+        {orders.length === 0 && (
+          <div className={`min-h-28 min-w-full rounded-lg border border-dashed flex items-center justify-center text-sm transition-colors ${
+            isOver
+              ? 'border-orange-300 text-orange-500 dark:border-orange-700'
+              : 'border-gray-200 text-gray-400 dark:border-gray-700'
+          }`}>
+            {isOver ? 'Soltar no balcão' : 'Nenhum pedido pronto para retirada'}
+          </div>
+        )}
+        {orders.length > 0 && hasActiveDrag && isOver && (
+          <div className="min-w-[280px] border-2 border-dashed border-orange-300 rounded-lg flex items-center justify-center text-orange-500 text-sm">
+            Soltar no balcão
+          </div>
+        )}
+      </div>
+    </div>
+  )
 }
 
 function KanbanColumn({ column, orders, isOver, hasActiveDrag, children }: KanbanColumnProps) {
@@ -173,6 +235,7 @@ function OrderCard({ order, onCancel, onOpenWhatsapp }: OrderCardProps) {
     },
   })
   const stageChips = getStageChips(order)
+  const orderAddress = formatOrderAddress(order.customerAddress, order.addressNumber)
 
   return (
     <div
@@ -232,10 +295,13 @@ function OrderCard({ order, onCancel, onOpenWhatsapp }: OrderCardProps) {
           {formatPhone(order.customerPhone)}
         </button>
       )}
-      {order.customerAddress && (
+      {(orderAddress || order.reference) && (
         <p className="text-xs text-gray-500 dark:text-gray-400 mt-1 flex items-start gap-1">
           <MapPin className="w-3 h-3 mt-0.5 flex-shrink-0" />
-          {order.customerAddress}
+          <span>
+            {orderAddress}
+            {order.reference && <span className="block text-gray-400 dark:text-gray-500">Ref: {order.reference}</span>}
+          </span>
         </p>
       )}
       {order.observations && (
@@ -489,7 +555,7 @@ export default function OrdersKanbanPage() {
 
   const handleDragOver = (event: DragOverEvent) => {
     const overId = event.over ? String(event.over.id) : null
-    setDragOverCol(isColumnKey(overId) ? overId : null)
+    setDragOverCol(isDropStatus(overId) ? overId : null)
   }
 
   const handleDragEnd = (event: DragEndEvent) => {
@@ -498,12 +564,27 @@ export default function OrdersKanbanPage() {
     const sourceStatus = dragSourceStatus.current
     resetDragState()
 
-    if (!isColumnKey(nextStatus) || !sourceStatus || sourceStatus === nextStatus) return
+    if (!isDropStatus(nextStatus) || !sourceStatus || sourceStatus === nextStatus) return
+
+    const movedOrder = orders.find((order) => order.id === orderId)
+    if (!movedOrder) return
+
+    if (movedOrder.type === 'retirada' && ['em_rota', 'entregue'].includes(nextStatus)) {
+      toast.error('Pedidos de retirada vão para o Balcão')
+      return
+    }
+
+    if (movedOrder.type !== 'retirada' && nextStatus === pickupDrop.key) {
+      toast.error('O Balcão é apenas para pedidos de retirada')
+      return
+    }
 
     // Optimistic update
     setOrders((prev) => prev.map((o) => o.id === orderId ? { ...o, status: nextStatus } : o))
     updateStatus(orderId, nextStatus)
   }
+
+  const pickupOrders = orders.filter((order) => order.status === pickupDrop.key)
 
   return (
     <div>
@@ -562,6 +643,18 @@ export default function OrdersKanbanPage() {
             )
           })}
         </div>
+
+        <PickupShelf orders={pickupOrders} isOver={dragOverCol === pickupDrop.key} hasActiveDrag={draggingId !== null}>
+          {pickupOrders.map((order) => (
+            <div key={order.id} className="w-[min(20rem,82vw)] flex-shrink-0">
+              <OrderCard
+                order={order}
+                onCancel={cancelOrder}
+                onOpenWhatsapp={(phone) => router.push(`/admin/whatsapp?phone=${encodeURIComponent(phone)}`)}
+              />
+            </div>
+          ))}
+        </PickupShelf>
       </DndContext>
 
       {/* Close Delivery Confirmation Modal */}
@@ -583,6 +676,7 @@ export default function OrdersKanbanPage() {
                 <li>Novos Pedidos</li>
                 <li>Em Preparo</li>
                 <li>Em Rota</li>
+                <li>Balcão</li>
                 <li>Entregues</li>
               </ul>
             </div>

@@ -86,3 +86,835 @@ Read more: https://nextjs.org/docs/messages/failed-to-find-server-action]
 2026-03-20T14:14:45: [VROOM] Unreachable: fetch failed
 2026-03-20T14:26:28: [Error: Failed to find Server Action "OL4JUsL6SKeVslQm". This request might be from an older or newer deployment.
 Read more: https://nextjs.org/docs/messages/failed-to-find-server-action]
+2026-04-20T14:56:13: [VROOM] Unreachable: fetch failed
+2026-04-20T16:23:36: [Webhook] Media fetch returned no base64 for 3AA9F016344247271CE6
+2026-04-22T18:41:09: [Webhook] Error handling connection.update: Error [PrismaClientKnownRequestError]: 
+Invalid `prisma.whatsAppInstance.update()` invocation:
+
+
+An operation failed because it depends on one or more records that were required but not found. No record was found for an update.
+    at async G (.next/server/app/api/whatsapp/webhook/route.js:1:7429)
+    at async y (.next/server/app/api/whatsapp/webhook/route.js:1:1758)
+    at async k (.next/server/app/api/whatsapp/webhook/route.js:1:10758) {
+  code: 'P2025',
+  meta: [Object],
+  clientVersion: '6.19.2'
+}
+2026-04-22T18:41:10: Error [PrismaClientKnownRequestError]: 
+Invalid `prisma.whatsAppInstance.update()` invocation:
+
+
+An operation failed because it depends on one or more records that were required but not found. No record was found for an update.
+    at async z (.next/server/app/api/whatsapp/contacts/route.js:1:5071)
+    at async k (.next/server/app/api/whatsapp/contacts/route.js:1:8486)
+    at async g (.next/server/app/api/whatsapp/contacts/route.js:1:9489) {
+  code: 'P2025',
+  meta: [Object],
+  clientVersion: '6.19.2'
+}
+2026-04-22T19:33:49: [VROOM] Unreachable: fetch failed
+2026-04-22T19:35:11: [VROOM] Unreachable: fetch failed
+2026-04-22T19:36:36: [VROOM] Unreachable: fetch failed
+2026-04-22T19:37:35: [VROOM] Unreachable: fetch failed
+2026-04-23T18:44:49: [VROOM] Unreachable: fetch failed
+2026-04-23T20:44:10: [VROOM] Unreachable: fetch failed
+2026-04-23T20:56:46: [VROOM] Unreachable: fetch failed
+2026-04-23T21:01:46: [VROOM] Unreachable: fetch failed
+2026-04-23T21:04:38: [VROOM] Unreachable: fetch failed
+2026-04-23T21:04:45: [VROOM] Unreachable: fetch failed
+2026-04-23T21:39:22: [VROOM] Unreachable: fetch failed
+2026-04-23T21:40:33: [VROOM] Unreachable: fetch failed
+2026-04-24T11:17:51: [Error: Failed to find Server Action "x". This request might be from an older or newer deployment.
+Read more: https://nextjs.org/docs/messages/failed-to-find-server-action]
+2026-04-24T11:17:51: [Error: Failed to find Server Action "x". This request might be from an older or newer deployment.
+Read more: https://nextjs.org/docs/messages/failed-to-find-server-action]
+2026-04-24T11:17:51: [Error: Failed to find Server Action "x". This request might be from an older or newer deployment.
+Read more: https://nextjs.org/docs/messages/failed-to-find-server-action]
+2026-04-24T15:26:02: [Error: Failed to find Server Action "x". This request might be from an older or newer deployment.
+Read more: https://nextjs.org/docs/messages/failed-to-find-server-action]
+2026-04-24T15:26:02: [Error: Failed to find Server Action "x". This request might be from an older or newer deployment.
+Read more: https://nextjs.org/docs/messages/failed-to-find-server-action]
+2026-04-24T15:26:02: [Error: Failed to find Server Action "x". This request might be from an older or newer deployment.
+Read more: https://nextjs.org/docs/messages/failed-to-find-server-action]
+2026-04-24T18:48:49: Error [PrismaClientKnownRequestError]: 
+Invalid `prisma.whatsAppInstance.delete()` invocation:
+
+
+An operation failed because it depends on one or more records that were required but not found. No record was found for a delete.
+    at async y (.next/server/app/api/whatsapp/instances/route.js:1:2540)
+    at async k (.next/server/app/api/whatsapp/instances/route.js:1:5587)
+    at async g (.next/server/app/api/whatsapp/instances/route.js:1:6590) {
+  code: 'P2025',
+  meta: [Object],
+  clientVersion: '6.19.2'
+}
+2026-04-24T18:48:49: Error [PrismaClientKnownRequestError]: 
+Invalid `prisma.whatsAppInstance.delete()` invocation:
+
+
+An operation failed because it depends on one or more records that were required but not found. No record was found for a delete.
+    at async y (.next/server/app/api/whatsapp/instances/route.js:1:2540)
+    at async k (.next/server/app/api/whatsapp/instances/route.js:1:5587)
+    at async g (.next/server/app/api/whatsapp/instances/route.js:1:6590) {
+  code: 'P2025',
+  meta: [Object],
+  clientVersion: '6.19.2'
+}
+2026-04-24T18:48:49: [Webhook] Instance "alldelivery" not found in DB. Event: connection.update
+2026-04-24T18:57:07: [VROOM] Unreachable: fetch failed
+2026-04-24T19:01:23: [VROOM] Unreachable: fetch failed
+2026-04-24T19:52:31: [VROOM] Unreachable: fetch failed
+2026-04-24T20:18:01: [VROOM] Unreachable: fetch failed
+2026-04-24T20:33:31: [VROOM] Unreachable: fetch failed
+2026-04-24T20:34:28: [VROOM] Unreachable: fetch failed
+2026-04-24T21:00:34: [VROOM] Unreachable: fetch failed
+2026-04-24T21:05:03: [VROOM] Unreachable: fetch failed
+2026-04-24T21:32:28: [VROOM] Unreachable: fetch failed
+2026-04-24T21:44:59: [VROOM] Unreachable: fetch failed
+2026-04-24T22:04:48: [VROOM] Unreachable: fetch failed
+2026-04-25T13:31:31: [VROOM] Unreachable: fetch failed
+2026-04-25T13:32:11: [VROOM] Unreachable: fetch failed
+2026-04-25T13:53:32: [VROOM] Unreachable: fetch failed
+2026-04-25T13:53:32: [VROOM] Unreachable: fetch failed
+2026-04-25T14:01:58: [VROOM] Unreachable: fetch failed
+2026-04-25T14:13:13: [VROOM] Unreachable: fetch failed
+2026-04-25T14:13:26: [VROOM] Unreachable: fetch failed
+2026-04-25T14:17:24: [VROOM] Unreachable: fetch failed
+2026-04-25T14:20:59: [VROOM] Unreachable: fetch failed
+2026-04-25T14:32:40: [VROOM] Unreachable: fetch failed
+2026-04-25T14:35:47: [VROOM] Unreachable: fetch failed
+2026-04-25T14:35:50: [VROOM] Unreachable: fetch failed
+2026-04-25T14:35:54: [VROOM] Unreachable: fetch failed
+2026-04-25T14:40:43: [VROOM] Unreachable: fetch failed
+2026-04-25T14:41:07: [VROOM] Unreachable: fetch failed
+2026-04-25T14:41:11: [VROOM] Unreachable: fetch failed
+2026-04-25T14:43:57: [VROOM] Unreachable: fetch failed
+2026-04-25T14:51:05: [VROOM] Unreachable: fetch failed
+2026-04-25T15:14:56: [VROOM] Unreachable: fetch failed
+2026-04-25T18:46:07: [VROOM] Unreachable: fetch failed
+2026-04-25T18:46:11: [VROOM] Unreachable: fetch failed
+2026-04-25T18:51:02: [VROOM] Unreachable: fetch failed
+2026-04-25T19:04:47: [VROOM] Unreachable: fetch failed
+2026-04-25T19:04:50: [VROOM] Unreachable: fetch failed
+2026-04-25T19:05:00: [VROOM] Unreachable: fetch failed
+2026-04-25T19:16:28: [VROOM] Unreachable: fetch failed
+2026-04-25T19:33:35: [VROOM] Unreachable: fetch failed
+2026-04-25T19:33:40: [VROOM] Unreachable: fetch failed
+2026-04-25T19:33:43: [VROOM] Unreachable: fetch failed
+2026-04-25T19:36:13: [VROOM] Unreachable: fetch failed
+2026-04-25T19:46:36: [VROOM] Unreachable: fetch failed
+2026-04-25T19:48:05: [VROOM] Unreachable: fetch failed
+2026-04-25T20:06:25: [VROOM] Unreachable: fetch failed
+2026-04-25T20:39:35: [VROOM] Unreachable: fetch failed
+2026-04-25T20:48:36: [VROOM] Unreachable: fetch failed
+2026-04-25T20:51:30: [VROOM] Unreachable: fetch failed
+2026-04-25T20:51:32: [VROOM] Unreachable: fetch failed
+2026-04-25T21:02:14: [VROOM] Unreachable: fetch failed
+2026-04-25T21:05:22: [VROOM] Unreachable: fetch failed
+2026-04-25T21:19:57: [VROOM] Unreachable: fetch failed
+2026-04-25T21:36:18: [VROOM] Unreachable: fetch failed
+2026-04-25T21:47:22: [VROOM] Unreachable: fetch failed
+2026-04-25T21:47:36: [VROOM] Unreachable: fetch failed
+2026-04-25T22:46:39: [VROOM] Unreachable: fetch failed
+2026-04-25T22:46:43: [VROOM] Unreachable: fetch failed
+2026-04-25T22:58:35: [VROOM] Unreachable: fetch failed
+2026-04-26T18:04:56: [orders POST] Error [PrismaClientKnownRequestError]: 
+Invalid `prisma.order.create()` invocation:
+
+
+Unique constraint failed on the fields: (`orderNumber`)
+    at async y (.next/server/app/api/public/orders/route.js:1:2402)
+    at async k (.next/server/app/api/public/orders/route.js:1:5682)
+    at async g (.next/server/app/api/public/orders/route.js:1:6685) {
+  code: 'P2002',
+  meta: [Object],
+  clientVersion: '6.19.2'
+}
+2026-04-26T18:05:05: [orders POST] Error [PrismaClientKnownRequestError]: 
+Invalid `prisma.order.create()` invocation:
+
+
+Unique constraint failed on the fields: (`orderNumber`)
+    at async y (.next/server/app/api/public/orders/route.js:1:2402)
+    at async k (.next/server/app/api/public/orders/route.js:1:5682)
+    at async g (.next/server/app/api/public/orders/route.js:1:6685) {
+  code: 'P2002',
+  meta: [Object],
+  clientVersion: '6.19.2'
+}
+2026-04-26T18:05:14: [orders POST] Error [PrismaClientKnownRequestError]: 
+Invalid `prisma.order.create()` invocation:
+
+
+Unique constraint failed on the fields: (`orderNumber`)
+    at async y (.next/server/app/api/public/orders/route.js:1:2402)
+    at async k (.next/server/app/api/public/orders/route.js:1:5682)
+    at async g (.next/server/app/api/public/orders/route.js:1:6685) {
+  code: 'P2002',
+  meta: [Object],
+  clientVersion: '6.19.2'
+}
+2026-04-26T18:05:17: [orders POST] Error [PrismaClientKnownRequestError]: 
+Invalid `prisma.order.create()` invocation:
+
+
+Unique constraint failed on the fields: (`orderNumber`)
+    at async y (.next/server/app/api/public/orders/route.js:1:2402)
+    at async k (.next/server/app/api/public/orders/route.js:1:5682)
+    at async g (.next/server/app/api/public/orders/route.js:1:6685) {
+  code: 'P2002',
+  meta: [Object],
+  clientVersion: '6.19.2'
+}
+2026-04-26T18:05:25: [orders POST] Error [PrismaClientKnownRequestError]: 
+Invalid `prisma.order.create()` invocation:
+
+
+Unique constraint failed on the fields: (`orderNumber`)
+    at async y (.next/server/app/api/public/orders/route.js:1:2402)
+    at async k (.next/server/app/api/public/orders/route.js:1:5682)
+    at async g (.next/server/app/api/public/orders/route.js:1:6685) {
+  code: 'P2002',
+  meta: [Object],
+  clientVersion: '6.19.2'
+}
+2026-04-26T18:05:43: [orders POST] Error [PrismaClientKnownRequestError]: 
+Invalid `prisma.order.create()` invocation:
+
+
+Unique constraint failed on the fields: (`orderNumber`)
+    at async y (.next/server/app/api/public/orders/route.js:1:2402)
+    at async k (.next/server/app/api/public/orders/route.js:1:5682)
+    at async g (.next/server/app/api/public/orders/route.js:1:6685) {
+  code: 'P2002',
+  meta: [Object],
+  clientVersion: '6.19.2'
+}
+2026-04-26T18:05:45: [orders POST] Error [PrismaClientKnownRequestError]: 
+Invalid `prisma.order.create()` invocation:
+
+
+Unique constraint failed on the fields: (`orderNumber`)
+    at async y (.next/server/app/api/public/orders/route.js:1:2402)
+    at async k (.next/server/app/api/public/orders/route.js:1:5682)
+    at async g (.next/server/app/api/public/orders/route.js:1:6685) {
+  code: 'P2002',
+  meta: [Object],
+  clientVersion: '6.19.2'
+}
+2026-04-26T18:05:48: [orders POST] Error [PrismaClientKnownRequestError]: 
+Invalid `prisma.order.create()` invocation:
+
+
+Unique constraint failed on the fields: (`orderNumber`)
+    at async y (.next/server/app/api/public/orders/route.js:1:2402)
+    at async k (.next/server/app/api/public/orders/route.js:1:5682)
+    at async g (.next/server/app/api/public/orders/route.js:1:6685) {
+  code: 'P2002',
+  meta: [Object],
+  clientVersion: '6.19.2'
+}
+2026-04-26T18:06:01: [orders POST] Error [PrismaClientKnownRequestError]: 
+Invalid `prisma.order.create()` invocation:
+
+
+Unique constraint failed on the fields: (`orderNumber`)
+    at async y (.next/server/app/api/public/orders/route.js:1:2402)
+    at async k (.next/server/app/api/public/orders/route.js:1:5682)
+    at async g (.next/server/app/api/public/orders/route.js:1:6685) {
+  code: 'P2002',
+  meta: [Object],
+  clientVersion: '6.19.2'
+}
+2026-04-26T18:06:17: [orders POST] Error [PrismaClientKnownRequestError]: 
+Invalid `prisma.order.create()` invocation:
+
+
+Unique constraint failed on the fields: (`orderNumber`)
+    at async y (.next/server/app/api/public/orders/route.js:1:2402)
+    at async k (.next/server/app/api/public/orders/route.js:1:5682)
+    at async g (.next/server/app/api/public/orders/route.js:1:6685) {
+  code: 'P2002',
+  meta: [Object],
+  clientVersion: '6.19.2'
+}
+2026-04-26T18:08:08: [orders POST] Error [PrismaClientKnownRequestError]: 
+Invalid `prisma.order.create()` invocation:
+
+
+Unique constraint failed on the fields: (`orderNumber`)
+    at async y (.next/server/app/api/public/orders/route.js:1:2402)
+    at async k (.next/server/app/api/public/orders/route.js:1:5682)
+    at async g (.next/server/app/api/public/orders/route.js:1:6685) {
+  code: 'P2002',
+  meta: [Object],
+  clientVersion: '6.19.2'
+}
+2026-04-26T18:08:10: [orders POST] Error [PrismaClientKnownRequestError]: 
+Invalid `prisma.order.create()` invocation:
+
+
+Unique constraint failed on the fields: (`orderNumber`)
+    at async y (.next/server/app/api/public/orders/route.js:1:2402)
+    at async k (.next/server/app/api/public/orders/route.js:1:5682)
+    at async g (.next/server/app/api/public/orders/route.js:1:6685) {
+  code: 'P2002',
+  meta: [Object],
+  clientVersion: '6.19.2'
+}
+2026-04-26T18:08:40: [orders POST] Error [PrismaClientKnownRequestError]: 
+Invalid `prisma.order.create()` invocation:
+
+
+Unique constraint failed on the fields: (`orderNumber`)
+    at async y (.next/server/app/api/public/orders/route.js:1:2402)
+    at async k (.next/server/app/api/public/orders/route.js:1:5682)
+    at async g (.next/server/app/api/public/orders/route.js:1:6685) {
+  code: 'P2002',
+  meta: [Object],
+  clientVersion: '6.19.2'
+}
+2026-04-26T18:08:42: [orders POST] Error [PrismaClientKnownRequestError]: 
+Invalid `prisma.order.create()` invocation:
+
+
+Unique constraint failed on the fields: (`orderNumber`)
+    at async y (.next/server/app/api/public/orders/route.js:1:2402)
+    at async k (.next/server/app/api/public/orders/route.js:1:5682)
+    at async g (.next/server/app/api/public/orders/route.js:1:6685) {
+  code: 'P2002',
+  meta: [Object],
+  clientVersion: '6.19.2'
+}
+2026-04-26T18:51:35: [VROOM] Unreachable: fetch failed
+2026-04-26T18:51:38: [VROOM] Unreachable: fetch failed
+2026-04-26T18:53:58: [VROOM] Unreachable: fetch failed
+2026-04-26T19:02:12: [VROOM] Unreachable: fetch failed
+2026-04-26T19:06:17: [VROOM] Unreachable: fetch failed
+2026-04-26T19:23:14: [VROOM] Unreachable: fetch failed
+2026-04-26T19:23:17: [VROOM] Unreachable: fetch failed
+2026-04-26T19:24:57: [VROOM] Unreachable: fetch failed
+2026-04-26T19:28:30: [VROOM] Unreachable: fetch failed
+2026-04-26T19:33:01: [VROOM] Unreachable: fetch failed
+2026-04-26T19:40:33: [VROOM] Unreachable: fetch failed
+2026-04-26T19:52:05: [VROOM] Unreachable: fetch failed
+2026-04-26T19:52:10: [VROOM] Unreachable: fetch failed
+2026-04-26T19:53:07: [VROOM] Unreachable: fetch failed
+2026-04-26T19:53:08: [VROOM] Unreachable: fetch failed
+2026-04-26T19:56:13: [VROOM] Unreachable: fetch failed
+2026-04-26T20:01:40: [VROOM] Unreachable: fetch failed
+2026-04-26T20:01:51: [VROOM] Unreachable: fetch failed
+2026-04-26T20:01:58: [VROOM] Unreachable: fetch failed
+2026-04-26T20:11:56: [VROOM] Unreachable: fetch failed
+2026-04-26T20:29:38: [VROOM] Unreachable: fetch failed
+2026-04-26T20:33:02: [VROOM] Unreachable: fetch failed
+2026-04-26T20:34:28: [VROOM] Unreachable: fetch failed
+2026-04-26T20:35:03: [VROOM] Unreachable: fetch failed
+2026-04-26T20:57:31: [VROOM] Unreachable: fetch failed
+2026-04-26T21:07:58: [VROOM] Unreachable: fetch failed
+2026-04-26T21:11:34: [VROOM] Unreachable: fetch failed
+2026-04-26T21:12:07: [VROOM] Unreachable: fetch failed
+2026-04-26T21:15:16: [VROOM] Unreachable: fetch failed
+2026-04-26T21:30:40: [VROOM] Unreachable: fetch failed
+2026-04-26T21:30:56: [VROOM] Unreachable: fetch failed
+2026-04-26T21:32:36: [VROOM] Unreachable: fetch failed
+2026-04-26T21:33:10: [VROOM] Unreachable: fetch failed
+2026-04-26T21:33:29: [VROOM] Unreachable: fetch failed
+2026-04-26T21:44:19: [VROOM] Unreachable: fetch failed
+2026-04-26T21:50:42: [VROOM] Unreachable: fetch failed
+2026-04-26T21:50:47: [VROOM] Unreachable: fetch failed
+2026-04-26T22:02:35: [VROOM] Unreachable: fetch failed
+2026-04-26T22:02:52: [VROOM] Unreachable: fetch failed
+2026-04-26T22:06:21: [VROOM] Unreachable: fetch failed
+2026-04-26T22:09:20: [VROOM] Unreachable: fetch failed
+2026-04-26T22:09:32: [VROOM] Unreachable: fetch failed
+2026-04-26T22:10:37: [VROOM] Unreachable: fetch failed
+2026-04-26T22:13:49: [VROOM] Unreachable: fetch failed
+2026-04-26T22:13:52: [VROOM] Unreachable: fetch failed
+2026-04-26T22:35:32: [VROOM] Unreachable: fetch failed
+2026-04-26T22:59:27: [VROOM] Unreachable: fetch failed
+2026-04-28T19:28:37: [VROOM] Unreachable: fetch failed
+2026-04-28T19:28:42: [VROOM] Unreachable: fetch failed
+2026-04-28T19:30:24: [VROOM] Unreachable: fetch failed
+2026-04-28T19:30:44: [VROOM] Unreachable: fetch failed
+2026-04-28T19:41:13: [VROOM] Unreachable: fetch failed
+2026-04-28T19:48:57: [VROOM] Unreachable: fetch failed
+2026-04-28T19:49:08: [VROOM] Unreachable: fetch failed
+2026-04-28T19:55:56: [VROOM] Unreachable: fetch failed
+2026-04-28T20:56:23: [VROOM] Unreachable: fetch failed
+2026-04-28T21:10:25: [VROOM] Unreachable: fetch failed
+2026-04-28T21:10:32: [VROOM] Unreachable: fetch failed
+2026-04-28T21:18:18: SyntaxError: Unexpected end of JSON input
+    at JSON.parse (<anonymous>)
+    at async w (.next/server/app/api/public/geocode/route.js:1:1454)
+    at async k (.next/server/app/api/public/geocode/route.js:1:5146)
+2026-04-28T21:19:26: [VROOM] Unreachable: fetch failed
+2026-04-28T21:19:37: [VROOM] Unreachable: fetch failed
+2026-04-28T21:19:59: [VROOM] Unreachable: fetch failed
+2026-04-28T21:46:22: [VROOM] Unreachable: fetch failed
+2026-04-28T22:20:36: SyntaxError: Unexpected end of JSON input
+    at JSON.parse (<anonymous>)
+    at async w (.next/server/app/api/public/geocode/route.js:1:1454)
+    at async k (.next/server/app/api/public/geocode/route.js:1:5146)
+2026-04-28T22:45:23: [VROOM] Unreachable: fetch failed
+2026-04-28T22:48:52: [VROOM] Unreachable: fetch failed
+2026-04-29T19:27:31: [VROOM] Unreachable: fetch failed
+2026-04-29T19:27:35: [VROOM] Unreachable: fetch failed
+2026-04-29T19:33:43: [VROOM] Unreachable: fetch failed
+2026-04-29T19:41:39: [VROOM] Unreachable: fetch failed
+2026-04-29T20:40:00: [VROOM] Unreachable: fetch failed
+2026-04-29T20:40:07: [VROOM] Unreachable: fetch failed
+2026-04-29T20:40:12: [VROOM] Unreachable: fetch failed
+2026-04-29T20:40:15: [VROOM] Unreachable: fetch failed
+2026-04-29T20:54:56: [VROOM] Unreachable: fetch failed
+2026-04-29T20:55:10: [VROOM] Unreachable: fetch failed
+2026-04-29T22:10:58: [VROOM] Unreachable: fetch failed
+2026-04-29T22:11:02: [VROOM] Unreachable: fetch failed
+2026-04-29T22:14:17: [VROOM] Unreachable: fetch failed
+2026-04-29T23:04:15: [VROOM] Unreachable: fetch failed
+2026-04-29T23:05:24: [VROOM] Unreachable: fetch failed
+2026-04-29T23:05:29: [VROOM] Unreachable: fetch failed
+2026-04-30T03:11:04: [Error: Failed to find Server Action "x". This request might be from an older or newer deployment.
+Read more: https://nextjs.org/docs/messages/failed-to-find-server-action]
+2026-04-30T03:11:04: [Error: Failed to find Server Action "x". This request might be from an older or newer deployment.
+Read more: https://nextjs.org/docs/messages/failed-to-find-server-action]
+2026-04-30T03:11:04: [Error: Failed to find Server Action "x". This request might be from an older or newer deployment.
+Read more: https://nextjs.org/docs/messages/failed-to-find-server-action]
+2026-04-30T18:39:09: [VROOM] Unreachable: fetch failed
+2026-04-30T18:39:10: [OSRM] HTTP 502 from https://routing.openstreetmap.de/routed-bike/route/v1/driving/-36.237500973093276,-8.487933287089005;-36.2343979,-8.4902099;-36.237624,-8.487981?overview=full&geometries=geojson
+2026-04-30T18:39:11: [OSRM] HTTP 502 from https://router.project-osrm.org/route/v1/driving/-36.237500973093276,-8.487933287089005;-36.2343979,-8.4902099;-36.237624,-8.487981?overview=full&geometries=geojson
+2026-04-30T18:39:11: [OSRM] All endpoints failed, will use straight lines
+2026-04-30T18:56:50: [VROOM] Unreachable: fetch failed
+2026-04-30T18:56:51: [OSRM] HTTP 502 from https://routing.openstreetmap.de/routed-bike/route/v1/driving/-36.23750096636529,-8.48793327950455;-36.2337276,-8.4914829;-36.237624,-8.487981?overview=full&geometries=geojson
+2026-04-30T18:56:51: [OSRM] HTTP 502 from https://router.project-osrm.org/route/v1/driving/-36.23750096636529,-8.48793327950455;-36.2337276,-8.4914829;-36.237624,-8.487981?overview=full&geometries=geojson
+2026-04-30T18:56:51: [OSRM] All endpoints failed, will use straight lines
+2026-04-30T21:12:10: [VROOM] Unreachable: fetch failed
+2026-04-30T21:12:12: [OSRM] HTTP 502 from https://routing.openstreetmap.de/routed-bike/route/v1/driving/-36.23750112465491,-8.487933457931781;-36.23465227207763,-8.48241704957237;-36.237624,-8.487981?overview=full&geometries=geojson
+2026-04-30T21:12:13: [OSRM] HTTP 502 from https://router.project-osrm.org/route/v1/driving/-36.23750112465491,-8.487933457931781;-36.23465227207763,-8.48241704957237;-36.237624,-8.487981?overview=full&geometries=geojson
+2026-04-30T21:12:13: [OSRM] All endpoints failed, will use straight lines
+2026-04-30T21:22:05: [VROOM] Unreachable: fetch failed
+2026-04-30T21:22:06: [OSRM] HTTP 502 from https://routing.openstreetmap.de/routed-bike/route/v1/driving/-36.23750111802495,-8.487933450463649;-36.23430446344267,-8.488215226168807;-36.237624,-8.487981?overview=full&geometries=geojson
+2026-04-30T21:22:06: [OSRM] HTTP 502 from https://router.project-osrm.org/route/v1/driving/-36.23750111802495,-8.487933450463649;-36.23430446344267,-8.488215226168807;-36.237624,-8.487981?overview=full&geometries=geojson
+2026-04-30T21:22:06: [OSRM] All endpoints failed, will use straight lines
+2026-04-30T21:22:07: [VROOM] Unreachable: fetch failed
+2026-04-30T21:22:07: [OSRM] HTTP 502 from https://routing.openstreetmap.de/routed-bike/route/v1/driving/-36.23750111802495,-8.487933450463649;-36.23430446344267,-8.488215226168807;-36.2294705528622,-8.48753341088611;-36.237624,-8.487981?overview=full&geometries=geojson
+2026-04-30T21:22:07: [OSRM] HTTP 502 from https://router.project-osrm.org/route/v1/driving/-36.23750111802495,-8.487933450463649;-36.23430446344267,-8.488215226168807;-36.2294705528622,-8.48753341088611;-36.237624,-8.487981?overview=full&geometries=geojson
+2026-04-30T21:22:07: [OSRM] All endpoints failed, will use straight lines
+2026-04-30T21:22:09: [VROOM] Unreachable: fetch failed
+2026-04-30T21:22:09: [OSRM] HTTP 502 from https://routing.openstreetmap.de/routed-bike/route/v1/driving/-36.23750096659573,-8.487933279764068;-36.23430446344267,-8.488215226168807;-36.2417517365321,-8.493938424432722;-36.2294705528622,-8.48753341088611;-36.237624,-8.487981?overview=full&geometries=geojson
+2026-04-30T21:22:09: [OSRM] HTTP 502 from https://router.project-osrm.org/route/v1/driving/-36.23750096659573,-8.487933279764068;-36.23430446344267,-8.488215226168807;-36.2417517365321,-8.493938424432722;-36.2294705528622,-8.48753341088611;-36.237624,-8.487981?overview=full&geometries=geojson
+2026-04-30T21:22:09: [OSRM] All endpoints failed, will use straight lines
+2026-04-30T21:35:15: [VROOM] Unreachable: fetch failed
+2026-04-30T21:35:16: [OSRM] HTTP 502 from https://routing.openstreetmap.de/routed-bike/route/v1/driving/-36.240358134802264,-8.493103007784178;-36.2417517365321,-8.493938424432722;-36.23430446344267,-8.488215226168807;-36.237624,-8.487981?overview=full&geometries=geojson
+2026-04-30T21:35:17: [OSRM] HTTP 502 from https://router.project-osrm.org/route/v1/driving/-36.240358134802264,-8.493103007784178;-36.2417517365321,-8.493938424432722;-36.23430446344267,-8.488215226168807;-36.237624,-8.487981?overview=full&geometries=geojson
+2026-04-30T21:35:17: [OSRM] All endpoints failed, will use straight lines
+2026-04-30T21:39:18: [VROOM] Unreachable: fetch failed
+2026-04-30T21:39:19: [OSRM] HTTP 502 from https://routing.openstreetmap.de/routed-bike/route/v1/driving/-36.233648145850665,-8.48793013000206;-36.2417517365321,-8.493938424432722;-36.237624,-8.487981?overview=full&geometries=geojson
+2026-04-30T21:39:19: [OSRM] HTTP 502 from https://router.project-osrm.org/route/v1/driving/-36.233648145850665,-8.48793013000206;-36.2417517365321,-8.493938424432722;-36.237624,-8.487981?overview=full&geometries=geojson
+2026-04-30T21:39:19: [OSRM] All endpoints failed, will use straight lines
+2026-04-30T21:48:28: [VROOM] Unreachable: fetch failed
+2026-04-30T21:48:28: [OSRM] HTTP 502 from https://routing.openstreetmap.de/routed-bike/route/v1/driving/-36.237501344442116,-8.487933698248717;-36.24216715497067,-8.48928646643073;-36.237624,-8.487981?overview=full&geometries=geojson
+2026-04-30T21:48:29: [OSRM] HTTP 502 from https://router.project-osrm.org/route/v1/driving/-36.237501344442116,-8.487933698248717;-36.24216715497067,-8.48928646643073;-36.237624,-8.487981?overview=full&geometries=geojson
+2026-04-30T21:48:29: [OSRM] All endpoints failed, will use straight lines
+2026-04-30T21:48:32: [VROOM] Unreachable: fetch failed
+2026-04-30T21:48:33: [OSRM] HTTP 502 from https://routing.openstreetmap.de/routed-bike/route/v1/driving/-36.23750110427537,-8.487933432246766;-36.24216715497067,-8.48928646643073;-36.24335883191505,-8.49601102891869;-36.237624,-8.487981?overview=full&geometries=geojson
+2026-04-30T21:48:34: [OSRM] HTTP 502 from https://router.project-osrm.org/route/v1/driving/-36.23750110427537,-8.487933432246766;-36.24216715497067,-8.48928646643073;-36.24335883191505,-8.49601102891869;-36.237624,-8.487981?overview=full&geometries=geojson
+2026-04-30T21:48:34: [OSRM] All endpoints failed, will use straight lines
+2026-04-30T21:58:23: [VROOM] Unreachable: fetch failed
+2026-04-30T21:58:24: [OSRM] HTTP 502 from https://routing.openstreetmap.de/routed-bike/route/v1/driving/-36.241619856827626,-8.489911677494;-36.24335883191505,-8.49601102891869;-36.237624,-8.487981?overview=full&geometries=geojson
+2026-04-30T21:58:25: [OSRM] HTTP 502 from https://router.project-osrm.org/route/v1/driving/-36.241619856827626,-8.489911677494;-36.24335883191505,-8.49601102891869;-36.237624,-8.487981?overview=full&geometries=geojson
+2026-04-30T21:58:25: [OSRM] All endpoints failed, will use straight lines
+2026-04-30T22:13:52: [VROOM] Unreachable: fetch failed
+2026-04-30T22:13:53: [OSRM] HTTP 502 from https://routing.openstreetmap.de/routed-bike/route/v1/driving/-36.237501033646936,-8.487933355351192;-36.240094,-8.4893247;-36.237624,-8.487981?overview=full&geometries=geojson
+2026-04-30T22:13:54: [OSRM] HTTP 502 from https://router.project-osrm.org/route/v1/driving/-36.237501033646936,-8.487933355351192;-36.240094,-8.4893247;-36.237624,-8.487981?overview=full&geometries=geojson
+2026-04-30T22:13:54: [OSRM] All endpoints failed, will use straight lines
+2026-04-30T22:25:15: [VROOM] Unreachable: fetch failed
+2026-04-30T22:25:16: [OSRM] HTTP 502 from https://routing.openstreetmap.de/routed-bike/route/v1/driving/-36.241507765342995,-8.489801575240005;-36.240094,-8.4893247;-36.237624,-8.487981?overview=full&geometries=geojson
+2026-04-30T22:25:17: [OSRM] HTTP 502 from https://router.project-osrm.org/route/v1/driving/-36.241507765342995,-8.489801575240005;-36.240094,-8.4893247;-36.237624,-8.487981?overview=full&geometries=geojson
+2026-04-30T22:25:17: [OSRM] All endpoints failed, will use straight lines
+2026-04-30T22:30:25: [VROOM] Unreachable: fetch failed
+2026-04-30T22:30:25: [OSRM] HTTP 502 from https://routing.openstreetmap.de/routed-bike/route/v1/driving/-36.237500984459764,-8.487933299902465;-36.23595982789994,-8.487682083953642;-36.237624,-8.487981?overview=full&geometries=geojson
+2026-04-30T22:30:26: [OSRM] HTTP 502 from https://router.project-osrm.org/route/v1/driving/-36.237500984459764,-8.487933299902465;-36.23595982789994,-8.487682083953642;-36.237624,-8.487981?overview=full&geometries=geojson
+2026-04-30T22:30:26: [OSRM] All endpoints failed, will use straight lines
+2026-04-30T22:30:30: [VROOM] Unreachable: fetch failed
+2026-04-30T22:30:30: [OSRM] HTTP 502 from https://routing.openstreetmap.de/routed-bike/route/v1/driving/-36.23750096879637,-8.487933282245107;-36.23595982789994,-8.487682083953642;-36.2390777,-8.4893706;-36.237624,-8.487981?overview=full&geometries=geojson
+2026-04-30T22:30:31: [OSRM] HTTP 502 from https://router.project-osrm.org/route/v1/driving/-36.23750096879637,-8.487933282245107;-36.23595982789994,-8.487682083953642;-36.2390777,-8.4893706;-36.237624,-8.487981?overview=full&geometries=geojson
+2026-04-30T22:30:31: [OSRM] All endpoints failed, will use straight lines
+2026-04-30T22:35:36: [VROOM] Unreachable: fetch failed
+2026-04-30T22:35:37: [OSRM] HTTP 502 from https://routing.openstreetmap.de/routed-bike/route/v1/driving/-36.235888617718814,-8.487565166183678;-36.2390777,-8.4893706;-36.237624,-8.487981?overview=full&geometries=geojson
+2026-04-30T22:35:38: [OSRM] HTTP 502 from https://router.project-osrm.org/route/v1/driving/-36.235888617718814,-8.487565166183678;-36.2390777,-8.4893706;-36.237624,-8.487981?overview=full&geometries=geojson
+2026-04-30T22:35:38: [OSRM] All endpoints failed, will use straight lines
+2026-04-30T22:44:05: [VROOM] Unreachable: fetch failed
+2026-04-30T22:44:06: [OSRM] HTTP 502 from https://routing.openstreetmap.de/routed-bike/route/v1/driving/-36.23611110294675,-8.489521807376617;-36.2390777,-8.4893706;-36.237624,-8.487981?overview=full&geometries=geojson
+2026-04-30T22:44:07: [OSRM] HTTP 502 from https://router.project-osrm.org/route/v1/driving/-36.23611110294675,-8.489521807376617;-36.2390777,-8.4893706;-36.237624,-8.487981?overview=full&geometries=geojson
+2026-04-30T22:44:07: [OSRM] All endpoints failed, will use straight lines
+2026-04-30T22:48:44: [VROOM] Unreachable: fetch failed
+2026-04-30T22:48:45: [OSRM] HTTP 502 from https://routing.openstreetmap.de/routed-bike/route/v1/driving/-36.23750101018946,-8.487933328907452;-36.23694286901222,-8.483077933608104;-36.237624,-8.487981?overview=full&geometries=geojson
+2026-04-30T22:48:46: [OSRM] HTTP 502 from https://router.project-osrm.org/route/v1/driving/-36.23750101018946,-8.487933328907452;-36.23694286901222,-8.483077933608104;-36.237624,-8.487981?overview=full&geometries=geojson
+2026-04-30T22:48:46: [OSRM] All endpoints failed, will use straight lines
+2026-04-30T22:49:11: [VROOM] Unreachable: fetch failed
+2026-04-30T22:49:12: [OSRM] HTTP 502 from https://routing.openstreetmap.de/routed-bike/route/v1/driving/-36.237500966206966,-8.48793327932606;-36.23694286901222,-8.483077933608104;-36.237624,-8.487981?overview=full&geometries=geojson
+2026-04-30T22:49:12: [OSRM] HTTP 502 from https://router.project-osrm.org/route/v1/driving/-36.237500966206966,-8.48793327932606;-36.23694286901222,-8.483077933608104;-36.237624,-8.487981?overview=full&geometries=geojson
+2026-04-30T22:49:12: [OSRM] All endpoints failed, will use straight lines
+2026-05-01T19:14:30: [VROOM] Unreachable: fetch failed
+2026-05-01T19:14:45: [VROOM] Unreachable: fetch failed
+2026-05-01T19:14:59: [VROOM] Unreachable: fetch failed
+2026-05-01T19:39:59: [VROOM] Unreachable: fetch failed
+2026-05-01T20:36:52: [VROOM] Unreachable: fetch failed
+2026-05-01T21:31:49: [VROOM] Unreachable: fetch failed
+2026-05-01T22:02:09: [VROOM] Unreachable: fetch failed
+2026-05-01T22:02:12: [VROOM] Unreachable: fetch failed
+2026-05-01T22:09:18: [VROOM] Unreachable: fetch failed
+2026-05-02T18:36:37: [VROOM] Unreachable: fetch failed
+2026-05-02T19:23:07: [VROOM] Unreachable: fetch failed
+2026-05-02T19:41:31: [VROOM] Unreachable: fetch failed
+2026-05-02T20:00:09: [VROOM] Unreachable: fetch failed
+2026-05-02T20:18:58: [VROOM] Unreachable: fetch failed
+2026-05-02T20:19:15: [VROOM] Unreachable: fetch failed
+2026-05-02T20:23:11: [VROOM] Unreachable: fetch failed
+2026-05-02T20:26:19: [VROOM] Unreachable: fetch failed
+2026-05-02T20:41:23: [VROOM] Unreachable: fetch failed
+2026-05-02T21:26:36: [VROOM] Unreachable: fetch failed
+2026-05-02T21:26:40: [VROOM] Unreachable: fetch failed
+2026-05-02T21:37:39: [VROOM] Unreachable: fetch failed
+2026-05-02T22:12:18: [VROOM] Unreachable: fetch failed
+2026-05-03T09:39:19: [Error: Failed to find Server Action "x". This request might be from an older or newer deployment.
+Read more: https://nextjs.org/docs/messages/failed-to-find-server-action]
+2026-05-03T09:39:19: [Error: Failed to find Server Action "x". This request might be from an older or newer deployment.
+Read more: https://nextjs.org/docs/messages/failed-to-find-server-action]
+2026-05-03T09:39:19: [Error: Failed to find Server Action "x". This request might be from an older or newer deployment.
+Read more: https://nextjs.org/docs/messages/failed-to-find-server-action]
+2026-05-03T18:41:39: [VROOM] Unreachable: fetch failed
+2026-05-03T18:54:38: [VROOM] Unreachable: fetch failed
+2026-05-03T18:56:01: [VROOM] Unreachable: fetch failed
+2026-05-03T19:03:31: [VROOM] Unreachable: fetch failed
+2026-05-03T19:03:51: [VROOM] Unreachable: fetch failed
+2026-05-03T19:16:06: [VROOM] Unreachable: fetch failed
+2026-05-03T19:19:13: [VROOM] Unreachable: fetch failed
+2026-05-03T19:19:14: [VROOM] Unreachable: fetch failed
+2026-05-03T19:28:22: [VROOM] Unreachable: fetch failed
+2026-05-03T19:48:00: [VROOM] Unreachable: fetch failed
+2026-05-03T19:52:30: [VROOM] Unreachable: fetch failed
+2026-05-03T19:52:35: [VROOM] Unreachable: fetch failed
+2026-05-03T20:06:42: [VROOM] Unreachable: fetch failed
+2026-05-03T20:29:38: [VROOM] Unreachable: fetch failed
+2026-05-03T20:50:04: [VROOM] Unreachable: fetch failed
+2026-05-03T20:50:10: [VROOM] Unreachable: fetch failed
+2026-05-03T21:03:39: [VROOM] Unreachable: fetch failed
+2026-05-03T21:03:44: [VROOM] Unreachable: fetch failed
+2026-05-03T21:03:51: [VROOM] Unreachable: fetch failed
+2026-05-03T21:03:58: [VROOM] Unreachable: fetch failed
+2026-05-03T21:04:01: [VROOM] Unreachable: fetch failed
+2026-05-03T21:06:25: [VROOM] Unreachable: fetch failed
+2026-05-03T21:34:55: [VROOM] Unreachable: fetch failed
+2026-05-03T21:46:24: [VROOM] Unreachable: fetch failed
+2026-05-03T22:40:46: [VROOM] Unreachable: fetch failed
+2026-05-03T22:56:38: [VROOM] Unreachable: fetch failed
+2026-05-03T23:06:56: [VROOM] Unreachable: fetch failed
+2026-05-03T23:06:57: [VROOM] Unreachable: fetch failed
+2026-05-03T23:11:16: [VROOM] Unreachable: fetch failed
+2026-05-03T23:11:23: [VROOM] Unreachable: fetch failed
+2026-05-03T23:11:27: [VROOM] Unreachable: fetch failed
+2026-05-03T23:11:29: [VROOM] Unreachable: fetch failed
+2026-05-03T23:13:54: [VROOM] Unreachable: fetch failed
+2026-05-03T23:18:27: [VROOM] Unreachable: fetch failed
+2026-05-03T23:24:58: [VROOM] Unreachable: fetch failed
+2026-05-03T23:31:43: [VROOM] Unreachable: fetch failed
+2026-05-03T23:32:56: [VROOM] Unreachable: fetch failed
+2026-05-03T23:33:46: [VROOM] Unreachable: fetch failed
+2026-05-03T23:39:39: [VROOM] Unreachable: fetch failed
+2026-05-03T23:40:44: [VROOM] Unreachable: fetch failed
+2026-05-05T01:13:10: [Error: Failed to find Server Action "x". This request might be from an older or newer deployment.
+Read more: https://nextjs.org/docs/messages/failed-to-find-server-action]
+2026-05-05T18:44:22: [VROOM] Unreachable: fetch failed
+2026-05-05T19:26:20: [VROOM] Unreachable: fetch failed
+2026-05-05T20:03:57: [VROOM] Unreachable: fetch failed
+2026-05-05T20:15:47: [VROOM] Unreachable: fetch failed
+2026-05-05T21:22:33: [VROOM] Unreachable: fetch failed
+2026-05-05T22:38:26: [VROOM] Unreachable: fetch failed
+2026-05-05T22:49:22: [VROOM] Unreachable: fetch failed
+2026-05-05T22:59:28: [VROOM] Unreachable: fetch failed
+2026-05-05T23:06:26: [VROOM] Unreachable: fetch failed
+2026-05-06T19:32:40: [VROOM] Unreachable: fetch failed
+2026-05-07T20:19:43: [VROOM] Unreachable: fetch failed
+2026-05-07T20:27:59: [VROOM] Unreachable: fetch failed
+2026-05-07T20:46:59: [VROOM] Unreachable: fetch failed
+2026-05-07T21:32:08: [VROOM] Unreachable: fetch failed
+2026-05-07T22:11:21: [VROOM] Unreachable: fetch failed
+2026-05-08T18:52:07: [VROOM] Unreachable: fetch failed
+2026-05-08T19:35:28: [VROOM] Unreachable: fetch failed
+2026-05-08T19:48:17: [VROOM] Unreachable: fetch failed
+2026-05-08T19:48:24: [VROOM] Unreachable: fetch failed
+2026-05-08T19:48:57: [VROOM] Unreachable: fetch failed
+2026-05-08T19:49:03: [VROOM] Unreachable: fetch failed
+2026-05-08T19:58:37: [VROOM] Unreachable: fetch failed
+2026-05-08T19:58:46: [VROOM] Unreachable: fetch failed
+2026-05-08T20:03:58: [VROOM] Unreachable: fetch failed
+2026-05-08T21:16:50: [VROOM] Unreachable: fetch failed
+2026-05-08T21:16:51: [VROOM] Unreachable: fetch failed
+2026-05-08T21:16:54: [VROOM] Unreachable: fetch failed
+2026-05-08T21:22:20: [VROOM] Unreachable: fetch failed
+2026-05-08T21:22:23: [VROOM] Unreachable: fetch failed
+2026-05-08T21:22:55: [VROOM] Unreachable: fetch failed
+2026-05-08T21:23:46: [VROOM] Unreachable: fetch failed
+2026-05-08T21:29:39: [VROOM] Unreachable: fetch failed
+2026-05-08T21:44:02: [VROOM] Unreachable: fetch failed
+2026-05-08T21:48:09: [VROOM] Unreachable: fetch failed
+2026-05-08T23:01:48: [VROOM] Unreachable: fetch failed
+2026-05-09T19:15:57: [VROOM] Unreachable: fetch failed
+2026-05-09T19:16:02: [VROOM] Unreachable: fetch failed
+2026-05-09T19:16:05: [VROOM] Unreachable: fetch failed
+2026-05-09T19:16:08: [VROOM] Unreachable: fetch failed
+2026-05-09T19:25:48: [VROOM] Unreachable: fetch failed
+2026-05-09T19:27:21: [VROOM] Unreachable: fetch failed
+2026-05-09T19:36:08: [VROOM] Unreachable: fetch failed
+2026-05-09T19:42:02: [VROOM] Unreachable: fetch failed
+2026-05-09T19:42:05: [VROOM] Unreachable: fetch failed
+2026-05-09T20:18:19: [VROOM] Unreachable: fetch failed
+2026-05-09T20:18:24: [VROOM] Unreachable: fetch failed
+2026-05-09T20:18:30: [VROOM] Unreachable: fetch failed
+2026-05-09T20:41:35: [VROOM] Unreachable: fetch failed
+2026-05-09T21:20:04: [VROOM] Unreachable: fetch failed
+2026-05-09T21:20:38: [VROOM] Unreachable: fetch failed
+2026-05-09T21:20:43: [VROOM] Unreachable: fetch failed
+2026-05-09T21:30:59: [VROOM] Unreachable: fetch failed
+2026-05-09T22:03:01: [VROOM] Unreachable: fetch failed
+2026-05-09T22:03:06: [VROOM] Unreachable: fetch failed
+2026-05-09T22:04:20: [VROOM] Unreachable: fetch failed
+2026-05-09T22:04:25: [VROOM] Unreachable: fetch failed
+2026-05-09T22:29:40: [VROOM] Unreachable: fetch failed
+2026-05-10T18:52:45: [VROOM] Unreachable: fetch failed
+2026-05-10T18:52:48: [VROOM] Unreachable: fetch failed
+2026-05-10T19:06:29: [VROOM] Unreachable: fetch failed
+2026-05-10T19:06:32: [VROOM] Unreachable: fetch failed
+2026-05-10T19:06:34: [VROOM] Unreachable: fetch failed
+2026-05-10T19:22:26: [VROOM] Unreachable: fetch failed
+2026-05-10T19:22:31: [VROOM] Unreachable: fetch failed
+2026-05-10T19:22:35: [VROOM] Unreachable: fetch failed
+2026-05-10T19:28:28: [VROOM] Unreachable: fetch failed
+2026-05-10T19:28:33: [VROOM] Unreachable: fetch failed
+2026-05-10T19:39:37: [VROOM] Unreachable: fetch failed
+2026-05-10T20:05:03: [VROOM] Unreachable: fetch failed
+2026-05-10T20:09:01: [VROOM] Unreachable: fetch failed
+2026-05-10T20:19:26: [VROOM] Unreachable: fetch failed
+2026-05-10T20:19:36: [VROOM] Unreachable: fetch failed
+2026-05-10T20:19:36: [VROOM] Unreachable: fetch failed
+2026-05-10T20:30:09: [VROOM] Unreachable: fetch failed
+2026-05-10T20:30:15: [VROOM] Unreachable: fetch failed
+2026-05-10T20:33:58: [VROOM] Unreachable: fetch failed
+2026-05-10T20:57:40: [VROOM] Unreachable: fetch failed
+2026-05-10T20:58:03: [VROOM] Unreachable: fetch failed
+2026-05-10T20:58:10: [VROOM] Unreachable: fetch failed
+2026-05-10T21:02:32: [VROOM] Unreachable: fetch failed
+2026-05-10T21:02:43: [VROOM] Unreachable: fetch failed
+2026-05-10T21:09:06: [VROOM] Unreachable: fetch failed
+2026-05-10T21:28:04: [VROOM] Unreachable: fetch failed
+2026-05-10T21:28:10: [VROOM] Unreachable: fetch failed
+2026-05-10T21:28:55: [VROOM] Unreachable: fetch failed
+2026-05-10T21:34:34: [VROOM] Unreachable: fetch failed
+2026-05-10T21:34:41: [VROOM] Unreachable: fetch failed
+2026-05-10T21:56:40: [VROOM] Unreachable: fetch failed
+2026-05-10T22:01:40: [VROOM] Unreachable: fetch failed
+2026-05-10T22:01:43: [VROOM] Unreachable: fetch failed
+2026-05-10T22:01:44: [VROOM] Unreachable: fetch failed
+2026-05-10T22:04:13: [VROOM] Unreachable: fetch failed
+2026-05-10T22:27:24: [VROOM] Unreachable: fetch failed
+2026-05-10T22:27:28: [VROOM] Unreachable: fetch failed
+2026-05-10T22:27:30: [VROOM] Unreachable: fetch failed
+2026-05-10T22:27:30: [VROOM] Unreachable: fetch failed
+2026-05-10T22:27:37: [VROOM] Unreachable: fetch failed
+2026-05-10T22:29:46: [VROOM] Unreachable: fetch failed
+2026-05-10T22:29:51: [VROOM] Unreachable: fetch failed
+2026-05-10T22:34:05: [VROOM] Unreachable: fetch failed
+2026-05-10T22:41:16: [VROOM] Unreachable: fetch failed
+2026-05-10T23:06:43: [VROOM] Unreachable: fetch failed
+2026-05-12T20:29:06: [VROOM] Unreachable: fetch failed
+2026-05-12T20:45:27: [VROOM] Unreachable: fetch failed
+2026-05-12T21:40:34: [VROOM] Unreachable: fetch failed
+2026-05-12T21:40:43: [VROOM] Unreachable: fetch failed
+2026-05-12T22:06:57: [VROOM] Unreachable: fetch failed
+2026-05-13T21:29:19: [VROOM] Unreachable: fetch failed
+2026-05-13T21:46:46: [VROOM] Unreachable: fetch failed
+2026-05-13T22:27:13: [VROOM] Unreachable: fetch failed
+2026-05-14T19:27:39: [VROOM] Unreachable: fetch failed
+2026-05-14T20:11:51: [VROOM] Unreachable: fetch failed
+2026-05-14T20:24:42: [VROOM] Unreachable: fetch failed
+2026-05-14T22:38:44: [VROOM] Unreachable: fetch failed
+2026-05-14T22:38:46: [VROOM] Unreachable: fetch failed
+2026-05-14T23:03:18: [VROOM] Unreachable: fetch failed
+2026-05-15T17:39:43: [VROOM] Unreachable: fetch failed
+2026-05-15T18:51:16: [VROOM] Unreachable: fetch failed
+2026-05-16T00:59:33: [VROOM] Unreachable: fetch failed
+2026-05-16T08:21:27: [Error: Failed to find Server Action "x". This request might be from an older or newer deployment.
+Read more: https://nextjs.org/docs/messages/failed-to-find-server-action]
+2026-05-16T19:19:39: [VROOM] Unreachable: fetch failed
+2026-05-16T20:03:26: [VROOM] Unreachable: fetch failed
+2026-05-16T20:38:19: [VROOM] Unreachable: fetch failed
+2026-05-16T21:16:40: [VROOM] Unreachable: fetch failed
+2026-05-16T22:04:41: [VROOM] Unreachable: fetch failed
+2026-05-16T22:04:44: [VROOM] Unreachable: fetch failed
+2026-05-16T22:10:19: [VROOM] Unreachable: fetch failed
+2026-05-16T23:07:41: [VROOM] Unreachable: fetch failed
+2026-05-16T23:07:43: [VROOM] Unreachable: fetch failed
+2026-05-17T18:59:31: [VROOM] Unreachable: fetch failed
+2026-05-17T18:59:36: [VROOM] Unreachable: fetch failed
+2026-05-17T19:16:29: [VROOM] Unreachable: fetch failed
+2026-05-17T19:40:41: [VROOM] Unreachable: fetch failed
+2026-05-17T19:56:38: [VROOM] Unreachable: fetch failed
+2026-05-17T19:56:51: [VROOM] Unreachable: fetch failed
+2026-05-17T20:06:20: [VROOM] Unreachable: fetch failed
+2026-05-17T20:10:16: [VROOM] Unreachable: fetch failed
+2026-05-17T20:10:19: [VROOM] Unreachable: fetch failed
+2026-05-17T20:10:20: [VROOM] Unreachable: fetch failed
+2026-05-17T20:11:58: [VROOM] Unreachable: fetch failed
+2026-05-17T20:33:00: [VROOM] Unreachable: fetch failed
+2026-05-17T20:33:45: [VROOM] Unreachable: fetch failed
+2026-05-17T20:49:10: [VROOM] Unreachable: fetch failed
+2026-05-17T20:49:15: [VROOM] Unreachable: fetch failed
+2026-05-17T20:49:21: [VROOM] Unreachable: fetch failed
+2026-05-17T20:52:23: [VROOM] Unreachable: fetch failed
+2026-05-17T20:58:45: [VROOM] Unreachable: fetch failed
+2026-05-17T21:46:20: [VROOM] Unreachable: fetch failed
+2026-05-17T21:46:27: [VROOM] Unreachable: fetch failed
+2026-05-17T21:46:30: [VROOM] Unreachable: fetch failed
+2026-05-17T21:46:45: [VROOM] Unreachable: fetch failed
+2026-05-17T21:48:55: [VROOM] Unreachable: fetch failed
+2026-05-17T21:53:17: [VROOM] Unreachable: fetch failed
+2026-05-17T21:57:39: [VROOM] Unreachable: fetch failed
+2026-05-17T22:03:02: [VROOM] Unreachable: fetch failed
+2026-05-17T22:08:12: [VROOM] Unreachable: fetch failed
+2026-05-17T22:29:07: [VROOM] Unreachable: fetch failed
+2026-05-17T22:29:11: [VROOM] Unreachable: fetch failed
+2026-05-17T22:39:43: [VROOM] Unreachable: fetch failed
+2026-05-19T18:44:24: [VROOM] Unreachable: fetch failed
+2026-05-19T19:13:55: [VROOM] Unreachable: fetch failed
+2026-05-19T20:18:59: [VROOM] Unreachable: fetch failed
+2026-05-19T20:45:51: [VROOM] Unreachable: fetch failed
+2026-05-19T22:08:12: [VROOM] Unreachable: fetch failed
+2026-05-19T22:46:10: [VROOM] Unreachable: fetch failed
+2026-05-19T22:59:13: [VROOM] Unreachable: fetch failed
+2026-05-20T18:36:11: [VROOM] Unreachable: fetch failed
+2026-05-20T18:36:35: [VROOM] Unreachable: fetch failed
+2026-05-20T18:36:37: [VROOM] Unreachable: fetch failed
+2026-05-20T20:40:53: [VROOM] Unreachable: fetch failed
+2026-05-20T22:13:57: [VROOM] Unreachable: fetch failed
+2026-05-20T22:27:04: [VROOM] Unreachable: fetch failed
+2026-05-20T22:34:06: [VROOM] Unreachable: fetch failed
+2026-05-21T18:40:39: [VROOM] Unreachable: fetch failed
+2026-05-21T19:38:03: [VROOM] Unreachable: fetch failed
+2026-05-21T19:38:06: [VROOM] Unreachable: fetch failed
+2026-05-21T21:48:03: [VROOM] Unreachable: fetch failed
+2026-05-21T21:48:08: [VROOM] Unreachable: fetch failed
+2026-05-21T21:48:10: [VROOM] Unreachable: fetch failed
+2026-05-21T21:48:16: [VROOM] Unreachable: fetch failed
+2026-05-21T21:48:20: [VROOM] Unreachable: fetch failed
+2026-05-21T21:48:23: [VROOM] Unreachable: fetch failed
+2026-05-21T21:49:01: [VROOM] Unreachable: fetch failed
+2026-05-21T22:06:14: [VROOM] Unreachable: fetch failed
+2026-05-21T22:06:28: [VROOM] Unreachable: fetch failed
+2026-05-21T22:31:38: [VROOM] Unreachable: fetch failed
+2026-05-21T22:31:43: [VROOM] Unreachable: fetch failed
+2026-05-21T22:31:46: [VROOM] Unreachable: fetch failed
+2026-05-22T20:38:37: [VROOM] Unreachable: fetch failed
+2026-05-22T20:38:39: [VROOM] Unreachable: fetch failed
+2026-05-22T20:42:35: [VROOM] Unreachable: fetch failed
+2026-05-22T21:07:23: [VROOM] Unreachable: fetch failed
+2026-05-23T20:29:20: [VROOM] Unreachable: fetch failed
+2026-05-23T20:29:33: [VROOM] Unreachable: fetch failed
+2026-05-23T20:45:36: [VROOM] Unreachable: fetch failed
+2026-05-23T21:16:25: [VROOM] Unreachable: fetch failed
+2026-05-23T21:22:08: [VROOM] Unreachable: fetch failed
+2026-05-23T21:44:47: [VROOM] Unreachable: fetch failed
+2026-05-23T23:06:41: [VROOM] Unreachable: fetch failed
+2026-05-23T23:06:42: [VROOM] Unreachable: fetch failed
+2026-05-24T18:41:47: [VROOM] Unreachable: fetch failed
+2026-05-24T18:41:55: [VROOM] Unreachable: fetch failed
+2026-05-24T18:41:59: [VROOM] Unreachable: fetch failed
+2026-05-24T18:42:02: [VROOM] Unreachable: fetch failed
+2026-05-24T18:48:50: [VROOM] Unreachable: fetch failed
+2026-05-24T18:51:45: [VROOM] Unreachable: fetch failed
+2026-05-24T19:03:54: [VROOM] Unreachable: fetch failed
+2026-05-24T19:03:57: [VROOM] Unreachable: fetch failed
+2026-05-24T19:03:59: [VROOM] Unreachable: fetch failed
+2026-05-24T19:23:03: [VROOM] Unreachable: fetch failed
+2026-05-24T19:23:04: [VROOM] Unreachable: fetch failed
+2026-05-24T19:24:04: [VROOM] Unreachable: fetch failed
+2026-05-24T19:26:50: [VROOM] Unreachable: fetch failed
+2026-05-24T19:30:34: [VROOM] Unreachable: fetch failed
+2026-05-24T19:44:54: [VROOM] Unreachable: fetch failed
+2026-05-24T20:05:49: [VROOM] Unreachable: fetch failed
+2026-05-24T20:19:37: [VROOM] Unreachable: fetch failed
+2026-05-24T20:30:57: [VROOM] Unreachable: fetch failed
+2026-05-24T20:31:06: [VROOM] Unreachable: fetch failed
+2026-05-24T20:31:22: [VROOM] Unreachable: fetch failed
+2026-05-24T20:31:38: [VROOM] Unreachable: fetch failed
+2026-05-24T20:31:45: [VROOM] Unreachable: fetch failed
+2026-05-24T20:31:56: [VROOM] Unreachable: fetch failed
+2026-05-24T20:32:01: [VROOM] Unreachable: fetch failed
+2026-05-24T20:38:24: [VROOM] Unreachable: fetch failed
+2026-05-24T20:41:11: [VROOM] Unreachable: fetch failed
+2026-05-24T20:55:35: [VROOM] Unreachable: fetch failed
+2026-05-24T20:55:39: [VROOM] Unreachable: fetch failed
+2026-05-24T21:06:14: [VROOM] Unreachable: fetch failed
+2026-05-24T21:18:32: [VROOM] Unreachable: fetch failed
+2026-05-24T21:18:34: [VROOM] Unreachable: fetch failed
+2026-05-24T21:37:23: [VROOM] Unreachable: fetch failed
+2026-05-24T21:37:27: [VROOM] Unreachable: fetch failed
+2026-05-24T21:38:01: [VROOM] Unreachable: fetch failed
+2026-05-24T21:57:47: [VROOM] Unreachable: fetch failed
+2026-05-24T22:09:51: [VROOM] Unreachable: fetch failed
+2026-05-24T22:09:54: [VROOM] Unreachable: fetch failed
+2026-05-24T22:09:56: [VROOM] Unreachable: fetch failed
+2026-05-24T22:19:16: [VROOM] Unreachable: fetch failed
+2026-05-24T22:28:11: [VROOM] Unreachable: fetch failed
+2026-05-24T22:28:15: [VROOM] Unreachable: fetch failed
+2026-05-24T22:28:23: [VROOM] Unreachable: fetch failed
+2026-05-24T22:32:44: [VROOM] Unreachable: fetch failed
+2026-05-24T22:32:47: [VROOM] Unreachable: fetch failed
+2026-05-24T22:37:03: [VROOM] Unreachable: fetch failed
+2026-05-24T22:54:20: [VROOM] Unreachable: fetch failed
+2026-05-24T22:55:19: [VROOM] Unreachable: fetch failed
+2026-05-24T23:41:08: [VROOM] Unreachable: fetch failed
+2026-05-26T18:41:28: [VROOM] Unreachable: fetch failed
+2026-05-26T19:13:56: [VROOM] Unreachable: fetch failed
+2026-05-26T19:19:43: [VROOM] Unreachable: fetch failed
+2026-05-26T19:19:44: [VROOM] Unreachable: fetch failed
+2026-05-26T19:35:15: [VROOM] Unreachable: fetch failed
+2026-05-26T19:54:38: [VROOM] Unreachable: fetch failed
+2026-05-26T21:53:03: [VROOM] Unreachable: fetch failed
+2026-05-26T23:01:47: [VROOM] Unreachable: fetch failed
+2026-05-27T18:35:52: [VROOM] Unreachable: fetch failed
+2026-05-27T21:07:08: [VROOM] Unreachable: fetch failed
+2026-05-27T23:02:47: [VROOM] Unreachable: fetch failed
+2026-05-27T23:02:51: [VROOM] Unreachable: fetch failed
+2026-05-27T23:10:13: [VROOM] Unreachable: fetch failed
+2026-05-31T18:32:05: [VROOM] Unreachable: fetch failed
+2026-05-31T18:32:10: [VROOM] Unreachable: fetch failed
+2026-05-31T18:38:08: [VROOM] Unreachable: fetch failed
+2026-05-31T18:38:29: [VROOM] Unreachable: fetch failed
+2026-05-31T18:38:33: [VROOM] Unreachable: fetch failed
+2026-05-31T18:38:36: [VROOM] Unreachable: fetch failed
+2026-05-31T18:44:50: [VROOM] Unreachable: fetch failed
+2026-05-31T18:45:08: [VROOM] Unreachable: fetch failed
+2026-05-31T18:54:06: [VROOM] Unreachable: fetch failed
+2026-05-31T18:54:13: [VROOM] Unreachable: fetch failed
+2026-05-31T18:56:56: [VROOM] Unreachable: fetch failed
+2026-05-31T19:37:55: [VROOM] Unreachable: fetch failed
+2026-05-31T19:53:58: [VROOM] Unreachable: fetch failed
+2026-05-31T20:39:33: [VROOM] Unreachable: fetch failed
+2026-05-31T20:39:49: [VROOM] Unreachable: fetch failed
+2026-05-31T20:39:56: [VROOM] Unreachable: fetch failed
+2026-05-31T20:43:46: [VROOM] Unreachable: fetch failed
+2026-05-31T20:43:59: [VROOM] Unreachable: fetch failed
+2026-05-31T20:45:09: [VROOM] Unreachable: fetch failed
+2026-05-31T20:50:08: [VROOM] Unreachable: fetch failed
+2026-05-31T21:37:51: [VROOM] Unreachable: fetch failed
+2026-05-31T21:39:17: [VROOM] Unreachable: fetch failed
+2026-05-31T22:00:44: [VROOM] Unreachable: fetch failed
+2026-05-31T22:05:19: [VROOM] Unreachable: fetch failed
+2026-05-31T22:05:34: [VROOM] Unreachable: fetch failed
+2026-05-31T22:05:40: [VROOM] Unreachable: fetch failed
+2026-05-31T22:59:31: [VROOM] Unreachable: fetch failed
+2026-05-31T22:59:48: [VROOM] Unreachable: fetch failed
+2026-05-31T23:08:23: [VROOM] Unreachable: fetch failed
+2026-05-31T23:11:49: [VROOM] Unreachable: fetch failed

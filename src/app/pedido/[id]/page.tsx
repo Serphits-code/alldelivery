@@ -5,7 +5,8 @@ import { useParams } from 'next/navigation'
 import dynamic from 'next/dynamic'
 import { PublicLayout } from '@/components/public/public-layout'
 import { getOrderStatusLabel, getOrderStatusColor, formatCurrency, formatDate } from '@/lib/utils'
-import { Clock, CheckCircle, Truck, ChefHat, Package, MapPin } from 'lucide-react'
+import { Clock, CheckCircle, Truck, ChefHat, Package, MapPin, Bell, BellOff, BellRing } from 'lucide-react'
+import { formatOrderAddress } from '@/lib/order-address'
 
 const TrackingMap = dynamic(() => import('@/components/public/TrackingMap'), { ssr: false }) as React.ComponentType<{
   driverLat: number
@@ -14,19 +15,37 @@ const TrackingMap = dynamic(() => import('@/components/public/TrackingMap'), { s
   customerLng: number
 }>
 
+const VAPID_PUBLIC_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY || ''
+
+function urlBase64ToUint8Array(base64String: string) {
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4)
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/')
+  const raw = atob(base64)
+  const arr = new Uint8Array(raw.length)
+  for (let index = 0; index < raw.length; index += 1) arr[index] = raw.charCodeAt(index)
+  return arr
+}
+
+type NotificationState = 'checking' | 'idle' | 'subscribing' | 'active' | 'unsupported' | 'denied'
+
 interface OrderData {
   id: string
   orderNumber: number
   status: string
+  type: string
   deliveryTrackingEnabled: boolean
   customerName: string
+  customerPhone: string
   customerAddress: string
+  addressNumber: string | null
+  reference: string | null
   customerLat: number | null
   customerLng: number | null
   paymentMethod: string
   subtotal: number
   deliveryFee: number
   total: number
+  readyForPickupAt: string | null
   createdAt: string
   items: {
     id: string
@@ -46,11 +65,17 @@ interface DriverLocation {
   lng?: number
 }
 
-const statusSteps = [
+const deliveryStatusSteps = [
   { key: 'novo',       icon: Package,       label: 'Recebido' },
   { key: 'em_preparo', icon: ChefHat,       label: 'Preparo' },
   { key: 'em_rota',    icon: Truck,         label: 'Em Rota' },
   { key: 'entregue',   icon: CheckCircle,   label: 'Entregue' },
+]
+
+const pickupStatusSteps = [
+  { key: 'novo',             icon: Package,     label: 'Recebido' },
+  { key: 'em_preparo',       icon: ChefHat,     label: 'Preparo' },
+  { key: 'pronto_retirada',  icon: CheckCircle, label: 'Pronto para Retirada' },
 ]
 
 export default function OrderTrackingPage() {
@@ -58,6 +83,8 @@ export default function OrderTrackingPage() {
   const [order, setOrder] = useState<OrderData | null>(null)
   const [loading, setLoading] = useState(true)
   const [driverLocation, setDriverLocation] = useState<DriverLocation>({ available: false, trackingEnabled: true })
+  const [notificationState, setNotificationState] = useState<NotificationState>('checking')
+  const [notificationMessage, setNotificationMessage] = useState('')
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
   const fetchOrder = async () => {
@@ -86,6 +113,66 @@ export default function OrderTrackingPage() {
     }
   }
 
+  const registerOrderSubscription = async (subscription: PushSubscription) => {
+    const subscriptionJson = subscription.toJSON()
+    if (!subscriptionJson.endpoint || !subscriptionJson.keys?.p256dh || !subscriptionJson.keys?.auth) {
+      throw new Error('Subscription invalida')
+    }
+
+    const res = await fetch('/api/public/order-notifications', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        orderId: params.id,
+        endpoint: subscriptionJson.endpoint,
+        keys: subscriptionJson.keys,
+      }),
+    })
+
+    if (!res.ok) {
+      const data = await res.json().catch(() => null)
+      throw new Error(data?.error || 'Erro ao registrar notificacao')
+    }
+  }
+
+  const enableOrderNotifications = async () => {
+    if (notificationState === 'subscribing') return
+    setNotificationState('subscribing')
+    setNotificationMessage('')
+
+    try {
+      if (!VAPID_PUBLIC_KEY || !('serviceWorker' in navigator) || !('PushManager' in window)) {
+        setNotificationState('unsupported')
+        setNotificationMessage('Este navegador nao suporta notificacoes push.')
+        return
+      }
+
+      const permission = await Notification.requestPermission()
+      if (permission !== 'granted') {
+        setNotificationState(permission === 'denied' ? 'denied' : 'idle')
+        setNotificationMessage('As notificacoes nao foram ativadas.')
+        return
+      }
+
+      const registration = await navigator.serviceWorker.register('/sw.js')
+      await navigator.serviceWorker.ready
+
+      const existingSubscription = await registration.pushManager.getSubscription()
+      const subscription = existingSubscription || await registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
+      })
+
+      await registerOrderSubscription(subscription)
+      setNotificationState('active')
+      setNotificationMessage('Avisos ativados para este pedido.')
+    } catch (error) {
+      console.error('[order notifications]', error)
+      setNotificationState('idle')
+      setNotificationMessage('Nao foi possivel ativar as notificacoes agora.')
+    }
+  }
+
   useEffect(() => {
     fetchOrder()
 
@@ -99,6 +186,47 @@ export default function OrderTrackingPage() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params.id])
+
+  useEffect(() => {
+    if (!order) return
+
+    let cancelled = false
+
+    const checkSubscription = async () => {
+      if (!VAPID_PUBLIC_KEY || !('serviceWorker' in navigator) || !('PushManager' in window)) {
+        if (!cancelled) setNotificationState('unsupported')
+        return
+      }
+
+      if (Notification.permission === 'denied') {
+        if (!cancelled) setNotificationState('denied')
+        return
+      }
+
+      if (Notification.permission !== 'granted') {
+        if (!cancelled) setNotificationState('idle')
+        return
+      }
+
+      try {
+        const registration = await navigator.serviceWorker.getRegistration('/sw.js')
+        const subscription = await registration?.pushManager.getSubscription()
+        if (!subscription) {
+          if (!cancelled) setNotificationState('idle')
+          return
+        }
+
+        await registerOrderSubscription(subscription)
+        if (!cancelled) setNotificationState('active')
+      } catch {
+        if (!cancelled) setNotificationState('idle')
+      }
+    }
+
+    checkSubscription()
+    return () => { cancelled = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [order?.id])
 
   // Poll driver location every 3s when em_rota (faster for better tracking UX)
   useEffect(() => {
@@ -134,11 +262,18 @@ export default function OrderTrackingPage() {
     )
   }
 
-  const currentStepIndex = statusSteps.findIndex((s) => s.key === order.status)
+  const statusSteps = order.type === 'retirada' ? pickupStatusSteps : deliveryStatusSteps
+  const currentStepIndex = Math.max(0, statusSteps.findIndex((s) => s.key === order.status))
   const isEmRota = order.status === 'em_rota'
+  const isReadyForPickup = order.status === 'pronto_retirada'
   const showTrackingCard = isEmRota && order.deliveryTrackingEnabled
   const hasDriverPos = showTrackingCard && driverLocation.available && driverLocation.lat && driverLocation.lng
   const hasCustomerPos = !!order.customerLat && !!order.customerLng
+  const deliveryAddress = formatOrderAddress(order.customerAddress, order.addressNumber)
+  const showNotificationCard = order.status !== 'em_rota'
+    && order.status !== 'pronto_retirada'
+    && order.status !== 'entregue'
+    && order.status !== 'cancelado'
 
   return (
     <PublicLayout>
@@ -183,7 +318,56 @@ export default function OrderTrackingPage() {
               })}
             </div>
           )}
+
+          {isReadyForPickup && (
+            <div className="mt-5 rounded-lg border border-orange-200 bg-orange-50 px-4 py-3 text-sm text-orange-800 dark:border-orange-800 dark:bg-orange-900/20 dark:text-orange-200">
+              Seu pedido está pronto para retirada no balcão.
+              {order.readyForPickupAt && (
+                <span className="block text-xs text-orange-600 dark:text-orange-300 mt-1">
+                  Pronto desde {formatDate(order.readyForPickupAt)}
+                </span>
+              )}
+            </div>
+          )}
         </div>
+
+        {showNotificationCard && (
+          <div className="card flex items-center justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <div className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${notificationState === 'active'
+                ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300'
+                : notificationState === 'denied' || notificationState === 'unsupported'
+                  ? 'bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400'
+                  : 'bg-primary-100 text-primary-700 dark:bg-primary-900/30 dark:text-primary-300'}`}
+              >
+                {notificationState === 'active' ? <BellRing className="h-5 w-5" /> : notificationState === 'denied' || notificationState === 'unsupported' ? <BellOff className="h-5 w-5" /> : <Bell className="h-5 w-5" />}
+              </div>
+              <div>
+                <p className="text-sm font-bold text-gray-900 dark:text-gray-100">
+                  {notificationState === 'active' ? 'Notificacoes ativas' : 'Receber aviso do pedido'}
+                </p>
+                <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                  {order.type === 'retirada'
+                    ? 'Avisaremos quando estiver pronto para retirada.'
+                    : 'Avisaremos quando sair para entrega.'}
+                </p>
+                {notificationMessage && (
+                  <p className="mt-1 text-xs text-gray-400 dark:text-gray-500">{notificationMessage}</p>
+                )}
+              </div>
+            </div>
+            {notificationState !== 'active' && notificationState !== 'unsupported' && notificationState !== 'denied' && (
+              <button
+                type="button"
+                onClick={enableOrderNotifications}
+                disabled={notificationState === 'subscribing' || notificationState === 'checking'}
+                className="btn-secondary shrink-0 text-sm disabled:opacity-60"
+              >
+                {notificationState === 'subscribing' ? 'Ativando...' : 'Ativar'}
+              </button>
+            )}
+          </div>
+        )}
 
         {/* Em rota: live tracking */}
         {showTrackingCard && (
@@ -232,10 +416,13 @@ export default function OrderTrackingPage() {
             )}
 
             {/* Address */}
-            {order.customerAddress && (
+            {deliveryAddress && (
               <div className="px-4 py-3 border-t border-gray-200 dark:border-gray-700 text-sm text-gray-600 dark:text-gray-400 flex items-start gap-2">
                 <MapPin className="w-4 h-4 mt-0.5 text-gray-400 dark:text-gray-500 shrink-0" />
-                {order.customerAddress}
+                <span>
+                  {deliveryAddress}
+                  {order.reference && <span className="block text-xs text-gray-400 dark:text-gray-500 mt-0.5">Ref: {order.reference}</span>}
+                </span>
               </div>
             )}
           </div>
@@ -274,10 +461,12 @@ export default function OrderTrackingPage() {
               <span className="text-gray-600 dark:text-gray-400">Subtotal</span>
               <span className="dark:text-gray-200">{formatCurrency(order.subtotal)}</span>
             </div>
-            <div className="flex justify-between">
-              <span className="text-gray-600 dark:text-gray-400">Taxa de entrega</span>
-              <span className="dark:text-gray-200">{formatCurrency(order.deliveryFee)}</span>
-            </div>
+            {order.deliveryFee > 0 && (
+              <div className="flex justify-between">
+                <span className="text-gray-600 dark:text-gray-400">Taxa de entrega</span>
+                <span className="dark:text-gray-200">{formatCurrency(order.deliveryFee)}</span>
+              </div>
+            )}
             <div className="flex justify-between font-bold text-base mt-2 text-gray-900 dark:text-gray-100">
               <span>Total</span>
               <span className="text-primary-600">{formatCurrency(order.total)}</span>

@@ -11,6 +11,7 @@ export function getOrderStatusUpdateData(
   if (status === 'novo') {
     data.preparedAt = null
     data.sentAt = null
+    data.readyForPickupAt = null
     data.deliveredAt = null
     data.driverId = null
   }
@@ -18,13 +19,22 @@ export function getOrderStatusUpdateData(
   if (status === 'em_preparo') {
     if (changed) data.preparedAt = now
     data.sentAt = null
+    data.readyForPickupAt = null
     data.deliveredAt = null
     data.driverId = null
   }
 
   if (status === 'em_rota') {
     if (changed) data.sentAt = now
+    data.readyForPickupAt = null
     data.deliveredAt = null
+  }
+
+  if (status === 'pronto_retirada') {
+    if (changed) data.readyForPickupAt = now
+    data.sentAt = null
+    data.deliveredAt = null
+    data.driverId = null
   }
 
   if (status === 'entregue' && changed) {

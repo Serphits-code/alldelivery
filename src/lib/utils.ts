@@ -80,6 +80,7 @@ export function getOrderStatusLabel(status: unknown): string {
     novo: 'Novo Pedido',
     em_preparo: 'Em Preparo',
     em_rota: 'Em Rota de Entrega',
+    pronto_retirada: 'Pronto para Retirada',
     entregue: 'Entregue',
     cancelado: 'Cancelado',
   }
@@ -94,6 +95,7 @@ export function getOrderStatusColor(status: unknown): string {
     novo: 'bg-blue-100 text-blue-800',
     em_preparo: 'bg-yellow-100 text-yellow-800',
     em_rota: 'bg-purple-100 text-purple-800',
+    pronto_retirada: 'bg-orange-100 text-orange-800',
     entregue: 'bg-green-100 text-green-800',
     cancelado: 'bg-red-100 text-red-800',
   }

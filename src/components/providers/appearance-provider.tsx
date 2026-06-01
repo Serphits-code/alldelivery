@@ -59,6 +59,18 @@ function hslToHex(h: number, s: number, l: number) {
   return `#${f(0)}${f(8)}${f(4)}`
 }
 
+function hexToRgbChannels(hex: string) {
+  let normalized = hex.replace('#', '')
+  if (normalized.length === 3) normalized = normalized.split('').map((c) => c + c).join('')
+
+  const r = parseInt(normalized.substring(0, 2), 16)
+  const g = parseInt(normalized.substring(2, 4), 16)
+  const b = parseInt(normalized.substring(4, 6), 16)
+
+  if ([r, g, b].some((value) => Number.isNaN(value))) return '59 130 246'
+  return `${r} ${g} ${b}`
+}
+
 function generatePalette(hex: string) {
   const { h, s } = hexToHSL(hex)
   return {
@@ -97,16 +109,16 @@ export function AppearanceProvider({ children }: { children: React.ReactNode }) 
     const palette = generatePalette(appearance.primaryColor)
     const root = document.documentElement.style
 
-    root.setProperty('--color-primary-50', palette[50])
-    root.setProperty('--color-primary-100', palette[100])
-    root.setProperty('--color-primary-200', palette[200])
-    root.setProperty('--color-primary-300', palette[300])
-    root.setProperty('--color-primary-400', palette[400])
-    root.setProperty('--color-primary-500', palette[500])
-    root.setProperty('--color-primary-600', palette[600])
-    root.setProperty('--color-primary-700', palette[700])
-    root.setProperty('--color-primary-800', palette[800])
-    root.setProperty('--color-primary-900', palette[900])
+    root.setProperty('--color-primary-50', hexToRgbChannels(palette[50]))
+    root.setProperty('--color-primary-100', hexToRgbChannels(palette[100]))
+    root.setProperty('--color-primary-200', hexToRgbChannels(palette[200]))
+    root.setProperty('--color-primary-300', hexToRgbChannels(palette[300]))
+    root.setProperty('--color-primary-400', hexToRgbChannels(palette[400]))
+    root.setProperty('--color-primary-500', hexToRgbChannels(palette[500]))
+    root.setProperty('--color-primary-600', hexToRgbChannels(palette[600]))
+    root.setProperty('--color-primary-700', hexToRgbChannels(palette[700]))
+    root.setProperty('--color-primary-800', hexToRgbChannels(palette[800]))
+    root.setProperty('--color-primary-900', hexToRgbChannels(palette[900]))
 
     // Dark mode
     if (appearance.themeMode === 'dark') {

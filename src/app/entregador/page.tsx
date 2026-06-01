@@ -3,7 +3,7 @@
 import { useEffect, useState, useCallback, useRef } from 'react'
 import dynamic from 'next/dynamic'
 import toast from 'react-hot-toast'
-import { RefreshCw, Navigation, Check, Phone, MapPin, Package, ChevronDown, PlusCircle, MinusCircle, ShoppingBag } from 'lucide-react'
+import { RefreshCw, Navigation, Check, Phone, MapPin, Package, ChevronDown, PlusCircle, MinusCircle, ShoppingBag, X, Compass, Route } from 'lucide-react'
 import { formatCurrency, formatPhone, generateWhatsAppLink } from '@/lib/utils'
 
 const DeliveryMap = dynamic(() => import('@/components/entregador/DeliveryMap'), { ssr: false }) as React.ComponentType<{
@@ -13,7 +13,13 @@ const DeliveryMap = dynamic(() => import('@/components/entregador/DeliveryMap'),
   deliveries: { id: string; lat: number; lng: number; label: string; name: string; orderNumber: number; selected: boolean }[]
   routeSteps: RouteStep[]
   routeGeometry: [number, number][] | null
+  activeStepOrderId: string | null
+  activeStopLocation: [number, number] | null
   centerRequestKey: number
+  driverHeading: number | null
+  routeMode: boolean
+  autoFollowEnabled: boolean
+  onAutoFollowChange: (enabled: boolean) => void
   onMarkerClick: (id: string) => void
 }>
 
@@ -68,6 +74,48 @@ interface RouteSummary {
   }
 }
 
+interface DeviceOrientationEventWithCompass extends DeviceOrientationEvent {
+  webkitCompassAccuracy?: number
+  webkitCompassHeading?: number
+}
+
+type DeviceOrientationEventConstructor = typeof DeviceOrientationEvent & {
+  requestPermission?: () => Promise<'granted' | 'denied'>
+}
+
+function toRad(value: number) {
+  return (value * Math.PI) / 180
+}
+
+function toDeg(value: number) {
+  return (value * 180) / Math.PI
+}
+
+function distanceMeters(from: { lat: number; lng: number }, to: { lat: number; lng: number }) {
+  const radius = 6371e3
+  const deltaLat = toRad(to.lat - from.lat)
+  const deltaLng = toRad(to.lng - from.lng)
+  const a =
+    Math.sin(deltaLat / 2) ** 2 +
+    Math.cos(toRad(from.lat)) * Math.cos(toRad(to.lat)) * Math.sin(deltaLng / 2) ** 2
+  return radius * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
+}
+
+function bearingBetween(from: { lat: number; lng: number }, to: { lat: number; lng: number }) {
+  const startLat = toRad(from.lat)
+  const endLat = toRad(to.lat)
+  const deltaLng = toRad(to.lng - from.lng)
+  const y = Math.sin(deltaLng) * Math.cos(endLat)
+  const x = Math.cos(startLat) * Math.sin(endLat) - Math.sin(startLat) * Math.cos(endLat) * Math.cos(deltaLng)
+  return (toDeg(Math.atan2(y, x)) + 360) % 360
+}
+
+function smoothBearing(previous: number | null, next: number, factor = 0.22) {
+  if (previous == null) return next
+  const delta = ((next - previous + 540) % 360) - 180
+  return (previous + delta * factor + 360) % 360
+}
+
 export default function EntregadorPage() {
   const [orders, setOrders] = useState<Order[]>([])
   const [optimizedIds, setOptimizedIds] = useState<string[]>([])
@@ -76,31 +124,45 @@ export default function EntregadorPage() {
   const [routeSummary, setRouteSummary] = useState<RouteSummary | null>(null)
   const [depotLocation, setDepotLocation] = useState<[number, number] | null>(null)
   const [driverPos, setDriverPos] = useState<{ lat: number; lng: number } | null>(null)
+  const [driverHeading, setDriverHeading] = useState<number | null>(null)
   const [selectedOrder, setSelectedOrder] = useState<string | null>(null)
   const [centerMapRequest, setCenterMapRequest] = useState(0)
+  const [routeMode, setRouteMode] = useState(false)
+  const [routeAutoFollowEnabled, setRouteAutoFollowEnabled] = useState(true)
   const [loading, setLoading] = useState(true)
   const [optimizing, setOptimizing] = useState(false)
   const watchIdRef = useRef<number | null>(null)
   const prevOrderIdsRef = useRef('')
   const lastPosSentRef = useRef<string>('')
   const wakeLockRef = useRef<WakeLockSentinel | null>(null)
+  const lastDriverPosRef = useRef<{ lat: number; lng: number } | null>(null)
+  const driverHeadingRef = useRef<number | null>(null)
+  const deviceHeadingRef = useRef<number | null>(null)
+  const movingByGpsRef = useRef(false)
 
-  // ── Wake Lock: keep screen on for delivery drivers ─────────────────────
+  // ── Wake Lock: keep screen on in route mode ────────────────────────────
   useEffect(() => {
     const requestWakeLock = async () => {
       try {
-        if ('wakeLock' in navigator) {
+        if (routeMode && 'wakeLock' in navigator) {
           wakeLockRef.current = await navigator.wakeLock.request('screen')
         }
       } catch {
         // Wake Lock not supported or permission denied — ignore
       }
     }
+
+    if (!routeMode) {
+      wakeLockRef.current?.release().catch(() => {})
+      wakeLockRef.current = null
+      return
+    }
+
     requestWakeLock()
 
     // Re-acquire wake lock when page becomes visible
     const onVisChange = () => {
-      if (document.visibilityState === 'visible') requestWakeLock()
+      if (document.visibilityState === 'visible' && routeMode) requestWakeLock()
     }
     document.addEventListener('visibilitychange', onVisChange)
 
@@ -108,7 +170,7 @@ export default function EntregadorPage() {
       wakeLockRef.current?.release().catch(() => {})
       document.removeEventListener('visibilitychange', onVisChange)
     }
-  }, [])
+  }, [routeMode])
 
   // ── Fetch orders ─────────────────────────────────────────────────────────
   const fetchOrders = useCallback(async () => {
@@ -125,6 +187,75 @@ export default function EntregadorPage() {
     }
   }, [])
 
+  const requestOrientationPermission = useCallback(async () => {
+    if (typeof window === 'undefined' || !('DeviceOrientationEvent' in window)) return
+
+    const orientationEvent = window.DeviceOrientationEvent as DeviceOrientationEventConstructor
+    if (typeof orientationEvent.requestPermission !== 'function') return
+
+    try {
+      const permission = await orientationEvent.requestPermission()
+      if (permission !== 'granted') {
+        toast('Permita a bússola do aparelho para a seta seguir a direção do celular', { icon: 'ℹ️' })
+      }
+    } catch {
+      // Some browsers reject when not triggered by a direct user gesture.
+    }
+  }, [])
+
+  // ── Device orientation: compass/gyro fallback when not moving ──────────
+  useEffect(() => {
+    if (typeof window === 'undefined' || !('DeviceOrientationEvent' in window)) return
+
+    const applyDeviceHeading = (nextHeading: number | null) => {
+      if (nextHeading == null || !Number.isFinite(nextHeading)) return
+
+      const normalizedHeading = (nextHeading + 360) % 360
+      deviceHeadingRef.current = normalizedHeading
+
+      if (movingByGpsRef.current) return
+
+      const currentHeading = driverHeadingRef.current
+      const headingChange = currentHeading == null ? Infinity : Math.abs(((normalizedHeading - currentHeading + 540) % 360) - 180)
+      if (headingChange < 2) return
+
+      const smoothed = smoothBearing(currentHeading, normalizedHeading, 0.14)
+      driverHeadingRef.current = smoothed
+      setDriverHeading(smoothed)
+    }
+
+    const handleOrientation = (event: Event) => {
+      const orientationEvent = event as DeviceOrientationEventWithCompass
+
+      if (
+        typeof orientationEvent.webkitCompassHeading === 'number' &&
+        Number.isFinite(orientationEvent.webkitCompassHeading)
+      ) {
+        if (
+          typeof orientationEvent.webkitCompassAccuracy === 'number' &&
+          orientationEvent.webkitCompassAccuracy > 45
+        ) {
+          return
+        }
+
+        applyDeviceHeading(orientationEvent.webkitCompassHeading)
+        return
+      }
+
+      if (orientationEvent.absolute && typeof orientationEvent.alpha === 'number' && Number.isFinite(orientationEvent.alpha)) {
+        applyDeviceHeading(360 - orientationEvent.alpha)
+      }
+    }
+
+    window.addEventListener('deviceorientationabsolute', handleOrientation as EventListener, true)
+    window.addEventListener('deviceorientation', handleOrientation as EventListener, true)
+
+    return () => {
+      window.removeEventListener('deviceorientationabsolute', handleOrientation as EventListener, true)
+      window.removeEventListener('deviceorientation', handleOrientation as EventListener, true)
+    }
+  }, [])
+
   // ── GPS tracking + broadcast position ───────────────────────────────────
   useEffect(() => {
     if (!navigator.geolocation) {
@@ -134,8 +265,34 @@ export default function EntregadorPage() {
 
     let lastSentTime = 0
 
-    const sendPosition = (lat: number, lng: number, force = false) => {
-      setDriverPos({ lat, lng })
+    const sendPosition = (lat: number, lng: number, force = false, rawHeading?: number | null, rawSpeed?: number | null) => {
+      const nextPos = { lat, lng }
+      const previousPos = lastDriverPosRef.current
+      const movedEnough = previousPos ? distanceMeters(previousPos, nextPos) >= 4 : false
+      const movingBySpeed = typeof rawSpeed === 'number' && Number.isFinite(rawSpeed) && rawSpeed > 0.8
+      const movingByGps = movingBySpeed || movedEnough
+      const calculatedHeading = previousPos && movedEnough
+        ? bearingBetween(previousPos, nextPos)
+        : null
+      const gpsHeading = movingByGps && typeof rawHeading === 'number' && Number.isFinite(rawHeading) && rawHeading >= 0
+        ? rawHeading
+        : null
+      const nextHeading = gpsHeading ?? (movingByGps ? calculatedHeading : deviceHeadingRef.current ?? calculatedHeading)
+
+      setDriverPos(nextPos)
+      lastDriverPosRef.current = nextPos
+      movingByGpsRef.current = movingByGps
+
+      if (nextHeading != null) {
+        const currentHeading = driverHeadingRef.current
+        const headingChange = currentHeading == null ? Infinity : Math.abs(((nextHeading - currentHeading + 540) % 360) - 180)
+        if (headingChange >= 2) {
+          const smoothed = smoothBearing(currentHeading, nextHeading)
+          driverHeadingRef.current = smoothed
+          setDriverHeading(smoothed)
+        }
+      }
+
       // Only send if position changed meaningfully (5th decimal = ~1m) OR every 30s to keep alive
       const key = `${lat.toFixed(5)},${lng.toFixed(5)}`
       const now = Date.now()
@@ -152,11 +309,11 @@ export default function EntregadorPage() {
 
     // Primary: watchPosition for real-time updates
     watchIdRef.current = navigator.geolocation.watchPosition(
-      (pos) => sendPosition(pos.coords.latitude, pos.coords.longitude),
+      (pos) => sendPosition(pos.coords.latitude, pos.coords.longitude, false, pos.coords.heading, pos.coords.speed),
       (err) => {
         console.warn('GPS error:', err.message)
         navigator.geolocation.getCurrentPosition(
-          (pos) => sendPosition(pos.coords.latitude, pos.coords.longitude),
+          (pos) => sendPosition(pos.coords.latitude, pos.coords.longitude, false, pos.coords.heading, pos.coords.speed),
           () => toast.error('Ative o GPS para usar o mapa')
         )
       },
@@ -166,7 +323,7 @@ export default function EntregadorPage() {
     // Fallback: poll getCurrentPosition every 10s to combat background tab throttling
     const fallbackIv = setInterval(() => {
       navigator.geolocation.getCurrentPosition(
-        (pos) => sendPosition(pos.coords.latitude, pos.coords.longitude, true),
+        (pos) => sendPosition(pos.coords.latitude, pos.coords.longitude, true, pos.coords.heading, pos.coords.speed),
         () => {},
         { enableHighAccuracy: true, maximumAge: 10000, timeout: 10000 }
       )
@@ -176,7 +333,7 @@ export default function EntregadorPage() {
     const onVisibility = () => {
       if (document.visibilityState === 'visible') {
         navigator.geolocation.getCurrentPosition(
-          (pos) => sendPosition(pos.coords.latitude, pos.coords.longitude, true),
+          (pos) => sendPosition(pos.coords.latitude, pos.coords.longitude, true, pos.coords.heading, pos.coords.speed),
           () => {},
           { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 }
         )
@@ -200,23 +357,31 @@ export default function EntregadorPage() {
     return () => clearInterval(iv)
   }, [fetchOrders])
 
+  useEffect(() => {
+    const onFullscreenChange = () => {
+      if (!document.fullscreenElement) setRouteMode(false)
+    }
+    document.addEventListener('fullscreenchange', onFullscreenChange)
+    return () => document.removeEventListener('fullscreenchange', onFullscreenChange)
+  }, [])
+
   // ── Optimize route via VROOM ─────────────────────────────────────────────
   const optimizeRoute = useCallback(async () => {
     if (!driverPos) {
       toast.error('Aguardando sua localização GPS...')
-      return
+      return false
     }
 
     const bagOrdersForRoute = orders.filter((o) => o.driverId)
     if (bagOrdersForRoute.length === 0) {
       toast('Coloque pedidos na sua bag para criar a rota', { icon: 'ℹ️' })
-      return
+      return false
     }
 
     const deliveriesWithCoords = bagOrdersForRoute.filter((o) => o.customerLat && o.customerLng)
     if (deliveriesWithCoords.length === 0) {
       toast('Nenhum pedido da sua bag tem coordenadas para otimizar', { icon: 'ℹ️' })
-      return
+      return false
     }
 
     setOptimizing(true)
@@ -238,7 +403,7 @@ export default function EntregadorPage() {
       const data = await res.json()
       if (!res.ok || data.error) {
         toast.error(data.error || 'Erro ao calcular rota')
-        return
+        return false
       }
       if (data.orderedIds) {
         setOptimizedIds(data.orderedIds)
@@ -261,9 +426,12 @@ export default function EntregadorPage() {
             { icon: 'ℹ️' }
           )
         }
+        return true
       }
+      return false
     } catch {
       toast.error('Erro ao otimizar rota')
+      return false
     } finally {
       setOptimizing(false)
     }
@@ -322,9 +490,59 @@ export default function EntregadorPage() {
         setOrders((prev) => prev.filter((o) => o.id !== orderId))
         setOptimizedIds((prev) => prev.filter((id) => id !== orderId))
         setSelectedOrder(null)
+        const remainingBagCount = bagOrders.filter((order) => order.id !== orderId).length
+        if (remainingBagCount === 0) {
+          exitRouteMode()
+        }
       }
     } catch {
       toast.error('Erro ao marcar como entregue')
+    }
+  }
+
+  const exitRouteMode = useCallback(() => {
+    setRouteMode(false)
+    setRouteAutoFollowEnabled(true)
+    if (document.fullscreenElement) {
+      document.exitFullscreen().catch(() => {})
+    }
+  }, [])
+
+  const enterRouteMode = async () => {
+    await requestOrientationPermission()
+
+    if (!driverPos) {
+      toast.error('Aguardando sua localização GPS...')
+      return
+    }
+
+    if (bagOrders.length === 0) {
+      toast('Coloque pedidos na sua bag para iniciar o modo rota', { icon: 'ℹ️' })
+      return
+    }
+
+    if (mapDeliveries.length === 0) {
+      toast('A bag precisa de pelo menos um pedido com coordenadas', { icon: 'ℹ️' })
+      return
+    }
+
+    const hasRoute = routeGeometry?.length || routeSteps.length
+    if (!hasRoute) {
+      const optimized = await optimizeRoute()
+      if (!optimized) return
+    }
+
+    setRouteAutoFollowEnabled(true)
+    setRouteMode(true)
+    document.documentElement.requestFullscreen?.().catch(() => {})
+    setCenterMapRequest((current) => current + 1)
+  }
+
+  const toggleRouteAutoFollow = () => {
+    const next = !routeAutoFollowEnabled
+    setRouteAutoFollowEnabled(next)
+    if (next) {
+      setCenterMapRequest((request) => request + 1)
     }
   }
 
@@ -382,6 +600,33 @@ export default function EntregadorPage() {
       selected: o.id === selectedOrder,
     }))
 
+  const routableBagOrders = finalBagOrders.filter((order) => order.customerLat != null && order.customerLng != null)
+  const nextRouteOrder = routableBagOrders[0] || finalBagOrders[0] || null
+  const nextRouteOrderIndex = nextRouteOrder
+    ? routableBagOrders.findIndex((order) => order.id === nextRouteOrder.id)
+    : -1
+  const nextRouteStep = nextRouteOrder
+    ? routeSteps.find((step) => step.orderId === nextRouteOrder.id) || routeSteps[0]
+    : routeSteps[0]
+  const routeModeDistance = routeSummary?.totalDistance || nextRouteStep?.distance || 0
+  const routeModeDuration = routeSummary?.totalDuration || 0
+  const distanceToNextDelivery = driverPos && nextRouteOrder?.customerLat != null && nextRouteOrder.customerLng != null
+    ? distanceMeters(driverPos, { lat: nextRouteOrder.customerLat, lng: nextRouteOrder.customerLng })
+    : null
+  const isNearNextDelivery = distanceToNextDelivery != null && distanceToNextDelivery <= 80
+  const routeProgressLabel = nextRouteOrderIndex >= 0
+    ? `${nextRouteOrderIndex + 1}/${routableBagOrders.length}`
+    : routableBagOrders.length > 0
+      ? `1/${routableBagOrders.length}`
+      : '0/0'
+  const nextRouteTitle = nextRouteOrder
+    ? `${nextRouteOrder.customerAddress || nextRouteOrder.customerName}${nextRouteOrder.addressNumber ? `, ${nextRouteOrder.addressNumber}` : ''}`
+    : 'Aguardando rota'
+  const activeStopLocation = nextRouteStep?.location
+    || (nextRouteOrder?.customerLat != null && nextRouteOrder.customerLng != null
+      ? [nextRouteOrder.customerLat, nextRouteOrder.customerLng] as [number, number]
+      : null)
+
   const canCenterMap =
     mapDeliveries.length > 0 ||
     routeSteps.length > 0 ||
@@ -402,7 +647,15 @@ export default function EntregadorPage() {
             {bagOrders.length} na bag · {availableOrders.length} disponíve{availableOrders.length === 1 ? 'l' : 'is'} em rota
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap justify-end gap-2">
+          <button
+            onClick={enterRouteMode}
+            disabled={optimizing || bagOrders.length === 0 || !driverPos}
+            className="btn-secondary text-sm flex items-center gap-2 disabled:opacity-50"
+          >
+            <Route className="w-4 h-4" />
+            Modo rota
+          </button>
           <button
             onClick={optimizeRoute}
             disabled={optimizing || bagOrders.length === 0}
@@ -422,16 +675,103 @@ export default function EntregadorPage() {
       </div>
 
       {/* Map */}
-      <div className="card p-0 overflow-hidden relative" style={{ height: '45vh', minHeight: 300 }}>
-        <button
-          type="button"
-          onClick={() => setCenterMapRequest((current) => current + 1)}
-          disabled={!canCenterMap}
-          className="absolute right-3 top-3 z-[1000] inline-flex items-center gap-2 rounded-full border border-white/80 bg-white/95 px-3 py-2 text-sm font-semibold text-gray-700 shadow-lg backdrop-blur disabled:cursor-not-allowed disabled:opacity-60 dark:border-gray-700/80 dark:bg-gray-900/95 dark:text-gray-100"
-        >
-          <Navigation className="h-4 w-4" />
-          Centralizar rota
-        </button>
+      <div
+        className={routeMode
+          ? 'fixed inset-0 z-[2000] h-[100dvh] w-screen overflow-hidden bg-gray-950'
+          : 'card p-0 overflow-hidden relative'}
+        style={routeMode ? undefined : { height: '45vh', minHeight: 300 }}
+      >
+        {!routeMode && (
+          <button
+            type="button"
+            onClick={() => setCenterMapRequest((current) => current + 1)}
+            disabled={!canCenterMap}
+            className="absolute right-3 top-3 z-[1000] inline-flex items-center gap-2 rounded-full border border-white/80 bg-white/95 px-3 py-2 text-sm font-semibold text-gray-700 shadow-lg backdrop-blur disabled:cursor-not-allowed disabled:opacity-60 dark:border-gray-700/80 dark:bg-gray-900/95 dark:text-gray-100"
+          >
+            <Navigation className="h-4 w-4" />
+            Centralizar rota
+          </button>
+        )}
+        {routeMode && (
+          <>
+            <div className="absolute left-3 right-3 top-3 z-[1000] rounded-2xl bg-emerald-700 px-4 py-4 text-white shadow-2xl" style={{ marginTop: 'env(safe-area-inset-top)' }}>
+              <div className="flex items-center gap-3">
+                <Navigation className="h-9 w-9 shrink-0" />
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-emerald-100">Próxima entrega</p>
+                  <p className="truncate text-xl font-bold">
+                    {nextRouteTitle}
+                  </p>
+                  {nextRouteOrder && (
+                    <p className="mt-0.5 truncate text-xs font-medium text-emerald-100/90">
+                      Entrega {routeProgressLabel} · {nextRouteOrder.customerName}
+                    </p>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={exitRouteMode}
+                  className="rounded-full bg-white/15 p-2 transition-colors hover:bg-white/25"
+                  title="Sair do modo rota"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+            </div>
+            <div className="absolute bottom-0 left-0 right-0 z-[1000] rounded-t-3xl bg-white px-5 pb-5 pt-3 shadow-2xl dark:bg-gray-950" style={{ paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom))' }}>
+              <div className="mx-auto mb-3 h-1 w-12 rounded-full bg-gray-300 dark:bg-gray-700" />
+              <div className="flex items-center justify-between gap-4">
+                <button
+                  type="button"
+                  onClick={exitRouteMode}
+                  className="flex h-14 w-14 items-center justify-center rounded-full border border-gray-200 text-gray-700 shadow-sm dark:border-gray-700 dark:text-gray-200"
+                  title="Sair"
+                >
+                  <X className="h-6 w-6" />
+                </button>
+                <div className="min-w-0 flex-1 text-center">
+                  <p className="text-2xl font-bold text-emerald-700 dark:text-emerald-400">
+                    {routeModeDuration > 0 ? formatDuration(routeModeDuration) : 'Em rota'}
+                  </p>
+                  <p className="truncate text-sm text-gray-500 dark:text-gray-400">
+                    {routeModeDistance > 0 ? formatDistance(routeModeDistance) : 'Acompanhando por GPS'}
+                    {nextRouteOrder ? ` · Pedido #${nextRouteOrder.orderNumber}` : ''}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={toggleRouteAutoFollow}
+                  className={`flex h-14 w-14 items-center justify-center rounded-full border shadow-sm transition-colors ${routeAutoFollowEnabled
+                    ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/40 dark:bg-emerald-500/10 dark:text-emerald-300'
+                    : 'border-gray-200 text-gray-500 dark:border-gray-700 dark:text-gray-400'}`}
+                  title={routeAutoFollowEnabled ? 'Desativar centralização automática' : 'Ativar centralização automática'}
+                >
+                  <Compass className="h-6 w-6" />
+                </button>
+              </div>
+              {nextRouteOrder?.customerLat != null && nextRouteOrder.customerLng != null && (
+                <div className="mt-4 space-y-2">
+                  {isNearNextDelivery && (
+                    <button
+                      type="button"
+                      onClick={() => markDelivered(nextRouteOrder.id)}
+                      className="w-full rounded-2xl bg-green-600 px-4 py-3 text-sm font-bold text-white shadow-sm transition-colors hover:bg-green-700"
+                    >
+                      Concluir e ir para próxima entrega
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => navigateTo(nextRouteOrder.customerLat!, nextRouteOrder.customerLng!)}
+                    className="w-full rounded-2xl bg-blue-600 px-4 py-3 text-sm font-bold text-white shadow-sm transition-colors hover:bg-blue-700"
+                  >
+                    Abrir navegação externa
+                  </button>
+                </div>
+              )}
+            </div>
+          </>
+        )}
         <DeliveryMap
           driverLat={driverPos?.lat ?? null}
           driverLng={driverPos?.lng ?? null}
@@ -439,7 +779,13 @@ export default function EntregadorPage() {
           deliveries={mapDeliveries}
           routeSteps={routeSteps}
           routeGeometry={routeGeometry}
+          activeStepOrderId={nextRouteStep?.orderId ?? nextRouteOrder?.id ?? null}
+          activeStopLocation={activeStopLocation}
           centerRequestKey={centerMapRequest}
+          driverHeading={driverHeading}
+          routeMode={routeMode}
+          autoFollowEnabled={routeAutoFollowEnabled}
+          onAutoFollowChange={setRouteAutoFollowEnabled}
           onMarkerClick={(id: string) => setSelectedOrder(id === selectedOrder ? null : id)}
         />
       </div>

@@ -410,7 +410,7 @@ export default function SettingsPage() {
                 onClick={() => update('theme_mode', 'light')}
                 className={`flex items-center gap-3 p-4 rounded-xl border-2 transition-all ${
                   settings.theme_mode === 'light'
-                    ? 'border-primary-500 bg-primary-50 dark:bg-primary-900/20'
+                    ? 'border-primary-500 bg-primary-50 dark:border-primary-400 dark:bg-primary-900/40'
                     : 'border-gray-200 dark:border-gray-700 hover:border-gray-300 dark:hover:border-gray-600'
                 }`}
               >
@@ -426,7 +426,7 @@ export default function SettingsPage() {
                 onClick={() => update('theme_mode', 'dark')}
                 className={`flex items-center gap-3 p-4 rounded-xl border-2 transition-all ${
                   settings.theme_mode === 'dark'
-                    ? 'border-primary-500 bg-primary-50 dark:bg-primary-900/20'
+                    ? 'border-primary-500 bg-primary-50 dark:border-primary-400 dark:bg-primary-900/40'
                     : 'border-gray-200 dark:border-gray-700 hover:border-gray-300 dark:hover:border-gray-600'
                 }`}
               >
@@ -627,7 +627,7 @@ export default function SettingsPage() {
                 onClick={() => update('pix_mode', option.value)}
                 className={`rounded-xl border-2 p-4 text-left transition-all ${
                   settings.pix_mode === option.value
-                    ? 'border-primary-500 bg-primary-50 dark:bg-primary-900/20'
+                    ? 'border-primary-500 bg-primary-50 dark:border-primary-400 dark:bg-primary-900/40'
                     : 'border-gray-200 dark:border-gray-700 hover:border-gray-300 dark:hover:border-gray-600'
                 }`}
               >

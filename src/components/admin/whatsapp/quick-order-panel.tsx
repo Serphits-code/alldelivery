@@ -393,7 +393,7 @@ export function QuickOrderPanel({ contact }: Props) {
 
   const catalogMode: 'categories' | 'products' = search || selectedCategory ? 'products' : 'categories'
 
-  const ACTIVE_STATUSES = ['novo', 'em_preparo', 'em_rota']
+  const ACTIVE_STATUSES = ['novo', 'em_preparo', 'em_rota', 'pronto_retirada']
   const DONE_STATUSES   = ['entregue', 'cancelado']
   const activeOrders  = contactOrders.filter(o => ACTIVE_STATUSES.includes(o.status))
   const historyOrders = contactOrders.filter(o => DONE_STATUSES.includes(o.status))
@@ -402,6 +402,7 @@ export function QuickOrderPanel({ contact }: Props) {
     if (s === 'novo')        return 'bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300'
     if (s === 'em_preparo')  return 'bg-yellow-100 dark:bg-yellow-900/30 text-yellow-700 dark:text-yellow-300'
     if (s === 'em_rota')     return 'bg-orange-100 dark:bg-orange-900/30 text-orange-700 dark:text-orange-300'
+    if (s === 'pronto_retirada') return 'bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300'
     if (s === 'entregue')    return 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-300'
     return 'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300'
   }

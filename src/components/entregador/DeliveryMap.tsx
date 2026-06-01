@@ -29,7 +29,13 @@ interface Props {
   deliveries: Delivery[]
   routeSteps: RouteStep[]
   routeGeometry: [number, number][] | null
+  activeStepOrderId: string | null
+  activeStopLocation: [number, number] | null
   centerRequestKey: number
+  driverHeading: number | null
+  routeMode: boolean
+  autoFollowEnabled: boolean
+  onAutoFollowChange: (enabled: boolean) => void
   onMarkerClick: (id: string) => void
 }
 
@@ -42,6 +48,68 @@ type RotatableMapOptions = L.MapOptions & {
   rotate?: boolean
   touchRotate?: boolean
   bearing?: number
+}
+
+type RotatingMarker = L.Marker & {
+  setRotation?: (rotation: number) => void
+}
+
+type RotatingMarkerOptions = L.MarkerOptions & {
+  rotateWithView?: boolean
+  rotation?: number
+}
+
+function normalizeBearing(value: number) {
+  return ((Math.round(value) % 360) + 360) % 360
+}
+
+function shortestBearingDelta(from: number, to: number) {
+  return ((to - from + 540) % 360) - 180
+}
+
+function findClosestPointIndex(points: [number, number][], target: [number, number], maxIndex = points.length - 1) {
+  const limit = Math.min(maxIndex, points.length - 1)
+  const targetLatLng = L.latLng(target[0], target[1])
+  let closestIndex = 0
+  let closestDistance = Number.POSITIVE_INFINITY
+
+  for (let index = 0; index <= limit; index += 1) {
+    const point = points[index]
+    const distance = L.latLng(point[0], point[1]).distanceTo(targetLatLng)
+
+    if (distance < closestDistance) {
+      closestDistance = distance
+      closestIndex = index
+    }
+  }
+
+  return closestIndex
+}
+
+function segmentGeometry(
+  points: [number, number][],
+  driverLocation: [number, number] | null,
+  activeStopLocation: [number, number]
+) {
+  if (points.length < 2) {
+    return { active: null, remaining: null }
+  }
+
+  const stopIndex = findClosestPointIndex(points, activeStopLocation)
+  const startIndex = driverLocation
+    ? findClosestPointIndex(points, driverLocation, stopIndex)
+    : 0
+  const activeStartIndex = startIndex === stopIndex && stopIndex > 0
+    ? stopIndex - 1
+    : startIndex
+
+  const active = points.slice(activeStartIndex, stopIndex + 1)
+  const remaining = points.slice(stopIndex)
+
+  return {
+    active: active.length >= 2 ? active : null,
+    remaining: remaining.length >= 2 ? remaining : null,
+  }
 }
 
 // ── Ícones ──────────────────────────────────────────────────────────────────
@@ -67,26 +135,36 @@ function deliveryIcon(label: string, selected: boolean) {
   })
 }
 
-function driverIcon() {
+function driverIcon(routeMode: boolean) {
+  const size = routeMode ? 58 : 46
+
   return L.divIcon({
     className: '',
-    iconSize: [42, 42],
-    iconAnchor: [21, 21],
+    iconSize: [size, size],
+    iconAnchor: [size / 2, size / 2],
     html: `<div style="
-      width:42px;height:42px;
-      background:#16a34a;
-      color:#fff;
-      border-radius:50%;
+      width:${size}px;height:${size}px;
       display:flex;align-items:center;justify-content:center;
-      font-size:22px;
-      border:3px solid #fff;
-      box-shadow:0 2px 8px rgba(0,0,0,.4);
-      animation:pulse 2s infinite;
-    ">🛵</div>
+      filter:drop-shadow(0 3px 8px rgba(0,0,0,.45));
+    ">
+      <div style="
+        width:${routeMode ? 44 : 36}px;height:${routeMode ? 44 : 36}px;
+        border-radius:50%;
+        background:#ffffff;
+        display:flex;align-items:center;justify-content:center;
+        box-shadow:0 0 0 2px rgba(37,99,235,.2);
+        animation:driverPulse 2.2s infinite;
+      ">
+        <svg width="${routeMode ? 34 : 28}" height="${routeMode ? 34 : 28}" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <path d="M16 2.8L25.6 27.8L16 23.2L6.4 27.8L16 2.8Z" fill="#2563eb" stroke="#ffffff" stroke-width="2.8" stroke-linejoin="round"/>
+          <path d="M16 8.5L20.3 22.4L16 20.3L11.7 22.4L16 8.5Z" fill="#60a5fa" opacity="0.95"/>
+        </svg>
+      </div>
+    </div>
     <style>
-      @keyframes pulse {
-        0%, 100% { box-shadow: 0 0 0 0 rgba(22,163,74,.6); }
-        50% { box-shadow: 0 0 0 12px rgba(22,163,74,0); }
+      @keyframes driverPulse {
+        0%, 100% { box-shadow: 0 0 0 2px rgba(37,99,235,.22), 0 0 0 0 rgba(37,99,235,.35); }
+        50% { box-shadow: 0 0 0 2px rgba(37,99,235,.18), 0 0 0 14px rgba(37,99,235,0); }
       }
     </style>`,
   })
@@ -119,24 +197,73 @@ export default function DeliveryMap({
   deliveries,
   routeSteps,
   routeGeometry,
+  activeStepOrderId,
+  activeStopLocation,
   centerRequestKey,
+  driverHeading,
+  routeMode,
+  autoFollowEnabled,
+  onAutoFollowChange,
   onMarkerClick,
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<L.Map | null>(null)
-  const driverMarkerRef = useRef<L.Marker | null>(null)
+  const driverMarkerRef = useRef<RotatingMarker | null>(null)
   const depotMarkerRef = useRef<L.Marker | null>(null)
   const deliveryMarkersRef = useRef<L.Marker[]>([])
-  const routeLineRef = useRef<L.Polyline | null>(null)
+  const routeLineRefs = useRef<L.Polyline[]>([])
   const handledCenterRequestRef = useRef(0)
+  const bearingAnimationRef = useRef<number | null>(null)
+  const suppressAutoFollowDisableUntilRef = useRef(0)
+  const bearingRef = useRef(0)
   const [bearing, setBearing] = useState(0)
 
-  const setMapBearing = useCallback((nextBearing: number) => {
-    const normalized = ((Math.round(nextBearing) % 360) + 360) % 360
+  const suppressAutoFollowDisable = useCallback((duration = 900) => {
+    suppressAutoFollowDisableUntilRef.current = Date.now() + duration
+  }, [])
+
+  const applyMapBearing = useCallback((nextBearing: number) => {
+    const normalized = normalizeBearing(nextBearing)
     const map = mapRef.current as RotatableMap | null
     map?.setBearing?.(normalized)
+    bearingRef.current = normalized
     setBearing(normalized)
   }, [])
+
+  const setMapBearing = useCallback((nextBearing: number, animated = true) => {
+    const target = normalizeBearing(nextBearing)
+    const start = bearingRef.current
+    const delta = shortestBearingDelta(start, target)
+
+    if (bearingAnimationRef.current != null) {
+      cancelAnimationFrame(bearingAnimationRef.current)
+      bearingAnimationRef.current = null
+    }
+
+    if (!animated || Math.abs(delta) < 1) {
+      suppressAutoFollowDisable(500)
+      applyMapBearing(target)
+      return
+    }
+
+    const startedAt = performance.now()
+    const duration = routeMode ? 700 : 360
+    suppressAutoFollowDisable(duration + 200)
+
+    const tick = (now: number) => {
+      const progress = Math.min(1, (now - startedAt) / duration)
+      const eased = 1 - (1 - progress) ** 3
+      applyMapBearing(start + delta * eased)
+
+      if (progress < 1) {
+        bearingAnimationRef.current = requestAnimationFrame(tick)
+      } else {
+        bearingAnimationRef.current = null
+      }
+    }
+
+    bearingAnimationRef.current = requestAnimationFrame(tick)
+  }, [applyMapBearing, routeMode, suppressAutoFollowDisable])
 
   // ── Init map once ──────────────────────────────────────────────────────
   useEffect(() => {
@@ -159,7 +286,9 @@ export default function DeliveryMap({
       } as RotatableMapOptions) as RotatableMap
 
       const syncBearing = () => {
-        setBearing(((Math.round(map.getBearing?.() ?? 0) % 360) + 360) % 360)
+        const syncedBearing = normalizeBearing(map.getBearing?.() ?? 0)
+        bearingRef.current = syncedBearing
+        setBearing(syncedBearing)
       }
       map.on('rotate', syncBearing)
 
@@ -173,10 +302,43 @@ export default function DeliveryMap({
 
     return () => {
       disposed = true
+      if (bearingAnimationRef.current != null) cancelAnimationFrame(bearingAnimationRef.current)
       mapRef.current?.remove()
       mapRef.current = null
     }
   }, [])
+
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map) return
+
+    const timer = window.setTimeout(() => {
+      map.invalidateSize()
+    }, 80)
+
+    return () => window.clearTimeout(timer)
+  }, [routeMode])
+
+  useEffect(() => {
+    const map = mapRef.current as RotatableMap | null
+    if (!map || !routeMode) return
+
+    const disableAutoFollow = () => {
+      if (!autoFollowEnabled) return
+      if (Date.now() < suppressAutoFollowDisableUntilRef.current) return
+      onAutoFollowChange(false)
+    }
+
+    map.on('dragstart', disableAutoFollow)
+    map.on('zoomstart', disableAutoFollow)
+    map.on('rotate', disableAutoFollow)
+
+    return () => {
+      map.off('dragstart', disableAutoFollow)
+      map.off('zoomstart', disableAutoFollow)
+      map.off('rotate', disableAutoFollow)
+    }
+  }, [autoFollowEnabled, onAutoFollowChange, routeMode])
 
   // ── Update driver marker ───────────────────────────────────────────────
   useEffect(() => {
@@ -184,18 +346,42 @@ export default function DeliveryMap({
     if (!map) return
 
     if (driverLat != null && driverLng != null) {
+      const icon = driverIcon(routeMode)
+      const markerRotation = driverHeading == null ? 0 : routeMode ? 0 : (((driverHeading + 180) % 360) * Math.PI) / 180
+
       if (driverMarkerRef.current) {
         driverMarkerRef.current.setLatLng([driverLat, driverLng])
+        driverMarkerRef.current.setIcon(icon)
+        driverMarkerRef.current.setRotation?.(markerRotation)
       } else {
         driverMarkerRef.current = L.marker([driverLat, driverLng], {
-          icon: driverIcon(),
+          icon,
+          rotateWithView: false,
+          rotation: markerRotation,
           zIndexOffset: 1000,
-        })
+        } as RotatingMarkerOptions)
           .addTo(map)
           .bindTooltip('Você está aqui', { direction: 'top', offset: [0, -20] })
       }
     }
-  }, [driverLat, driverLng])
+  }, [driverHeading, driverLat, driverLng, routeMode])
+
+  // ── Follow driver in navigation mode ──────────────────────────────────
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !routeMode || !autoFollowEnabled || driverLat == null || driverLng == null) return
+
+    suppressAutoFollowDisable(800)
+    map.setView([driverLat, driverLng], Math.max(map.getZoom(), 17), {
+      animate: true,
+      duration: 0.6,
+    })
+  }, [autoFollowEnabled, driverLat, driverLng, routeMode, suppressAutoFollowDisable])
+
+  useEffect(() => {
+    if (!routeMode || !autoFollowEnabled || driverHeading == null) return
+    setMapBearing(driverHeading, true)
+  }, [autoFollowEnabled, driverHeading, routeMode, setMapBearing])
 
   // ── Update depot marker ───────────────────────────────────────────────
   useEffect(() => {
@@ -244,6 +430,13 @@ export default function DeliveryMap({
     const map = mapRef.current
     if (!map || centerRequestKey === 0 || handledCenterRequestRef.current === centerRequestKey) return
 
+    if (routeMode && driverLat != null && driverLng != null) {
+      suppressAutoFollowDisable(800)
+      map.setView([driverLat, driverLng], Math.max(map.getZoom(), 17), { animate: true, duration: 0.5 })
+      handledCenterRequestRef.current = centerRequestKey
+      return
+    }
+
     const points: [number, number][] = []
 
     if (routeGeometry && routeGeometry.length > 0) {
@@ -263,59 +456,111 @@ export default function DeliveryMap({
     }
 
     if (points.length === 1) {
+      suppressAutoFollowDisable(500)
       map.setView(points[0], Math.max(map.getZoom(), 16))
       handledCenterRequestRef.current = centerRequestKey
       return
     }
 
     if (points.length > 1) {
+      suppressAutoFollowDisable(800)
       map.fitBounds(L.latLngBounds(points).pad(0.15))
       handledCenterRequestRef.current = centerRequestKey
     }
-  }, [centerRequestKey, deliveries, depotLocation, driverLat, driverLng, routeGeometry, routeSteps])
+  }, [centerRequestKey, deliveries, depotLocation, driverLat, driverLng, routeGeometry, routeMode, routeSteps, suppressAutoFollowDisable])
 
   // ── Draw actual road route ────────────────────────────────────────────
   useEffect(() => {
     const map = mapRef.current
     if (!map) return
 
-    // Remove old line
-    if (routeLineRef.current) {
-      routeLineRef.current.remove()
-      routeLineRef.current = null
+    routeLineRefs.current.forEach((line) => line.remove())
+    routeLineRefs.current = []
+
+    const driverLocation = driverLat != null && driverLng != null
+      ? [driverLat, driverLng] as [number, number]
+      : null
+
+    const addRouteLine = (points: [number, number][], options: L.PolylineOptions) => {
+      if (points.length < 2) return
+      routeLineRefs.current.push(
+        L.polyline(points as L.LatLngExpression[], options).addTo(map)
+      )
     }
 
     // If we have pre-fetched geometry from the server, use it directly
     if (routeGeometry && routeGeometry.length >= 2) {
-      routeLineRef.current = L.polyline(routeGeometry as L.LatLngExpression[], {
-        color: '#3b82f6',
-        weight: 5,
-        opacity: 0.85,
-        lineCap: 'round',
-        lineJoin: 'round',
-      }).addTo(map)
+      if (routeMode && activeStopLocation) {
+        const { active, remaining } = segmentGeometry(routeGeometry, driverLocation, activeStopLocation)
+
+        if (remaining) {
+          addRouteLine(remaining, {
+            color: '#3b82f6',
+            weight: 6,
+            opacity: 0.55,
+            lineCap: 'round',
+            lineJoin: 'round',
+          })
+        }
+
+        if (active) {
+          addRouteLine(active, {
+            color: '#f97316',
+            weight: 8,
+            opacity: 0.96,
+            lineCap: 'round',
+            lineJoin: 'round',
+          })
+        }
+      } else {
+        addRouteLine(routeGeometry, {
+          color: '#3b82f6',
+          weight: routeMode ? 7 : 5,
+          opacity: routeMode ? 0.95 : 0.85,
+          lineCap: 'round',
+          lineJoin: 'round',
+        })
+      }
       return
     }
 
     // Fallback: straight dashed lines between known waypoints
+    if (routeMode && activeStepOrderId) {
+      const activeStepIndex = routeSteps.findIndex((step) => step.orderId === activeStepOrderId)
+
+      if (activeStepIndex >= 0 && driverLocation) {
+        const activeWaypoints: [number, number][] = [driverLocation, routeSteps[activeStepIndex].location]
+        const remainingWaypoints: [number, number][] = [
+          routeSteps[activeStepIndex].location,
+          ...routeSteps.slice(activeStepIndex + 1).map((step) => step.location),
+          ...(depotLocation ? [depotLocation] : []),
+        ]
+
+        addDashedLine(map, remainingWaypoints, routeMode, '#3b82f6', 0.38, routeLineRefs.current)
+        addDashedLine(map, activeWaypoints, routeMode, '#f97316', 0.8, routeLineRefs.current)
+        return
+      }
+    }
+
     const waypoints: [number, number][] = []
-    if (driverLat != null && driverLng != null) {
-      waypoints.push([driverLat, driverLng])
+    if (driverLocation) {
+      waypoints.push(driverLocation)
     }
     routeSteps.forEach((step) => {
-      waypoints.push([step.location[0], step.location[1]])
+      waypoints.push(step.location)
     })
     if (depotLocation) {
       waypoints.push(depotLocation)
     }
     if (waypoints.length >= 2) {
-      drawStraightLine(map, waypoints)
+      addDashedLine(map, waypoints, routeMode, '#3b82f6', routeMode ? 0.7 : 0.5, routeLineRefs.current)
     }
-  }, [routeGeometry, routeSteps, depotLocation, driverLat, driverLng])
+  }, [activeStepOrderId, activeStopLocation, routeGeometry, routeSteps, depotLocation, driverLat, driverLng, routeMode])
 
   return (
     <div className="relative h-full w-full">
       <div ref={containerRef} style={{ width: '100%', height: '100%' }} />
+      {!routeMode && (
       <div className="absolute bottom-3 right-3 z-[1000] flex items-center overflow-hidden rounded-full border border-white/80 bg-white/95 shadow-lg backdrop-blur dark:border-gray-700/80 dark:bg-gray-900/95">
         <button
           type="button"
@@ -343,17 +588,27 @@ export default function DeliveryMap({
           <RotateCw className="h-4 w-4" />
         </button>
       </div>
+      )}
     </div>
   )
 }
 
 /** Fallback: dashed straight line — waypoints are [lat, lng] */
-function drawStraightLine(map: L.Map, waypoints: [number, number][]) {
-  L.polyline(waypoints as L.LatLngExpression[], {
-    color: '#3b82f6',
-    weight: 4,
-    opacity: 0.5,
+function addDashedLine(
+  map: L.Map,
+  waypoints: [number, number][],
+  routeMode: boolean,
+  color: string,
+  opacity: number,
+  lines: L.Polyline[]
+) {
+  if (waypoints.length < 2) return
+
+  lines.push(L.polyline(waypoints as L.LatLngExpression[], {
+    color,
+    weight: routeMode ? 6 : 4,
+    opacity,
     dashArray: '12, 8',
     lineCap: 'round',
-  }).addTo(map)
+  }).addTo(map))
 }

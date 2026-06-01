@@ -334,6 +334,7 @@ export default function CheckoutPage() {
           orderId: data.id,
           orderNumber: data.orderNumber,
           status: 'novo',
+          type: orderType,
           total: data.total,
           createdAt: new Date().toISOString(),
         })

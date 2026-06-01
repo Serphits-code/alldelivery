@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/db'
+import { saveDriverActiveRoute } from '@/lib/driver-active-route'
 
 const VROOM_URL = process.env.VROOM_URL || 'http://localhost:5173'
 
@@ -104,7 +105,9 @@ export async function POST(req: NextRequest) {
       if (vroomData?.code !== undefined) {
         console.warn('[VROOM] Engine error:', vroomData.error)
       }
-      return NextResponse.json(await fallbackSort(driverLat, driverLng, deliveries, depotLocation))
+      const result = await fallbackSort(driverLat, driverLng, deliveries, depotLocation)
+      await saveDriverActiveRoute(sessionDriverId, result)
+      return NextResponse.json(result)
     }
 
     // Extract the optimized order from VROOM response
@@ -113,7 +116,9 @@ export async function POST(req: NextRequest) {
       distance: number; duration: number; service: number
     }>)?.[0]
     if (!route) {
-      return NextResponse.json(await fallbackSort(driverLat, driverLng, deliveries, depotLocation))
+      const result = await fallbackSort(driverLat, driverLng, deliveries, depotLocation)
+      await saveDriverActiveRoute(sessionDriverId, result)
+      return NextResponse.json(result)
     }
 
     const optimizedSteps = route.steps
@@ -146,7 +151,7 @@ export async function POST(req: NextRequest) {
       returnToBase.configured ? returnToBase.location : null
     )
 
-    return NextResponse.json({
+    const result = {
       orderedIds,
       steps: optimizedSteps,
       routeGeometry,
@@ -157,7 +162,11 @@ export async function POST(req: NextRequest) {
         service: 'vroom',
         returnToBase,
       },
-    })
+    }
+
+    await saveDriverActiveRoute(sessionDriverId, result)
+
+    return NextResponse.json(result)
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err)
     console.error('[optimize]', msg)

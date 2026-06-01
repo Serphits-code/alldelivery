@@ -5,6 +5,7 @@ interface OrderHistoryItem {
   orderId: string
   orderNumber: number
   status: string
+  type?: string
   total: number
   createdAt: string
 }
@@ -12,7 +13,7 @@ interface OrderHistoryItem {
 interface OrderHistoryStore {
   orders: OrderHistoryItem[]
   addOrder: (order: OrderHistoryItem) => void
-  updateStatus: (orderId: string, status: string) => void
+  updateStatus: (orderId: string, status: string, type?: string) => void
   getLatestOrder: () => OrderHistoryItem | null
 }
 
@@ -36,11 +37,11 @@ export const useOrderHistoryStore = create<OrderHistoryStore>()(
         })
       },
 
-      updateStatus: (orderId, status) => {
+      updateStatus: (orderId, status, type) => {
         const clean = sanitizeStatus(status)
         set((state) => ({
           orders: state.orders.map((o) =>
-            o.orderId === orderId ? { ...o, status: clean } : o
+            o.orderId === orderId ? { ...o, status: clean, type: type || o.type } : o
           ),
         }))
       },

@@ -4,6 +4,8 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/db'
 import { getOrderStatusUpdateData } from '@/lib/order-status'
+import { clearDriverActiveRoute } from '@/lib/driver-active-route'
+import { notifyCustomerOrderStatus } from '@/lib/push-notifications'
 
 export async function PATCH(
   req: NextRequest,
@@ -33,6 +35,8 @@ export async function PATCH(
         return NextResponse.json({ error: 'Pedido já está na bag de outro entregador' }, { status: 409 })
       }
 
+      await clearDriverActiveRoute(driverId)
+
       const order = await prisma.order.findUnique({
         where: { id },
         select: { id: true, orderNumber: true, status: true, driver: { select: { id: true, name: true } } },
@@ -51,6 +55,8 @@ export async function PATCH(
         return NextResponse.json({ error: 'Pedido não está na sua bag' }, { status: 409 })
       }
 
+      await clearDriverActiveRoute(driverId)
+
       return NextResponse.json({ ok: true })
     }
 
@@ -60,7 +66,7 @@ export async function PATCH(
 
     const current = await prisma.order.findUnique({
       where: { id },
-      select: { status: true, driverId: true },
+      select: { status: true, driverId: true, customerPhone: true, type: true, orderNumber: true },
     })
 
     if (!current) {
@@ -76,8 +82,21 @@ export async function PATCH(
     const order = await prisma.order.update({
       where: { id },
       data: getOrderStatusUpdateData(nextStatus, current.status),
-      select: { id: true, orderNumber: true, status: true, driver: { select: { id: true, name: true } } },
+      select: {
+        id: true,
+        orderNumber: true,
+        status: true,
+        type: true,
+        customerPhone: true,
+        driver: { select: { id: true, name: true } },
+      },
     })
+
+    if (nextStatus === 'entregue') {
+      await clearDriverActiveRoute(driverId)
+    }
+
+    await notifyCustomerOrderStatus(order, nextStatus, current.status)
 
     return NextResponse.json(order)
   } catch (err) {
