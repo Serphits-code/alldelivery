@@ -79,6 +79,7 @@ export function getOrderStatusLabel(status: unknown): string {
   const labels: Record<string, string> = {
     novo: 'Novo Pedido',
     em_preparo: 'Em Preparo',
+    comanda: 'Comanda',
     em_rota: 'Em Rota de Entrega',
     pronto_retirada: 'Pronto para Retirada',
     entregue: 'Entregue',
@@ -94,6 +95,7 @@ export function getOrderStatusColor(status: unknown): string {
   const colors: Record<string, string> = {
     novo: 'bg-blue-100 text-blue-800',
     em_preparo: 'bg-yellow-100 text-yellow-800',
+    comanda: 'bg-indigo-100 text-indigo-800 dark:bg-indigo-900/30 dark:text-indigo-400',
     em_rota: 'bg-purple-100 text-purple-800',
     pronto_retirada: 'bg-orange-100 text-orange-800',
     entregue: 'bg-green-100 text-green-800',

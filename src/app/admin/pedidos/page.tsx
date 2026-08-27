@@ -16,7 +16,7 @@ import {
 import { useRouter } from 'next/navigation'
 import { formatCurrency, formatDate, formatPhone, getOrderStatusLabel, getPaymentMethodLabel } from '@/lib/utils'
 import { formatOrderAddress } from '@/lib/order-address'
-import { Phone, MapPin, Clock, X, ToggleLeft, ToggleRight, AlertTriangle, Truck, PackageCheck } from 'lucide-react'
+import { Phone, MapPin, Clock, X, ToggleLeft, ToggleRight, AlertTriangle, Truck, PackageCheck, Hash } from 'lucide-react'
 import toast from 'react-hot-toast'
 
 interface OrderItem {
@@ -51,6 +51,8 @@ interface Order {
   comanda: { number: number } | null
   driverId: string | null
   driver: { id: string; name: string } | null
+  userId?: string | null
+  user?: { id: string; name: string } | null
   preparedAt: string | null
   sentAt: string | null
   readyForPickupAt: string | null
@@ -68,12 +70,14 @@ const columns = [
 
 const pickupDrop = { key: 'pronto_retirada', label: 'Balcão', color: 'border-orange-500' } as const
 
+const comandaDrop = { key: 'comanda', label: 'Comanda', color: 'border-indigo-500' } as const
+
 type Column = (typeof columns)[number]
 type ColumnKey = Column['key']
-type StatusDropKey = ColumnKey | typeof pickupDrop.key
+type StatusDropKey = ColumnKey | typeof pickupDrop.key | typeof comandaDrop.key
 
 function isDropStatus(value: string | null): value is StatusDropKey {
-  return value !== null && (columns.some((column) => column.key === value) || value === pickupDrop.key)
+  return value !== null && (columns.some((column) => column.key === value) || value === pickupDrop.key || value === comandaDrop.key)
 }
 
 function formatElapsed(start: string | null | undefined, end?: string | null) {
@@ -182,6 +186,57 @@ function PickupShelf({ orders, isOver, hasActiveDrag, children }: PickupShelfPro
   )
 }
 
+interface ComandaShelfProps {
+  orders: Order[]
+  isOver: boolean
+  hasActiveDrag: boolean
+  children: ReactNode
+}
+
+function ComandaShelf({ orders, isOver, hasActiveDrag, children }: ComandaShelfProps) {
+  const { setNodeRef } = useDroppable({ id: comandaDrop.key })
+
+  return (
+    <div
+      ref={setNodeRef}
+      className={`mt-4 rounded-xl p-4 transition-colors duration-150 ${
+        isOver ? 'bg-indigo-50 dark:bg-indigo-900/20 ring-2 ring-indigo-300' : 'bg-gray-50 dark:bg-gray-800/50'
+      }`}
+    >
+      <div className={`border-b-2 ${comandaDrop.color} pb-3 mb-4`}>
+        <h2 className="font-bold text-gray-800 dark:text-gray-100 flex items-center justify-between gap-3">
+          <span className="flex items-center gap-2">
+            <Hash className="h-4 w-4 text-indigo-500" />
+            {comandaDrop.label} - Pedidos em Comanda / Mesa
+          </span>
+          <span className="text-xs bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300 px-2 py-0.5 rounded-full">
+            {orders.length}
+          </span>
+        </h2>
+      </div>
+
+      <div className="flex gap-3 overflow-x-auto pb-1">
+        {children}
+
+        {orders.length === 0 && (
+          <div className={`min-h-28 min-w-full rounded-lg border border-dashed flex items-center justify-center text-sm transition-colors ${
+            isOver
+              ? 'border-indigo-300 text-indigo-500 dark:border-indigo-700'
+              : 'border-gray-200 text-gray-400 dark:border-gray-700'
+          }`}>
+            {isOver ? 'Soltar na comanda' : 'Nenhum pedido na comanda local'}
+          </div>
+        )}
+        {orders.length > 0 && hasActiveDrag && isOver && (
+          <div className="min-w-[280px] border-2 border-dashed border-indigo-300 rounded-lg flex items-center justify-center text-indigo-500 text-sm">
+            Soltar na comanda
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
 function KanbanColumn({ column, orders, isOver, hasActiveDrag, children }: KanbanColumnProps) {
   const { setNodeRef } = useDroppable({ id: column.key })
 
@@ -251,17 +306,19 @@ function OrderCard({ order, onCancel, onOpenWhatsapp }: OrderCardProps) {
       <div className="flex items-center justify-between mb-2">
         <span className="font-bold text-gray-900 dark:text-white">#{order.orderNumber}</span>
         <div className="flex items-center gap-1 flex-wrap justify-end">
-          <span className={`badge text-xs ${
-            order.paymentMethod === 'pix' ? (order.pixConfirmed ? 'bg-green-100 dark:bg-green-900/30 text-green-800 dark:text-green-400' : 'bg-yellow-100 dark:bg-yellow-900/30 text-yellow-800 dark:text-yellow-400 animate-pulse') :
-            order.paymentMethod === 'dinheiro' ? 'bg-amber-100 dark:bg-amber-900/30 text-amber-800 dark:text-amber-400' :
-            'bg-blue-100 dark:bg-blue-900/30 text-blue-800 dark:text-blue-400'
-          }`}>
-            {order.paymentMethod === 'pix' && !order.pixConfirmed && 'PIX ⏳'}
-            {order.paymentMethod === 'pix' && order.pixConfirmed && 'PIX'}
-            {order.paymentMethod === 'dinheiro' && '💵 Dinheiro'}
-            {order.paymentMethod === 'cartao_credito' && '💳 Crédito'}
-            {order.paymentMethod === 'cartao_debito' && '💳 Débito'}
-          </span>
+          {order.type !== 'local' && (
+            <span className={`badge text-xs ${
+              order.paymentMethod === 'pix' ? (order.pixConfirmed ? 'bg-green-100 dark:bg-green-900/30 text-green-800 dark:text-green-400' : 'bg-yellow-100 dark:bg-yellow-900/30 text-yellow-800 dark:text-yellow-400 animate-pulse') :
+              order.paymentMethod === 'dinheiro' ? 'bg-amber-100 dark:bg-amber-900/30 text-amber-800 dark:text-amber-400' :
+              'bg-blue-100 dark:bg-blue-900/30 text-blue-800 dark:text-blue-400'
+            }`}>
+              {order.paymentMethod === 'pix' && !order.pixConfirmed && 'PIX ⏳'}
+              {order.paymentMethod === 'pix' && order.pixConfirmed && 'PIX'}
+              {order.paymentMethod === 'dinheiro' && '💵 Dinheiro'}
+              {order.paymentMethod === 'cartao_credito' && '💳 Crédito'}
+              {order.paymentMethod === 'cartao_debito' && '💳 Débito'}
+            </span>
+          )}
           {order.type === 'local' && (
             <span className="badge bg-blue-100 dark:bg-blue-900/30 text-blue-800 dark:text-blue-400">Local</span>
           )}
@@ -271,6 +328,11 @@ function OrderCard({ order, onCancel, onOpenWhatsapp }: OrderCardProps) {
           {order.comanda && (
             <span className="badge bg-purple-100 dark:bg-purple-900/30 text-purple-800 dark:text-purple-400">
               Mesa #{order.comanda.number}
+            </span>
+          )}
+          {order.user && (
+            <span className="badge bg-teal-100 dark:bg-teal-900/30 text-teal-800 dark:text-teal-400">
+              👤 {order.user.name}
             </span>
           )}
         </div>
@@ -579,12 +641,23 @@ export default function OrdersKanbanPage() {
       return
     }
 
+    if (movedOrder.type === 'local' && !['em_preparo', comandaDrop.key].includes(nextStatus)) {
+      toast.error('Pedidos de comanda locais devem ser mantidos em Preparo ou movidos para o quadro Comanda')
+      return
+    }
+
+    if (movedOrder.type !== 'local' && nextStatus === comandaDrop.key) {
+      toast.error('O quadro Comanda é apenas para pedidos locais de comanda')
+      return
+    }
+
     // Optimistic update
     setOrders((prev) => prev.map((o) => o.id === orderId ? { ...o, status: nextStatus } : o))
     updateStatus(orderId, nextStatus)
   }
 
   const pickupOrders = orders.filter((order) => order.status === pickupDrop.key)
+  const comandaOrders = orders.filter((order) => order.status === comandaDrop.key)
 
   return (
     <div>
@@ -644,17 +717,31 @@ export default function OrdersKanbanPage() {
           })}
         </div>
 
-        <PickupShelf orders={pickupOrders} isOver={dragOverCol === pickupDrop.key} hasActiveDrag={draggingId !== null}>
-          {pickupOrders.map((order) => (
-            <div key={order.id} className="w-[min(20rem,82vw)] flex-shrink-0">
-              <OrderCard
-                order={order}
-                onCancel={cancelOrder}
-                onOpenWhatsapp={(phone) => router.push(`/admin/whatsapp?phone=${encodeURIComponent(phone)}`)}
-              />
-            </div>
-          ))}
-        </PickupShelf>
+        <div className="space-y-4">
+          <PickupShelf orders={pickupOrders} isOver={dragOverCol === pickupDrop.key} hasActiveDrag={draggingId !== null}>
+            {pickupOrders.map((order) => (
+              <div key={order.id} className="w-[min(20rem,82vw)] flex-shrink-0">
+                <OrderCard
+                  order={order}
+                  onCancel={cancelOrder}
+                  onOpenWhatsapp={(phone) => router.push(`/admin/whatsapp?phone=${encodeURIComponent(phone)}`)}
+                />
+              </div>
+            ))}
+          </PickupShelf>
+
+          <ComandaShelf orders={comandaOrders} isOver={dragOverCol === comandaDrop.key} hasActiveDrag={draggingId !== null}>
+            {comandaOrders.map((order) => (
+              <div key={order.id} className="w-[min(20rem,82vw)] flex-shrink-0">
+                <OrderCard
+                  order={order}
+                  onCancel={cancelOrder}
+                  onOpenWhatsapp={(phone) => router.push(`/admin/whatsapp?phone=${encodeURIComponent(phone)}`)}
+                />
+              </div>
+            ))}
+          </ComandaShelf>
+        </div>
       </DndContext>
 
       {/* Close Delivery Confirmation Modal */}

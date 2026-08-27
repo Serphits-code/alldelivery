@@ -13,7 +13,7 @@ export async function PATCH(
   const { id } = await params
   const { status } = await req.json()
 
-  const validStatuses = ['novo', 'em_preparo', 'em_rota', 'pronto_retirada', 'entregue', 'cancelado']
+  const validStatuses = ['novo', 'em_preparo', 'comanda', 'em_rota', 'pronto_retirada', 'entregue', 'cancelado']
   if (!validStatuses.includes(status)) {
     return NextResponse.json({ error: 'Status inválido' }, { status: 400 })
   }

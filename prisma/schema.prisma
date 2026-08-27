@@ -243,6 +243,7 @@ model Order {
 enum OrderStatus {
   novo
   em_preparo
+  comanda
   em_rota
   pronto_retirada
   entregue
@@ -332,12 +333,13 @@ model DeliveryZone {
 // ==========================================
 
 model Comanda {
-  id        String        @id @default(cuid())
-  number    Int           @unique
-  status    ComandaStatus @default(livre)
-  active    Boolean       @default(true)
-  createdAt DateTime      @default(now())
-  updatedAt DateTime      @updatedAt
+  id              String        @id @default(cuid())
+  number          Int           @unique
+  status          ComandaStatus @default(livre)
+  active          Boolean       @default(true)
+  responsibleName String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
 
   orders Order[]
 

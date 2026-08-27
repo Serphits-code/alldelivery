@@ -10,10 +10,23 @@ export async function GET(
     where: { id },
     include: {
       orders: {
+        where: { status: { not: 'cancelado' } },
         orderBy: { createdAt: 'desc' },
         include: {
           items: {
-            include: { product: { select: { name: true } } },
+            include: {
+              product: { select: { name: true, price: true } },
+              extras: {
+                include: {
+                  extra: { select: { name: true, price: true } },
+                },
+              },
+              complements: {
+                include: {
+                  complement: { select: { name: true } },
+                },
+              },
+            },
           },
         },
       },

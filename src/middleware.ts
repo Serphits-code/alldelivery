@@ -41,9 +41,18 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(loginUrl)
   }
 
-  // /api/admin/* requires admin role
+  // /api/admin/* requires admin role (except specific endpoints accessible by garcom)
   if (pathname.startsWith('/api/admin') && role !== 'admin') {
-    return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+    const isAllowedForGarcom = [
+      '/api/admin/comandas',
+      '/api/admin/categories',
+      '/api/admin/products',
+      '/api/admin/orders'
+    ].some((path) => pathname === path || pathname.startsWith(path + '/'))
+
+    if (!(role === 'garcom' && isAllowedForGarcom)) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+    }
   }
 
   if ((pathname.startsWith('/garcom') || pathname.startsWith('/api/garcom')) && role !== 'garcom' && role !== 'admin') {

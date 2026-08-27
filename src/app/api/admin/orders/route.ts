@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
+import { getServerSession } from 'next-auth'
+import { authOptions } from '@/lib/auth'
 import { printSSEBus } from '@/lib/print-events'
 import { shouldAutoConfirmPixOrder } from '@/lib/pix-mode'
 import { prepareOrderItems } from '@/lib/order-items'
@@ -35,6 +37,7 @@ export async function GET(req: NextRequest) {
     include: {
       driver: { select: { id: true, name: true } },
       comanda: { select: { number: true } },
+      user: { select: { id: true, name: true } },
       items: {
         include: {
           product: { select: { name: true } },
@@ -50,6 +53,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const session = await getServerSession(authOptions)
   const body = await req.json()
   const {
     customerName,
@@ -94,9 +98,10 @@ export async function POST(req: NextRequest) {
       subtotal,
       deliveryFee: deliveryFee || 0,
       total,
-      status: 'novo',
+      status: (type === 'local' || comandaId) ? 'em_preparo' : 'novo',
       observations: observations || '',
       comandaId: comandaId || null,
+      userId: session?.user?.id || null,
       items: { create: orderItems },
     },
     include: {
@@ -115,7 +120,7 @@ export async function POST(req: NextRequest) {
   printSSEBus.publish({
     type: 'order_status_changed',
     order: order as unknown as Record<string, unknown>,
-    newStatus: 'novo',
+    newStatus: (type === 'local' || comandaId) ? 'em_preparo' : 'novo',
     previousStatus: '',
   })
 
