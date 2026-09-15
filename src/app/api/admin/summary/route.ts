@@ -4,6 +4,7 @@ import { getLocalDateRange } from '@/lib/date-utils'
 
 const orderInclude = {
   driver: { select: { id: true, name: true } },
+  comanda: { select: { id: true, number: true } },
   items: {
     include: {
       product: { select: { name: true } },
@@ -54,7 +55,46 @@ export async function GET(req: NextRequest) {
     }
   }
 
-  const total = orders.filter((o) => o.status !== 'cancelado').reduce((s, o) => s + o.total, 0)
+  const billableOrders = orders.filter((o) => o.status !== 'cancelado')
+  const total = billableOrders.reduce((s, o) => s + o.total, 0)
+  const totalDeliveries = billableOrders.filter((o) => o.type === 'delivery').length
+  const totalDeliveryFees = billableOrders
+    .filter((o) => o.type === 'delivery')
+    .reduce((s, o) => s + (o.deliveryFee || 0), 0)
 
-  return NextResponse.json({ date, orders, total, count: orders.length, stalledDeliveryAlert })
+  // Discriminação por Forma de Pagamento (Dinheiro, PIX, Cartão Débito, Cartão Crédito)
+  const paymentBreakdown = billableOrders.reduce<Record<string, { count: number; total: number }>>((acc, o) => {
+    const m = o.paymentMethod || 'dinheiro'
+    if (!acc[m]) acc[m] = { count: 0, total: 0 }
+    acc[m].count += 1
+    acc[m].total += o.total
+    return acc
+  }, {})
+
+  // Discriminação por Canal (Delivery, Comanda/Mesa, Pedido Rápido/Balcão)
+  const channelBreakdown = billableOrders.reduce<Record<string, { count: number; total: number }>>((acc, o) => {
+    let ch = 'rapido'
+    if (o.type === 'delivery') {
+      ch = 'delivery'
+    } else if (o.comandaId || o.comanda || o.customerName?.toLowerCase().includes('mesa')) {
+      ch = 'comanda'
+    }
+    if (!acc[ch]) acc[ch] = { count: 0, total: 0 }
+    acc[ch].count += 1
+    acc[ch].total += o.total
+    return acc
+  }, {})
+
+  return NextResponse.json({
+    date,
+    orders,
+    total,
+    count: orders.length,
+    billableCount: billableOrders.length,
+    totalDeliveries,
+    totalDeliveryFees,
+    paymentBreakdown,
+    channelBreakdown,
+    stalledDeliveryAlert,
+  })
 }

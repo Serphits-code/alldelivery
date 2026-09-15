@@ -400,7 +400,7 @@ export async function POST(req: NextRequest) {
   }
 
   // ACTION 6: CLOSE COMANDA (DEFAULT)
-  const { paymentMethod = 'dinheiro', changeFor } = body
+  const { paymentMethod = 'dinheiro', changeFor, payments } = body
 
   if (!comandaId) {
     return NextResponse.json({ error: 'comandaId obrigatório' }, { status: 400 })
@@ -424,24 +424,93 @@ export async function POST(req: NextRequest) {
   const now = new Date()
 
   const validMethods: PaymentMethod[] = ['dinheiro', 'pix', 'cartao_debito', 'cartao_credito']
-  const finalPaymentMethod: PaymentMethod = validMethods.includes(paymentMethod as PaymentMethod)
-    ? (paymentMethod as PaymentMethod)
-    : 'dinheiro'
+  const parsedPayments = Array.isArray(payments) && payments.length > 0
+    ? payments.map((p: any) => ({
+        method: validMethods.includes(p.method as PaymentMethod) ? (p.method as PaymentMethod) : 'dinheiro',
+        amount: Number(p.amount) || 0,
+        changeFor: p.changeFor ? Number(p.changeFor) : null,
+      }))
+    : null
 
   if (activeOrders.length > 0) {
-    await prisma.order.updateMany({
-      where: {
-        comandaId,
-        status: { notIn: ['cancelado'] },
-      },
-      data: {
-        status: 'entregue',
-        paymentMethod: finalPaymentMethod,
-        changeFor: finalPaymentMethod === 'dinheiro' && changeFor ? Number(changeFor) : null,
-        deliveredAt: now,
-        comandaId: null, // Unlink so the comanda is free and clean!
-      },
-    })
+    if (parsedPayments && parsedPayments.length > 1) {
+      // Múltiplos pagamentos parciais: distribuir entre pedidos existentes e novos
+      for (let i = 0; i < parsedPayments.length; i++) {
+        const p = parsedPayments[i]
+        if (i < activeOrders.length) {
+          await prisma.order.update({
+            where: { id: activeOrders[i].id },
+            data: {
+              status: 'entregue',
+              paymentMethod: p.method,
+              subtotal: p.amount,
+              total: p.amount,
+              changeFor: p.method === 'dinheiro' && p.changeFor ? p.changeFor : null,
+              deliveredAt: now,
+              comandaId: null,
+            },
+          })
+        } else {
+          await prisma.order.create({
+            data: {
+              customerName: comanda.responsibleName
+                ? `Mesa #${comanda.number} (${comanda.responsibleName})`
+                : `Mesa #${comanda.number}`,
+              customerPhone: activeOrders[0]?.customerPhone || '',
+              type: 'local',
+              status: 'entregue',
+              paymentMethod: p.method,
+              changeFor: p.method === 'dinheiro' && p.changeFor ? p.changeFor : null,
+              subtotal: p.amount,
+              deliveryFee: 0,
+              total: p.amount,
+              deliveredAt: now,
+              observations: `Pagamento parcial Mesa #${comanda.number}`,
+            },
+          })
+        }
+      }
+
+      // Caso existam mais pedidos na comanda do que fatias de pagamento, zerar os excedentes
+      if (activeOrders.length > parsedPayments.length) {
+        for (let j = parsedPayments.length; j < activeOrders.length; j++) {
+          await prisma.order.update({
+            where: { id: activeOrders[j].id },
+            data: {
+              status: 'entregue',
+              subtotal: 0,
+              total: 0,
+              deliveredAt: now,
+              comandaId: null,
+            },
+          })
+        }
+      }
+    } else {
+      const finalPaymentMethod: PaymentMethod = parsedPayments && parsedPayments.length === 1
+        ? parsedPayments[0].method
+        : validMethods.includes(paymentMethod as PaymentMethod)
+          ? (paymentMethod as PaymentMethod)
+          : 'dinheiro'
+
+      const finalChangeFor = parsedPayments && parsedPayments.length === 1
+        ? parsedPayments[0].changeFor
+        : finalPaymentMethod === 'dinheiro' && changeFor ? Number(changeFor) : null
+
+      await prisma.order.updateMany({
+        where: {
+          comandaId,
+          status: { notIn: ['cancelado'] },
+        },
+        data: {
+          status: 'entregue',
+          paymentMethod: finalPaymentMethod,
+          changeFor: finalChangeFor,
+          deliveredAt: now,
+          comandaId: null, // Unlink so the comanda is free and clean!
+        },
+      })
+    }
   }
 
   const updatedComanda = await prisma.comanda.update({
@@ -457,7 +526,7 @@ export async function POST(req: NextRequest) {
     comandaId,
     comandaNumber: comanda.number,
     total,
-    paymentMethod,
+    paymentMethod: parsedPayments ? parsedPayments.map(p => p.method).join(', ') : paymentMethod,
     orderCount: activeOrders.length,
   })
   printSSEBus.publish({ type: 'comanda_updated', comandaId })
@@ -466,7 +535,7 @@ export async function POST(req: NextRequest) {
     ok: true,
     comanda: updatedComanda,
     total,
-    paymentMethod,
+    paymentMethod: parsedPayments ? parsedPayments.map(p => p.method).join(', ') : paymentMethod,
   })
 }
 

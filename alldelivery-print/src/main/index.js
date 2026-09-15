@@ -56,12 +56,17 @@ app.whenReady().then(async () => {
       if (typeof data.enabled !== 'undefined') {
         store.set('isDeliveryOpen', Boolean(data.enabled))
       }
-      if (!data.enabled) {
-        store.set('localOrders', [])
+    }
+    if (channel === 'house-status-changed' && data) {
+      if (typeof data.enabled !== 'undefined') {
+        store.set('isHouseOpen', Boolean(data.enabled))
       }
-      if (data.lastClosedAt) {
-        store.set('delivery_last_closed_at', data.lastClosedAt)
+    }
+    if (channel === 'cashier-closed' && data) {
+      if (data.closedAt) {
+        store.set('cashier_last_closed_at', data.closedAt)
       }
+      store.set('localOrders', [])
     }
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send(channel, data)
@@ -199,8 +204,9 @@ ipcMain.handle('select-network-adapter', async (event, ip) => {
 ipcMain.handle('get-live-orders', async () => {
   try {
     let vpsOrders = []
-    let lastClosedAt = store.get('delivery_last_closed_at') || null
+    let lastClosedAt = store.get('cashier_last_closed_at') || store.get('delivery_last_closed_at') || null
     let isDeliveryOpen = store.get('isDeliveryOpen')
+    let isHouseOpen = store.get('isHouseOpen')
     const serverUrl = store.get('serverUrl')
     const apiPassword = store.get('apiPassword')
 
@@ -208,24 +214,40 @@ ipcMain.handle('get-live-orders', async () => {
       try {
         const rootUrl = serverUrl.replace(/\/api\/print.*$/i, '')
         
-        // Consultar status real do delivery e timestamp de fechamento
+        // Consultar status real do caixa, casa e delivery
         try {
-          const dRes = await fetch(`${rootUrl}/api/print/delivery?password=${encodeURIComponent(apiPassword)}`, {
+          const cRes = await fetch(`${rootUrl}/api/print/cashier?password=${encodeURIComponent(apiPassword)}`, {
             headers: { 'x-api-password': apiPassword, 'Accept': 'application/json' },
           })
-          if (dRes.ok) {
-            const dData = await dRes.json()
-            if (typeof dData.enabled !== 'undefined') {
-              isDeliveryOpen = dData.enabled
+          if (cRes.ok) {
+            const cData = await cRes.json()
+            if (typeof cData.deliveryEnabled !== 'undefined') {
+              isDeliveryOpen = cData.deliveryEnabled
               store.set('isDeliveryOpen', isDeliveryOpen)
             }
-            if (dData.lastClosedAt) {
-              lastClosedAt = dData.lastClosedAt
-              store.set('delivery_last_closed_at', lastClosedAt)
+            if (typeof cData.houseEnabled !== 'undefined') {
+              isHouseOpen = cData.houseEnabled
+              store.set('isHouseOpen', isHouseOpen)
+            }
+            if (cData.cashierLastClosedAt) {
+              lastClosedAt = cData.cashierLastClosedAt
+              store.set('cashier_last_closed_at', lastClosedAt)
             }
           }
-        } catch (de) {
-          console.warn('Erro ao consultar status do delivery:', de.message)
+        } catch (ce) {
+          // Fallback consulta delivery antigo
+          try {
+            const dRes = await fetch(`${rootUrl}/api/print/delivery?password=${encodeURIComponent(apiPassword)}`, {
+              headers: { 'x-api-password': apiPassword, 'Accept': 'application/json' },
+            })
+            if (dRes.ok) {
+              const dData = await dRes.json()
+              if (typeof dData.enabled !== 'undefined') {
+                isDeliveryOpen = dData.enabled
+                store.set('isDeliveryOpen', isDeliveryOpen)
+              }
+            }
+          } catch {}
         }
 
         const baseUrl = serverUrl.replace(/\/+$/, '')
@@ -259,16 +281,7 @@ ipcMain.handle('get-live-orders', async () => {
       }
     }
 
-    // Se o delivery estiver fechado, limpa pedidos locais da sessão e retorna vazio (igual ao site!)
-    if (isDeliveryOpen === false) {
-      store.set('localOrders', [])
-      return {
-        ok: true,
-        orders: [],
-      }
-    }
-
-    // Pedidos locais e fila de contingência
+    // Pedidos locais e fila de contingência (pedidos locais continuam mesmo com delivery fechado!)
     const queue = store.get('offlineQueue') || []
     let storedLocals = store.get('localOrders') || []
 
@@ -592,7 +605,7 @@ ipcMain.handle('print-comanda-bill', async (event, comandaData) => {
 
 ipcMain.handle('close-comanda', async (event, payload) => {
   try {
-    const { comandaId, paymentMethod = 'dinheiro', changeFor } = payload
+    const { comandaId, paymentMethod = 'dinheiro', changeFor, payments } = payload
     const serverUrl = store.get('serverUrl')
     const apiPassword = store.get('apiPassword')
 
@@ -608,7 +621,7 @@ ipcMain.handle('close-comanda', async (event, payload) => {
       res = await fetch(postUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-api-password': apiPassword },
-        body: JSON.stringify({ comandaId, paymentMethod, changeFor }),
+        body: JSON.stringify({ comandaId, paymentMethod, changeFor, payments }),
       })
     } catch (e) {
       const rootUrl = serverUrl.replace(/\/api\/print.*$/i, '')
@@ -616,7 +629,7 @@ ipcMain.handle('close-comanda', async (event, payload) => {
       res = await fetch(postUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-api-password': apiPassword },
-        body: JSON.stringify({ comandaId, paymentMethod, changeFor }),
+        body: JSON.stringify({ comandaId, paymentMethod, changeFor, payments }),
       })
     }
 
@@ -626,7 +639,7 @@ ipcMain.handle('close-comanda', async (event, payload) => {
       res = await fetch(fallbackUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-api-password': apiPassword },
-        body: JSON.stringify({ comandaId, paymentMethod, changeFor }),
+        body: JSON.stringify({ comandaId, paymentMethod, changeFor, payments }),
       })
     }
 
@@ -913,21 +926,89 @@ ipcMain.handle('set-delivery-status', async (event, enabled) => {
 
     const data = await res.json()
     store.set('isDeliveryOpen', Boolean(data.enabled))
-    if (!data.enabled) {
-      store.set('localOrders', [])
-      if (data.lastClosedAt) {
-        store.set('delivery_last_closed_at', data.lastClosedAt)
-      }
-    }
 
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send('delivery-status-changed', {
         enabled: data.enabled,
-        lastClosedAt: data.lastClosedAt,
       })
       mainWindow.webContents.send('live-orders-updated', {})
     }
-    return { ok: true, enabled: data.enabled, lastClosedAt: data.lastClosedAt }
+    return { ok: true, enabled: data.enabled }
+  } catch (err) {
+    return { ok: false, error: err.message }
+  }
+})
+
+ipcMain.handle('get-house-status', async () => {
+  const isHouseOpen = store.get('isHouseOpen')
+  return { ok: true, enabled: isHouseOpen !== false }
+})
+
+ipcMain.handle('set-house-status', async (event, enabled) => {
+  try {
+    const serverUrl = store.get('serverUrl')
+    const apiPassword = store.get('apiPassword')
+    if (!serverUrl || !apiPassword) return { ok: false, error: 'Configurações incompletas' }
+
+    const rootUrl = serverUrl.replace(/\/api\/print.*$/i, '')
+    const url = `${rootUrl}/api/print/cashier?password=${encodeURIComponent(apiPassword)}`
+
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-api-password': apiPassword },
+      body: JSON.stringify({ action: 'toggle-house', houseEnabled: Boolean(enabled) }),
+    })
+
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}))
+      return { ok: false, error: errData.error || `Erro status ${res.status}` }
+    }
+
+    const data = await res.json()
+    store.set('isHouseOpen', Boolean(data.houseEnabled))
+
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('house-status-changed', {
+        enabled: data.houseEnabled,
+      })
+    }
+    return { ok: true, enabled: data.houseEnabled }
+  } catch (err) {
+    return { ok: false, error: err.message }
+  }
+})
+
+ipcMain.handle('close-cashier', async () => {
+  try {
+    const serverUrl = store.get('serverUrl')
+    const apiPassword = store.get('apiPassword')
+    if (!serverUrl || !apiPassword) return { ok: false, error: 'Configurações incompletas' }
+
+    const rootUrl = serverUrl.replace(/\/api\/print.*$/i, '')
+    const url = `${rootUrl}/api/print/cashier?password=${encodeURIComponent(apiPassword)}`
+
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-api-password': apiPassword },
+      body: JSON.stringify({ action: 'close-cashier' }),
+    })
+
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}))
+      return { ok: false, error: errData.error || `Erro status ${res.status}` }
+    }
+
+    const data = await res.json()
+    if (data.closedAt) {
+      store.set('cashier_last_closed_at', data.closedAt)
+    }
+    store.set('localOrders', [])
+
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('cashier-closed', { closedAt: data.closedAt })
+      mainWindow.webContents.send('live-orders-updated', {})
+    }
+    return { ok: true, closedAt: data.closedAt }
   } catch (err) {
     return { ok: false, error: err.message }
   }

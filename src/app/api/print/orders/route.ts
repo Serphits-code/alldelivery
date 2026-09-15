@@ -23,8 +23,9 @@ export async function GET(req: NextRequest) {
   const where: Record<string, unknown> = {}
   if (status) where.status = status
 
-  // Only show orders from the current delivery session
-  const lastClosedSetting = await prisma.setting.findUnique({ where: { key: 'delivery_last_closed_at' } })
+  // Only show orders from the current cashier session
+  const cashierClosed = await prisma.setting.findUnique({ where: { key: 'cashier_last_closed_at' } })
+  const lastClosedSetting = cashierClosed || await prisma.setting.findUnique({ where: { key: 'delivery_last_closed_at' } })
   if (lastClosedSetting?.value) {
     where.createdAt = { gte: new Date(lastClosedSetting.value) }
   }

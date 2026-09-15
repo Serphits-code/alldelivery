@@ -62,97 +62,73 @@ export async function POST(req: NextRequest) {
         status: 'em_rota',
         driverId: sessionDriverId,
       },
-      select: { id: true },
+      select: { id: true, createdAt: true },
+      orderBy: { createdAt: 'asc' }, // Ordem de tempo: pedidos feitos há mais tempo primeiro
     })
+
     const assignedIds = new Set(assignedOrders.map((order) => order.id))
     if (assignedIds.size !== requestedIds.length) {
       return NextResponse.json({ error: 'Otimize apenas pedidos que estão na sua bag' }, { status: 403 })
     }
 
-    // VROOM expects coordinates as [lng, lat]
-    const jobs = deliveries.map((d: { id: string; lat: number; lng: number }, i: number) => ({
-      id: i + 1,
-      description: d.id,
-      location: [d.lng, d.lat],
-    }))
-
-    const vehicles = [
-      {
-        id: 1,
-        profile: 'bike',
-        start: [driverLng, driverLat],
-        ...(depotLocation ? { end: [depotLocation[1], depotLocation[0]] } : {}),
-        steps: undefined as unknown,
-      },
-    ]
-
-    const vroomPayload = { jobs, vehicles }
-
-    let vroomData: { code?: number; routes?: unknown[]; error?: string } | null = null
-    try {
-      const vroomRes = await fetch(VROOM_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(vroomPayload),
-        signal: AbortSignal.timeout ? AbortSignal.timeout(5000) : undefined,
-      })
-      if (vroomRes.ok) {
-        vroomData = await vroomRes.json()
-      } else {
-        console.warn('[VROOM] HTTP error:', vroomRes.status)
-      }
-    } catch (vroomErr) {
-      console.warn('[VROOM] Unreachable:', vroomErr instanceof Error ? vroomErr.message : vroomErr)
-    }
-
-    if (!vroomData || vroomData.code !== 0) {
-      if (vroomData?.code !== undefined) {
-        console.warn('[VROOM] Engine error:', vroomData.error)
-      }
-      const result = await fallbackSort(driverLat, driverLng, deliveries, depotLocation)
-      await saveDriverActiveRoute(sessionDriverId, result)
-      return NextResponse.json(result)
-    }
-
-    // Extract the optimized order from VROOM response
-    const route = (vroomData.routes as Array<{
-      steps: Array<{ type: string; description: string; location: number[]; arrival: number; distance: number }>
-      distance: number; duration: number; service: number
-    }>)?.[0]
-    if (!route) {
-      const result = await fallbackSort(driverLat, driverLng, deliveries, depotLocation)
-      await saveDriverActiveRoute(sessionDriverId, result)
-      return NextResponse.json(result)
-    }
-
-    const optimizedSteps = route.steps
-      .filter((s) => s.type === 'job')
-      .map((s) => ({
-        orderId: s.description,
-        location: [s.location[1], s.location[0]] as [number, number], // back to [lat, lng]
-        arrival: s.arrival,
-        distance: s.distance,
-      }))
-
-    const orderedIds = optimizedSteps.map((s) => s.orderId)
-    const reversedSteps = [...route.steps].reverse()
-    const endStep = reversedSteps.find((step) => step.type === 'end')
-    const lastJobStep = reversedSteps.find((step) => step.type === 'job')
-    const returnToBase = depotLocation && endStep
-      ? {
-          configured: true,
-          location: [endStep.location[1], endStep.location[0]] as [number, number],
-          arrival: endStep.arrival,
-          distance: Math.max(0, endStep.distance - (lastJobStep?.distance ?? 0)),
-          duration: Math.max(0, endStep.arrival - (lastJobStep?.arrival ?? 0)),
+    const coordsMap = new Map<string, { id: string; lat: number; lng: number }>(
+      deliveries.map((d: { id: string; lat: number; lng: number }) => [d.id, d])
+    )
+    const sortedDeliveries = assignedOrders
+      .map((order) => {
+        const coord = coordsMap.get(order.id)
+        if (!coord) return null
+        return {
+          id: order.id,
+          lat: coord.lat,
+          lng: coord.lng,
+          createdAt: order.createdAt,
+          waitingMinutes: Math.max(0, Math.round((Date.now() - new Date(order.createdAt).getTime()) / 60000)),
         }
-      : { configured: false }
+      })
+      .filter((d): d is NonNullable<typeof d> => d !== null)
 
-    // Fetch actual road geometry from OSRM (server-side, no CORS issues)
+    const toRad = (d: number) => (d * Math.PI) / 180
+    const haversine = (lat1: number, lng1: number, lat2: number, lng2: number) => {
+      const R = 6371e3
+      const dLat = toRad(lat2 - lat1)
+      const dLng = toRad(lng2 - lng1)
+      const a =
+        Math.sin(dLat / 2) ** 2 +
+        Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
+    }
+
+    let previousLat = driverLat
+    let previousLng = driverLng
+    let cumulativeDistance = 0
+
+    const optimizedSteps = sortedDeliveries.map((d) => {
+      const segmentDistance = haversine(previousLat, previousLng, d.lat, d.lng)
+      cumulativeDistance += segmentDistance
+      previousLat = d.lat
+      previousLng = d.lng
+
+      return {
+        orderId: d.id,
+        location: [d.lat, d.lng] as [number, number],
+        arrival: 0,
+        distance: Math.round(cumulativeDistance),
+        waitingMinutes: d.waitingMinutes,
+      }
+    })
+
+    const orderedIds = sortedDeliveries.map((d) => d.id)
+
+    const returnDistance = depotLocation
+      ? Math.round(haversine(previousLat, previousLng, depotLocation[0], depotLocation[1]))
+      : 0
+
+    // Buscar geometria viária real no OSRM na ordem cronológica de pedidos
     const routeGeometry = await fetchOsrmGeometry(
       driverLat, driverLng,
       optimizedSteps.map((s) => s.location),
-      returnToBase.configured ? returnToBase.location : null
+      depotLocation
     )
 
     const result = {
@@ -161,93 +137,27 @@ export async function POST(req: NextRequest) {
       routeGeometry,
       depotLocation,
       summary: {
-        totalDistance: route.distance,
-        totalDuration: route.duration,
-        service: 'vroom',
-        returnToBase,
+        totalDistance: Math.round(cumulativeDistance + returnDistance),
+        totalDuration: 0,
+        service: 'time_priority_fifo',
+        returnToBase: depotLocation
+          ? {
+              configured: true,
+              location: depotLocation,
+              arrival: 0,
+              distance: returnDistance,
+              duration: 0,
+            }
+          : { configured: false },
       },
     }
 
     await saveDriverActiveRoute(sessionDriverId, result)
-
     return NextResponse.json(result)
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err)
     console.error('[optimize]', msg)
     return NextResponse.json({ error: msg }, { status: 500 })
-  }
-}
-
-/**
- * Fallback: sort deliveries by straight-line distance from driver (nearest first).
- */
-async function fallbackSort(
-  driverLat: number,
-  driverLng: number,
-  deliveries: { id: string; lat: number; lng: number }[],
-  depotLocation: [number, number] | null = null
-) {
-  const toRad = (d: number) => (d * Math.PI) / 180
-  const haversine = (lat1: number, lng1: number, lat2: number, lng2: number) => {
-    const R = 6371e3
-    const dLat = toRad(lat2 - lat1)
-    const dLng = toRad(lng2 - lng1)
-    const a =
-      Math.sin(dLat / 2) ** 2 +
-      Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2
-    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
-  }
-
-  const sorted = [...deliveries].sort(
-    (a, b) => haversine(driverLat, driverLng, a.lat, a.lng) - haversine(driverLat, driverLng, b.lat, b.lng)
-  )
-
-  let previousLat = driverLat
-  let previousLng = driverLng
-  let cumulativeDistance = 0
-  const steps = sorted.map((d) => {
-    const segmentDistance = haversine(previousLat, previousLng, d.lat, d.lng)
-    cumulativeDistance += segmentDistance
-    previousLat = d.lat
-    previousLng = d.lng
-
-    return {
-      orderId: d.id,
-      location: [d.lat, d.lng] as [number, number],
-      arrival: 0,
-      distance: Math.round(cumulativeDistance),
-    }
-  })
-
-  const returnDistance = depotLocation
-    ? Math.round(haversine(previousLat, previousLng, depotLocation[0], depotLocation[1]))
-    : 0
-
-  const routeGeometry = await fetchOsrmGeometry(
-    driverLat, driverLng,
-    steps.map((s) => s.location),
-    depotLocation
-  )
-
-  return {
-    orderedIds: sorted.map((d) => d.id),
-    steps,
-    routeGeometry,
-    depotLocation,
-    summary: {
-      totalDistance: Math.round(cumulativeDistance + returnDistance),
-      totalDuration: 0,
-      service: 'fallback',
-      returnToBase: depotLocation
-        ? {
-            configured: true,
-            location: depotLocation,
-            arrival: 0,
-            distance: returnDistance,
-            duration: 0,
-          }
-        : { configured: false },
-    },
   }
 }
 

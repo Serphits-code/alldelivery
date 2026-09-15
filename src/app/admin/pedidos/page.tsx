@@ -16,7 +16,7 @@ import {
 import { useRouter } from 'next/navigation'
 import { formatCurrency, formatDate, formatPhone, getOrderStatusLabel, getPaymentMethodLabel } from '@/lib/utils'
 import { formatOrderAddress } from '@/lib/order-address'
-import { Phone, MapPin, Clock, X, ToggleLeft, ToggleRight, AlertTriangle, Truck, PackageCheck, Hash, CheckCircle2 } from 'lucide-react'
+import { Phone, MapPin, Clock, X, ToggleLeft, ToggleRight, AlertTriangle, Truck, PackageCheck, Hash, CheckCircle2, Store, Lock } from 'lucide-react'
 import toast from 'react-hot-toast'
 
 interface OrderItem {
@@ -573,7 +573,9 @@ export default function OrdersKanbanPage() {
   const router = useRouter()
   const [orders, setOrders] = useState<Order[]>([])
   const [deliveryOpen, setDeliveryOpen] = useState(false)
-  const [showCloseModal, setShowCloseModal] = useState(false)
+  const [houseOpen, setHouseOpen] = useState(true)
+  const [showCashierModal, setShowCashierModal] = useState(false)
+  const [isClosingCashier, setIsClosingCashier] = useState(false)
 
   // Drag state
   const [draggingId,  setDraggingId]  = useState<string | null>(null)
@@ -590,14 +592,19 @@ export default function OrdersKanbanPage() {
 
   const fetchOrders = useCallback(async () => {
     try {
-      const [ordersRes, settingsRes] = await Promise.all([
+      const [ordersRes, settingsRes, houseRes] = await Promise.all([
         fetch('/api/admin/orders'),
         fetch('/api/admin/settings'),
+        fetch('/api/admin/settings/house'),
       ])
       if (ordersRes.ok) setOrders(await ordersRes.json())
       if (settingsRes.ok) {
         const settings = await settingsRes.json()
         setDeliveryOpen(settings.delivery_enabled === 'true')
+      }
+      if (houseRes.ok) {
+        const hData = await houseRes.json()
+        setHouseOpen(hData.enabled !== false)
       }
     } catch {}
   }, [])
@@ -641,45 +648,65 @@ export default function OrdersKanbanPage() {
     }
   }
 
-  const toggleDelivery = () => {
-    if (deliveryOpen) {
-      setShowCloseModal(true)
-    } else {
-      confirmOpenDelivery()
-    }
-  }
-
-  const confirmOpenDelivery = async () => {
+  const toggleDelivery = async () => {
+    const nextState = !deliveryOpen
     try {
       const res = await fetch('/api/admin/settings/delivery', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ enabled: true }),
+        body: JSON.stringify({ enabled: nextState }),
       })
       if (res.ok) {
-        setDeliveryOpen(true)
-        toast.success('Delivery aberto')
+        setDeliveryOpen(nextState)
+        toast.success(
+          nextState
+            ? 'Delivery aberto no site para novos pedidos'
+            : 'Delivery fechado no site (pedidos locais e comanda continuam normais)'
+        )
       }
     } catch {
       toast.error('Erro ao alterar status do delivery')
     }
   }
 
-  const confirmCloseDelivery = async () => {
+  const toggleHouse = async () => {
+    const nextState = !houseOpen
     try {
-      const res = await fetch('/api/admin/settings/delivery', {
+      const res = await fetch('/api/admin/settings/house', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ enabled: false }),
+        body: JSON.stringify({ enabled: nextState }),
       })
       if (res.ok) {
-        setDeliveryOpen(false)
-        setShowCloseModal(false)
-        toast.success('Delivery fechado')
+        setHouseOpen(nextState)
+        toast.success(
+          nextState
+            ? 'Casa aberta para atendimento presencial'
+            : 'Casa fechada para atendimento presencial'
+        )
+      }
+    } catch {
+      toast.error('Erro ao alterar status da casa')
+    }
+  }
+
+  const confirmCloseCashier = async () => {
+    setIsClosingCashier(true)
+    try {
+      const res = await fetch('/api/admin/cashier/close', {
+        method: 'POST',
+      })
+      if (res.ok) {
+        setShowCashierModal(false)
+        toast.success('Fechamento de caixa processado! Kanban limpo.')
         fetchOrders()
+      } else {
+        toast.error('Erro ao processar fechamento de caixa')
       }
     } catch {
-      toast.error('Erro ao alterar status do delivery')
+      toast.error('Erro ao processar fechamento de caixa')
+    } finally {
+      setIsClosingCashier(false)
     }
   }
 
@@ -766,26 +793,53 @@ export default function OrdersKanbanPage() {
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Pedidos</h1>
-        <button
-          onClick={toggleDelivery}
-          className={`flex items-center gap-2 px-4 py-2 rounded-lg font-medium text-sm transition-colors ${
-            deliveryOpen
-              ? 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400 hover:bg-green-200 dark:hover:bg-green-900/50'
-              : 'bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400 hover:bg-red-200 dark:hover:bg-red-900/50'
-          }`}
-        >
-          {deliveryOpen ? (
-            <>
-              <ToggleRight className="w-5 h-5" /> Delivery Aberto
-            </>
-          ) : (
-            <>
-              <ToggleLeft className="w-5 h-5" /> Delivery Fechado
-            </>
-          )}
-        </button>
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6">
+        <div>
+          <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Pedidos em Tempo Real</h1>
+          <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+            Acompanhe e gerencie pedidos de delivery, retiradas no balcão e comandas locais da casa
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Botão 1: Delivery Aberto/Fechado */}
+          <button
+            onClick={toggleDelivery}
+            className={`flex items-center gap-2 px-3.5 py-2 rounded-xl font-bold text-xs transition-all shadow-sm ${
+              deliveryOpen
+                ? 'bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-200 dark:hover:bg-emerald-900/50 border border-emerald-300 dark:border-emerald-800'
+                : 'bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400 hover:bg-red-200 dark:hover:bg-red-900/50 border border-red-300 dark:border-red-800'
+            }`}
+            title="Ligar ou desligar o recebimento de pedidos no site de delivery (não afeta pedidos locais)"
+          >
+            {deliveryOpen ? <ToggleRight className="w-4 h-4 text-emerald-600" /> : <ToggleLeft className="w-4 h-4 text-red-600" />}
+            <span>{deliveryOpen ? '🟢 Delivery Aberto' : '🔴 Delivery Fechado'}</span>
+          </button>
+
+          {/* Botão 2: Casa Aberta/Fechada */}
+          <button
+            onClick={toggleHouse}
+            className={`flex items-center gap-2 px-3.5 py-2 rounded-xl font-bold text-xs transition-all shadow-sm ${
+              houseOpen
+                ? 'bg-indigo-100 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-400 hover:bg-indigo-200 dark:hover:bg-indigo-900/50 border border-indigo-300 dark:border-indigo-800'
+                : 'bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 hover:bg-amber-200 dark:hover:bg-amber-900/50 border border-amber-300 dark:border-amber-800'
+            }`}
+            title="Controla o funcionamento do atendimento presencial da casa"
+          >
+            <Store className="w-4 h-4" />
+            <span>{houseOpen ? '🟢 Casa Aberta' : '🔴 Casa Fechada'}</span>
+          </button>
+
+          {/* Botão 3: Processar Fechamento de Caixa */}
+          <button
+            onClick={() => setShowCashierModal(true)}
+            className="flex items-center gap-2 px-3.5 py-2 rounded-xl font-bold text-xs transition-all bg-gray-900 hover:bg-black text-white dark:bg-gray-800 dark:hover:bg-gray-700 shadow-sm border border-gray-700 hover:border-gray-500 active:scale-95"
+            title="Encerra o caixa do turno, limpa o Kanban e consolida dados no Resumo Diário"
+          >
+            <Lock className="w-4 h-4 text-amber-400" />
+            <span>Processar Fechamento de Caixa</span>
+          </button>
+        </div>
       </div>
 
       {/* Kanban Board */}
@@ -866,41 +920,49 @@ export default function OrdersKanbanPage() {
         </div>
       </DndContext>
 
-      {/* Close Delivery Confirmation Modal */}
-      {showCloseModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-          <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-2xl w-full max-w-md p-6">
+      {/* Modal de Fechamento de Caixa */}
+      {showCashierModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+          <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-2xl w-full max-w-md p-6 border border-gray-200 dark:border-gray-800">
             <div className="flex items-center gap-3 mb-4">
               <div className="w-10 h-10 rounded-full bg-red-100 dark:bg-red-900/30 flex items-center justify-center flex-shrink-0">
                 <AlertTriangle className="w-5 h-5 text-red-600 dark:text-red-400" />
               </div>
-              <h2 className="text-lg font-bold text-gray-900 dark:text-white">Fechar Delivery?</h2>
+              <div>
+                <h2 className="text-lg font-bold text-gray-900 dark:text-white">Processar Fechamento de Caixa?</h2>
+                <p className="text-xs text-gray-500 dark:text-gray-400">Encerramento do turno e arquivamento das vendas</p>
+              </div>
             </div>
-            <p className="text-sm text-gray-600 dark:text-gray-400 mb-3">
-              Ao fechar o delivery, o site ficará indisponível para novos pedidos.
+            <p className="text-sm text-gray-600 dark:text-gray-300 mb-3">
+              Ao confirmar o fechamento de caixa, o turno atual será encerrado.
             </p>
             <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-xl p-3 mb-5">
-              <p className="text-sm font-medium text-amber-800 dark:text-amber-300 mb-1">As seguintes listas serão limpas:</p>
-              <ul className="text-sm text-amber-700 dark:text-amber-400 space-y-0.5 list-disc list-inside">
+              <p className="text-sm font-medium text-amber-800 dark:text-amber-300 mb-1">As seguintes listas ativas serão limpas do Kanban:</p>
+              <ul className="text-xs text-amber-700 dark:text-amber-400 space-y-1 list-disc list-inside">
                 <li>Novos Pedidos</li>
                 <li>Em Preparo</li>
                 <li>Em Rota</li>
                 <li>Balcão</li>
                 <li>Entregues</li>
               </ul>
+              <p className="text-xs text-emerald-700 dark:text-emerald-400 font-bold mt-2">
+                ✓ Todos os pedidos entregues e finalizados estarão no Resumo Diário.
+              </p>
             </div>
             <div className="flex gap-3">
               <button
-                onClick={() => setShowCloseModal(false)}
+                onClick={() => setShowCashierModal(false)}
                 className="flex-1 btn-secondary"
+                disabled={isClosingCashier}
               >
                 Cancelar
               </button>
               <button
-                onClick={confirmCloseDelivery}
-                className="flex-1 bg-red-600 hover:bg-red-700 text-white font-medium py-2 px-4 rounded-lg transition-colors"
+                onClick={confirmCloseCashier}
+                disabled={isClosingCashier}
+                className="flex-1 bg-red-600 hover:bg-red-700 text-white font-bold py-2.5 px-4 rounded-xl transition-colors text-xs shadow-md shadow-red-900/30"
               >
-                Confirmar Fechamento
+                {isClosingCashier ? 'Fechando...' : 'Confirmar Fechamento de Caixa'}
               </button>
             </div>
           </div>

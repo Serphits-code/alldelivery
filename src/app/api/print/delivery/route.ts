@@ -61,16 +61,6 @@ export async function POST(req: NextRequest) {
     create: { key: 'delivery_enabled', value: String(enabled) },
   })
 
-  let lastClosedAt: string | null = null
-  if (!enabled) {
-    lastClosedAt = new Date().toISOString()
-    await prisma.setting.upsert({
-      where: { key: 'delivery_last_closed_at' },
-      update: { value: lastClosedAt },
-      create: { key: 'delivery_last_closed_at', value: lastClosedAt },
-    })
-  }
-
   // If opening delivery, send webpush to subscribers
   if (enabled) {
     try {
@@ -108,8 +98,7 @@ export async function POST(req: NextRequest) {
   printSSEBus.publish({
     type: 'delivery_status_changed',
     enabled,
-    lastClosedAt,
   })
 
-  return NextResponse.json({ ok: true, enabled, lastClosedAt })
+  return NextResponse.json({ ok: true, enabled })
 }

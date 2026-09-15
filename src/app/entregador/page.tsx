@@ -582,9 +582,13 @@ export default function EntregadorPage() {
     )
   }
 
-  // ── Sort orders by optimization ──────────────────────────────────────────
-  const bagOrders = orders.filter((o) => o.driverId)
-  const availableOrders = orders.filter((o) => !o.driverId)
+  // ── Sort orders by optimization (FIFO - pedidos feitos há mais tempo primeiro) ──
+  const bagOrders = orders
+    .filter((o) => o.driverId)
+    .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
+  const availableOrders = orders
+    .filter((o) => !o.driverId)
+    .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
 
   const sortedBagOrders = optimizedIds.length > 0
     ? optimizedIds
@@ -900,6 +904,9 @@ export default function EntregadorPage() {
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="font-bold text-gray-900 dark:text-white">#{order.orderNumber}</span>
+                        <span className="text-xs bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-300 font-semibold rounded px-1.5 py-0.5">
+                          ⏱️ Há {Math.max(0, Math.floor((Date.now() - new Date(order.createdAt).getTime()) / 60000))} min
+                        </span>
                         <span className="text-xs bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 rounded px-1.5 py-0.5">{paymentLabel}</span>
                         <span className={`text-xs rounded px-1.5 py-0.5 ${isInBag ? 'bg-green-50 text-green-700 dark:bg-green-900/30 dark:text-green-300' : 'bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300'}`}>
                           {isInBag ? 'Minha bag' : 'Disponível'}

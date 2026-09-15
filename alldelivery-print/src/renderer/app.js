@@ -904,15 +904,18 @@ function createKanbanOrderCard(order) {
   }
 
   el.innerHTML = `
-    <!-- Top Header: ID e Badges -->
+    <!-- Top Header: ID, Cancelar e Badges -->
     <div class="flex items-center justify-between pb-2 border-b border-slate-800/80">
-      <span class="font-black text-white text-base font-mono">${orderNum}</span>
+      <div class="flex items-center gap-2">
+        <span class="font-black text-white text-base font-mono">${orderNum}</span>
+        <button type="button" class="w-5 h-5 rounded-full bg-red-500/10 hover:bg-red-500 text-red-400 hover:text-white flex items-center justify-center font-bold text-xs transition-colors btn-cancel-order" title="Cancelar Pedido">✕</button>
+      </div>
       <div class="flex items-center gap-1 flex-wrap justify-end">
         ${payBadgeHtml}
         ${typeBadgeHtml}
       </div>
     </div>
-
+ 
     <!-- Troco se aplicável -->
     ${changeInfoHtml}
 
@@ -971,6 +974,18 @@ function createKanbanOrderCard(order) {
       </div>
     </div>
   `
+
+  // Botão Cancelar Pedido
+  el.querySelector('.btn-cancel-order')?.addEventListener('click', async (e) => {
+    e.stopPropagation()
+    if (confirm(`Deseja realmente cancelar o pedido ${orderNum}?`)) {
+      const targetId = order.id || order.localId
+      if (targetId && window.api && window.api.updateOrderStatus) {
+        await window.api.updateOrderStatus(targetId, 'cancelado')
+        await loadLiveOrders()
+      }
+    }
+  })
 
   // Botão Reimprimir
   el.querySelector('.btn-reprint-order')?.addEventListener('click', async () => {
@@ -1679,9 +1694,10 @@ function renderComandasGrid() {
 }
 
 // ==========================================
-// CONTROLE DE DELIVERY (ABERTO / FECHADO)
+// CONTROLE DE DELIVERY, CASA E CAIXA
 // ==========================================
 let isDeliveryOpen = true
+let isHouseOpen = true
 
 async function loadDeliveryStatus() {
   try {
@@ -1703,40 +1719,107 @@ function updateDeliveryUI(enabled) {
   if (!btn || !txt) return
 
   if (isDeliveryOpen) {
-    btn.className = 'px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all shadow-md bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/30'
+    btn.className = 'px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all shadow-md bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/30'
     if (dot) dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse'
     txt.textContent = '🟢 Delivery Aberto'
   } else {
-    btn.className = 'px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all shadow-md bg-red-500/20 text-red-400 border border-red-500/30 hover:bg-red-500/30'
+    btn.className = 'px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all shadow-md bg-red-500/20 text-red-400 border border-red-500/30 hover:bg-red-500/30'
     if (dot) dot.className = 'w-2.5 h-2.5 rounded-full bg-red-400'
     txt.textContent = '🔴 Delivery Fechado'
   }
 }
 
-function openCloseDeliveryModal() {
-  const modal = document.getElementById('modalCloseDelivery')
+async function handleToggleDelivery() {
+  const btn = document.getElementById('btnToggleDelivery')
+  if (btn) btn.disabled = true
+  try {
+    const nextStatus = !isDeliveryOpen
+    const res = await window.api.setDeliveryStatus(nextStatus)
+    if (res && res.ok) {
+      updateDeliveryUI(nextStatus)
+      await loadLiveOrders()
+    } else {
+      alert(`⚠️ Erro ao alterar delivery: ${res?.error || 'Falha no servidor'}`)
+    }
+  } catch (err) {
+    alert('Erro: ' + err.message)
+  } finally {
+    if (btn) btn.disabled = false
+  }
+}
+
+async function loadHouseStatus() {
+  try {
+    if (!window.api?.getHouseStatus) return
+    const res = await window.api.getHouseStatus()
+    if (res && res.ok) {
+      updateHouseUI(res.enabled)
+    }
+  } catch (err) {
+    console.warn('Erro ao carregar status da casa:', err)
+  }
+}
+
+function updateHouseUI(enabled) {
+  isHouseOpen = Boolean(enabled)
+  const btn = document.getElementById('btnToggleHouse')
+  const dot = document.getElementById('dotToggleHouse')
+  const txt = document.getElementById('txtToggleHouse')
+  if (!btn || !txt) return
+
+  if (isHouseOpen) {
+    btn.className = 'px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all shadow-md bg-indigo-500/20 text-indigo-400 border border-indigo-500/30 hover:bg-indigo-500/30'
+    if (dot) dot.className = 'w-2.5 h-2.5 rounded-full bg-indigo-400'
+    txt.textContent = '🟢 Casa Aberta'
+  } else {
+    btn.className = 'px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all shadow-md bg-red-500/20 text-red-400 border border-red-500/30 hover:bg-red-500/30'
+    if (dot) dot.className = 'w-2.5 h-2.5 rounded-full bg-red-400'
+    txt.textContent = '🔴 Casa Fechada'
+  }
+}
+
+async function handleToggleHouse() {
+  const btn = document.getElementById('btnToggleHouse')
+  if (btn) btn.disabled = true
+  try {
+    const nextStatus = !isHouseOpen
+    const res = await window.api.setHouseStatus(nextStatus)
+    if (res && res.ok) {
+      updateHouseUI(nextStatus)
+    } else {
+      alert(`⚠️ Erro ao alterar status da casa: ${res?.error || 'Falha no servidor'}`)
+    }
+  } catch (err) {
+    alert('Erro: ' + err.message)
+  } finally {
+    if (btn) btn.disabled = false
+  }
+}
+
+function openCloseCashierModal() {
+  const modal = document.getElementById('modalCloseCashier')
   if (modal) modal.classList.remove('hidden')
 }
 
-function closeCloseDeliveryModal() {
-  const modal = document.getElementById('modalCloseDelivery')
+function closeCloseCashierModal() {
+  const modal = document.getElementById('modalCloseCashier')
   if (modal) modal.classList.add('hidden')
 }
 
-async function confirmCloseDeliveryFromModal() {
-  const btn = document.getElementById('btnConfirmCloseDelivery')
+async function confirmCloseCashierFromModal() {
+  const btn = document.getElementById('btnConfirmCloseCashier')
   if (btn) {
     btn.disabled = true
     btn.textContent = 'Fechando...'
   }
   try {
-    const res = await window.api.setDeliveryStatus(false)
+    const res = await window.api.closeCashier()
     if (res && res.ok) {
-      updateDeliveryUI(false)
-      closeCloseDeliveryModal()
+      closeCloseCashierModal()
+      alert('✅ Caixa fechado com sucesso! As listas ativas foram arquivadas no Resumo Diário.')
       await loadLiveOrders()
     } else {
-      alert(`⚠️ Erro ao fechar delivery: ${res?.error || 'Falha no servidor'}`)
+      alert(`⚠️ Erro ao fechar caixa: ${res?.error || 'Falha no servidor'}`)
     }
   } catch (err) {
     alert('Erro: ' + err.message)
@@ -1744,28 +1827,6 @@ async function confirmCloseDeliveryFromModal() {
     if (btn) {
       btn.disabled = false
       btn.textContent = 'Confirmar Fechamento'
-    }
-  }
-}
-
-async function handleToggleDelivery() {
-  if (isDeliveryOpen) {
-    openCloseDeliveryModal()
-  } else {
-    const btn = document.getElementById('btnToggleDelivery')
-    if (btn) btn.disabled = true
-    try {
-      const res = await window.api.setDeliveryStatus(true)
-      if (res && res.ok) {
-        updateDeliveryUI(true)
-        await loadLiveOrders()
-      } else {
-        alert(`⚠️ Erro ao abrir delivery: ${res?.error || 'Falha no servidor'}`)
-      }
-    } catch (err) {
-      alert('Erro: ' + err.message)
-    } finally {
-      if (btn) btn.disabled = false
     }
   }
 }
@@ -1780,6 +1841,7 @@ let comandaCatalogActiveCategoryId = null
 let comandaCatalogSearchTerm = ''
 let selectedComandaForCheckout = null
 let checkoutComandaPaymentMethod = 'dinheiro'
+let checkoutComandaPayments = []
 
 function handleComandaCardClick(comandaId) {
   showComandaDedicatedView(comandaId)
@@ -2626,54 +2688,203 @@ function openComandaCheckout(comandaId) {
   if (!comanda) return
   selectedComandaForCheckout = comanda
   checkoutComandaPaymentMethod = 'dinheiro'
+  checkoutComandaPayments = []
 
   const title = document.getElementById('comandaCheckoutTitle')
-  const totalEl = document.getElementById('comandaCheckoutTotal')
-  const summaryEl = document.getElementById('comandaCheckoutItemsSummary')
-  const trocoInput = document.getElementById('comandaInputTroco')
-  const trocoFeedback = document.getElementById('comandaTrocoFeedback')
-  const trocoContainer = document.getElementById('comandaTrocoContainer')
-
-  if (title) title.textContent = `💳 Fechar Mesa #${comanda.number}`
+  if (title) title.textContent = `💳 Pagamento da Mesa #${comanda.number}`
 
   const activeOrders = comanda.orders || []
-  const comandaTotal = activeOrders.reduce((s, o) => s + Number(o.total || 0), 0)
-  if (totalEl) totalEl.textContent = `R$ ${comandaTotal.toFixed(2).replace('.', ',')}`
-
-  if (trocoInput) trocoInput.value = ''
-  if (trocoFeedback) trocoFeedback.classList.add('hidden')
-  if (trocoContainer) trocoContainer.classList.remove('hidden')
-
-  const payBtns = document.querySelectorAll('.comanda-pay-btn')
-  payBtns.forEach((btn) => {
-    if (btn.getAttribute('data-method') === 'dinheiro') {
-      btn.className = 'comanda-pay-btn py-2.5 px-3 rounded-xl text-xs font-bold border transition bg-indigo-600 text-white border-indigo-500'
-    } else {
-      btn.className = 'comanda-pay-btn py-2.5 px-3 rounded-xl text-xs font-bold border transition bg-slate-950 border-slate-800 text-slate-300 hover:text-white'
-    }
-  })
-
+  const allItems = activeOrders.flatMap((o) => o.items || [])
+  const summaryEl = document.getElementById('comandaCheckoutItemsSummary')
   if (summaryEl) {
-    const allItems = activeOrders.flatMap((o) => o.items || [])
-    summaryEl.innerHTML = allItems
-      .map((it) => {
-        const itemSubtotal = Number(it.unitPrice || 0) * Number(it.quantity || 1)
-        return `
-          <div class="flex justify-between text-xs py-1 border-b border-slate-800/50">
-            <span class="text-slate-300">${it.quantity}x ${escapeHtml(it.product?.name || it.name || 'Item')}</span>
-            <span class="font-mono text-slate-300 font-bold">R$ ${itemSubtotal.toFixed(2).replace('.', ',')}</span>
-          </div>
-        `
-      })
-      .join('')
+    if (allItems.length === 0) {
+      summaryEl.innerHTML = '<div class="text-slate-500 text-xs text-center py-1">Nenhum item lançado</div>'
+    } else {
+      summaryEl.innerHTML = allItems
+        .map((it) => {
+          const itemSubtotal = Number(it.unitPrice || 0) * Number(it.quantity || 1)
+          return `
+            <div class="flex justify-between text-xs py-1 border-b border-slate-800/50">
+              <span class="text-slate-300">${it.quantity}x ${escapeHtml(it.product?.name || it.name || 'Item')}</span>
+              <span class="font-mono text-slate-300 font-bold">R$ ${itemSubtotal.toFixed(2).replace('.', ',')}</span>
+            </div>
+          `
+        })
+        .join('')
+    }
   }
+
+  updateComandaCheckoutUI()
 
   const modal = document.getElementById('modalComandaCheckout')
   if (modal) modal.classList.remove('hidden')
 }
 
+function updateComandaCheckoutUI() {
+  if (!selectedComandaForCheckout) return
+  const activeOrders = selectedComandaForCheckout.orders || []
+  const comandaTotal = activeOrders.reduce((s, o) => s + Number(o.total || 0), 0)
+  const totalPaid = checkoutComandaPayments.reduce((s, p) => s + Number(p.amount || 0), 0)
+  const remaining = Math.max(0, Number((comandaTotal - totalPaid).toFixed(2)))
+
+  const totalEl = document.getElementById('comandaCheckoutTotal')
+  const paidEl = document.getElementById('comandaCheckoutPaid')
+  const remainingEl = document.getElementById('comandaCheckoutRemaining')
+  const remainingBox = document.getElementById('comandaRemainingBox')
+  const inputAmount = document.getElementById('comandaInputAmountToPay')
+  const inputCashGiven = document.getElementById('comandaInputCashGiven')
+  const trocoVal = document.getElementById('comandaTrocoValue')
+  const cashFieldsContainer = document.getElementById('comandaCashFieldsContainer')
+  const btnConfirm = document.getElementById('btnConfirmComandaCheckout')
+
+  if (totalEl) totalEl.textContent = `R$ ${comandaTotal.toFixed(2).replace('.', ',')}`
+  if (paidEl) paidEl.textContent = `R$ ${totalPaid.toFixed(2).replace('.', ',')}`
+  if (remainingEl) remainingEl.textContent = `R$ ${remaining.toFixed(2).replace('.', ',')}`
+
+  if (remainingBox) {
+    if (remaining <= 0.001) {
+      remainingBox.className = 'bg-emerald-950/40 p-3 rounded-xl border border-emerald-500/30 text-center'
+      if (remainingEl) remainingEl.className = 'text-base font-black text-emerald-400 font-mono'
+    } else {
+      remainingBox.className = 'bg-amber-950/40 p-3 rounded-xl border border-amber-500/30 text-center'
+      if (remainingEl) remainingEl.className = 'text-base font-black text-amber-400 font-mono'
+    }
+  }
+
+  // Seletor de botões de método
+  const payBtns = document.querySelectorAll('.comanda-pay-btn')
+  payBtns.forEach((btn) => {
+    if (btn.getAttribute('data-method') === checkoutComandaPaymentMethod) {
+      btn.className = 'comanda-pay-btn py-2 px-2 rounded-xl text-xs font-bold border transition bg-indigo-600 text-white border-indigo-500 flex flex-col items-center gap-0.5 shadow-sm'
+    } else {
+      btn.className = 'comanda-pay-btn py-2 px-2 rounded-xl text-xs font-bold border transition bg-slate-900 border-slate-800 text-slate-300 hover:text-white flex flex-col items-center gap-0.5'
+    }
+  })
+
+  // Mostrar campos de troco apenas para dinheiro
+  if (cashFieldsContainer) {
+    cashFieldsContainer.classList.toggle('hidden', checkoutComandaPaymentMethod !== 'dinheiro')
+  }
+
+  // Pre-popular input com o saldo restante
+  if (inputAmount) {
+    inputAmount.value = remaining > 0 ? remaining.toFixed(2) : ''
+  }
+  if (inputCashGiven) {
+    inputCashGiven.value = ''
+  }
+  if (trocoVal) {
+    trocoVal.textContent = 'R$ 0,00'
+  }
+
+  renderComandaPaymentsList()
+
+  // Habilitar botão apenas quando o saldo restante estiver zerado
+  if (btnConfirm) {
+    btnConfirm.disabled = !(remaining <= 0.001 && (checkoutComandaPayments.length > 0 || comandaTotal === 0))
+  }
+}
+
+function renderComandaPaymentsList() {
+  const listEl = document.getElementById('comandaPaymentsList')
+  if (!listEl) return
+
+  if (checkoutComandaPayments.length === 0) {
+    listEl.innerHTML = '<div class="text-slate-500 text-xs py-2 italic text-center">Nenhum pagamento adicionado ainda</div>'
+    return
+  }
+
+  const methodIcons = {
+    dinheiro: '💵 Dinheiro',
+    pix: '📱 PIX',
+    cartao_debito: '💳 Débito',
+    cartao_credito: '💳 Crédito',
+  }
+
+  listEl.innerHTML = checkoutComandaPayments
+    .map((p, idx) => {
+      let trocoHtml = ''
+      if (p.changeFor && p.changeFor > 0) {
+        trocoHtml = `<span class="text-amber-300 font-mono text-[11px] block">(Recebido: R$ ${p.cashGiven.toFixed(2).replace('.', ',')} | Troco: R$ ${p.changeFor.toFixed(2).replace('.', ',')})</span>`
+      }
+      return `
+        <div class="flex items-center justify-between bg-slate-900 px-3 py-2 rounded-xl border border-slate-800 text-xs">
+          <div>
+            <span class="font-bold text-white">${methodIcons[p.method] || p.method}</span>
+            ${trocoHtml}
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="font-black text-emerald-400 font-mono text-sm">R$ ${p.amount.toFixed(2).replace('.', ',')}</span>
+            <button type="button" class="w-5 h-5 rounded-full bg-red-500/20 text-red-400 hover:bg-red-500 hover:text-white flex items-center justify-center text-xs font-bold transition btn-remove-payment" data-index="${idx}" title="Remover">
+              ✕
+            </button>
+          </div>
+        </div>
+      `
+    })
+    .join('')
+
+  listEl.querySelectorAll('.btn-remove-payment').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const idx = Number(btn.getAttribute('data-index'))
+      checkoutComandaPayments.splice(idx, 1)
+      updateComandaCheckoutUI()
+    })
+  })
+}
+
+function handleAddComandaPayment() {
+  if (!selectedComandaForCheckout) return
+  const activeOrders = selectedComandaForCheckout.orders || []
+  const comandaTotal = activeOrders.reduce((s, o) => s + Number(o.total || 0), 0)
+  const totalPaid = checkoutComandaPayments.reduce((s, p) => s + Number(p.amount || 0), 0)
+  const remaining = Math.max(0, Number((comandaTotal - totalPaid).toFixed(2)))
+
+  const inputAmount = document.getElementById('comandaInputAmountToPay')
+  const inputCashGiven = document.getElementById('comandaInputCashGiven')
+  const amount = parseFloat(inputAmount?.value || '0')
+
+  if (!amount || amount <= 0) {
+    alert('⚠️ Informe um valor válido para abater!')
+    return
+  }
+
+  if (amount > remaining + 0.01) {
+    alert(`⚠️ O valor informado (R$ ${amount.toFixed(2).replace('.', ',')}) ultrapassa o saldo restante (R$ ${remaining.toFixed(2).replace('.', ',')})!`)
+    return
+  }
+
+  let cashGiven = null
+  let changeFor = null
+
+  if (checkoutComandaPaymentMethod === 'dinheiro') {
+    const cashVal = parseFloat(inputCashGiven?.value || '0')
+    if (cashVal > 0) {
+      if (cashVal < amount) {
+        alert('⚠️ O valor entregue pelo cliente não pode ser menor que o valor a abater!')
+        return
+      }
+      cashGiven = cashVal
+      if (cashVal > amount) {
+        changeFor = Number((cashVal - amount).toFixed(2))
+      }
+    }
+  }
+
+  checkoutComandaPayments.push({
+    id: Date.now(),
+    method: checkoutComandaPaymentMethod,
+    amount: Number(amount.toFixed(2)),
+    cashGiven,
+    changeFor,
+  })
+
+  updateComandaCheckoutUI()
+}
+
 function closeComandaCheckoutModal() {
   selectedComandaForCheckout = null
+  checkoutComandaPayments = []
   const modal = document.getElementById('modalComandaCheckout')
   if (modal) modal.classList.add('hidden')
 }
@@ -2683,18 +2894,12 @@ async function handleConfirmComandaCheckout() {
 
   const activeOrders = selectedComandaForCheckout.orders || []
   const comandaTotal = activeOrders.reduce((s, o) => s + Number(o.total || 0), 0)
+  const totalPaid = checkoutComandaPayments.reduce((s, p) => s + Number(p.amount || 0), 0)
+  const remaining = Math.max(0, Number((comandaTotal - totalPaid).toFixed(2)))
 
-  let changeFor = null
-  if (checkoutComandaPaymentMethod === 'dinheiro') {
-    const trocoInput = document.getElementById('comandaInputTroco')
-    const changeVal = parseFloat(trocoInput?.value || '0')
-    if (trocoInput?.value && changeVal < comandaTotal) {
-      alert('⚠️ O valor para troco deve ser maior que o total da mesa')
-      return
-    }
-    if (changeVal > comandaTotal) {
-      changeFor = changeVal
-    }
+  if (remaining > 0.001) {
+    alert(`⚠️ Ainda resta um saldo de R$ ${remaining.toFixed(2).replace('.', ',')} a pagar!`)
+    return
   }
 
   const wantPrint = confirm('Deseja imprimir a conferência / cupom da comanda?')
@@ -2715,8 +2920,9 @@ async function handleConfirmComandaCheckout() {
   try {
     const res = await window.api.closeComanda({
       comandaId: selectedComandaForCheckout.id,
-      paymentMethod: checkoutComandaPaymentMethod,
-      changeFor,
+      paymentMethod: checkoutComandaPayments[0]?.method || 'dinheiro',
+      changeFor: checkoutComandaPayments[0]?.changeFor || null,
+      payments: checkoutComandaPayments,
     })
 
     if (res && res.ok) {
@@ -2736,7 +2942,7 @@ async function handleConfirmComandaCheckout() {
   } finally {
     if (btnConfirm) {
       btnConfirm.disabled = false
-      btnConfirm.textContent = '✓ Confirmar e Fechar'
+      btnConfirm.textContent = '✓ Finalizar e Liberar Mesa'
     }
   }
 }
@@ -2854,47 +3060,40 @@ function initComandas() {
   document.getElementById('btnCloseComandaCheckout')?.addEventListener('click', closeComandaCheckoutModal)
   document.getElementById('btnCancelComandaCheckout')?.addEventListener('click', closeComandaCheckoutModal)
   document.getElementById('btnConfirmComandaCheckout')?.addEventListener('click', handleConfirmComandaCheckout)
+  document.getElementById('btnAddComandaPayment')?.addEventListener('click', handleAddComandaPayment)
 
   const payBtns = document.querySelectorAll('.comanda-pay-btn')
-  const trocoContainer = document.getElementById('comandaTrocoContainer')
   payBtns.forEach((btn) => {
     btn.addEventListener('click', () => {
       checkoutComandaPaymentMethod = btn.getAttribute('data-method')
-      payBtns.forEach((b) => {
-        b.className = 'comanda-pay-btn py-2.5 px-3 rounded-xl text-xs font-bold border transition bg-slate-950 border-slate-800 text-slate-300 hover:text-white'
-      })
-      btn.className = 'comanda-pay-btn py-2.5 px-3 rounded-xl text-xs font-bold border transition bg-indigo-600 text-white border-indigo-500'
-
-      if (checkoutComandaPaymentMethod === 'dinheiro') {
-        if (trocoContainer) trocoContainer.classList.remove('hidden')
-      } else {
-        if (trocoContainer) trocoContainer.classList.add('hidden')
-      }
+      updateComandaCheckoutUI()
     })
   })
 
-  const trocoInput = document.getElementById('comandaInputTroco')
-  const trocoFeedback = document.getElementById('comandaTrocoFeedback')
-  const trocoValue = document.getElementById('comandaTrocoValue')
-  if (trocoInput) {
-    trocoInput.addEventListener('input', (e) => {
-      if (!selectedComandaForCheckout) return
-      const total = (selectedComandaForCheckout.orders || []).reduce((s, o) => s + Number(o.total || 0), 0)
-      const changeVal = parseFloat(e.target.value || '0')
-
-      if (changeVal > total) {
-        if (trocoFeedback) trocoFeedback.classList.remove('hidden')
-        if (trocoValue) trocoValue.textContent = `R$ ${(changeVal - total).toFixed(2).replace('.', ',')}`
-      } else {
-        if (trocoFeedback) trocoFeedback.classList.add('hidden')
-      }
-    })
+  const calcTroco = () => {
+    const inputAmount = document.getElementById('comandaInputAmountToPay')
+    const inputCashGiven = document.getElementById('comandaInputCashGiven')
+    const trocoVal = document.getElementById('comandaTrocoValue')
+    const amt = parseFloat(inputAmount?.value || '0')
+    const cash = parseFloat(inputCashGiven?.value || '0')
+    if (cash > amt) {
+      if (trocoVal) trocoVal.textContent = `R$ ${(cash - amt).toFixed(2).replace('.', ',')}`
+    } else {
+      if (trocoVal) trocoVal.textContent = 'R$ 0,00'
+    }
   }
+  document.getElementById('comandaInputAmountToPay')?.addEventListener('input', calcTroco)
+  document.getElementById('comandaInputCashGiven')?.addEventListener('input', calcTroco)
 
+  // Botões do Topo: Delivery, Casa e Caixa
   document.getElementById('btnToggleDelivery')?.addEventListener('click', handleToggleDelivery)
-  document.getElementById('btnCancelCloseDelivery')?.addEventListener('click', closeCloseDeliveryModal)
-  document.getElementById('btnConfirmCloseDelivery')?.addEventListener('click', confirmCloseDeliveryFromModal)
+  document.getElementById('btnToggleHouse')?.addEventListener('click', handleToggleHouse)
+  document.getElementById('btnCloseCashier')?.addEventListener('click', openCloseCashierModal)
+  document.getElementById('btnCancelCloseCashier')?.addEventListener('click', closeCloseCashierModal)
+  document.getElementById('btnConfirmCloseCashier')?.addEventListener('click', confirmCloseCashierFromModal)
+
   loadDeliveryStatus()
+  loadHouseStatus()
 
   if (window.api?.onDeliveryStatusChanged) {
     window.api.onDeliveryStatusChanged((data) => {
@@ -2902,6 +3101,18 @@ function initComandas() {
         updateDeliveryUI(data.enabled)
         loadLiveOrders()
       }
+    })
+  }
+  if (window.api?.onHouseStatusChanged) {
+    window.api.onHouseStatusChanged((data) => {
+      if (data && typeof data.enabled !== 'undefined') {
+        updateHouseUI(data.enabled)
+      }
+    })
+  }
+  if (window.api?.onCashierClosed) {
+    window.api.onCashierClosed(() => {
+      loadLiveOrders()
     })
   }
 }

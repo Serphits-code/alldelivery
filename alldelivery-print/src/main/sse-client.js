@@ -110,6 +110,29 @@ class SSEClient {
         }
       })
 
+      this.es.addEventListener('house_status_changed', (e) => {
+        try {
+          const data = JSON.parse(e.data)
+          if (this.eventEmitter) {
+            this.eventEmitter('house-status-changed', data)
+          }
+        } catch (err) {
+          console.error('[SSEClient] Erro ao processar evento house_status_changed:', err)
+        }
+      })
+
+      this.es.addEventListener('cashier_closed', (e) => {
+        try {
+          const data = JSON.parse(e.data)
+          if (this.eventEmitter) {
+            this.eventEmitter('cashier-closed', data)
+            this.eventEmitter('live-orders-updated', {})
+          }
+        } catch (err) {
+          console.error('[SSEClient] Erro ao processar evento cashier_closed:', err)
+        }
+      })
+
 
       this.es.addEventListener('ping', () => {
         this._updateStatus(true, 'Heartbeat recebido')

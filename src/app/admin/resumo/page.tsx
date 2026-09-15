@@ -32,6 +32,8 @@ interface OrderSummary {
   subtotal: number
   deliveryFee: number
   total: number
+  comandaId?: string | null
+  comanda?: { id: string; number: number } | null
   driver: { id: string; name: string } | null
   preparedAt: string | null
   sentAt: string | null
@@ -50,6 +52,11 @@ export default function DailySummaryPage() {
   const [date, setDate] = useState(() => getLocalDateString())
   const [orders, setOrders] = useState<OrderSummary[]>([])
   const [totalDay, setTotalDay] = useState(0)
+  const [totalDeliveryFees, setTotalDeliveryFees] = useState(0)
+  const [totalDeliveries, setTotalDeliveries] = useState(0)
+  const [paymentBreakdown, setPaymentBreakdown] = useState<Record<string, { count: number; total: number }>>({})
+  const [channelBreakdown, setChannelBreakdown] = useState<Record<string, { count: number; total: number }>>({})
+  const [selectedChannel, setSelectedChannel] = useState<'all' | 'delivery' | 'comanda' | 'rapido'>('all')
   const [stalledAlert, setStalledAlert] = useState<StalledDeliveryAlert | null>(null)
   const [loading, setLoading] = useState(false)
   const [expandedId, setExpandedId] = useState<string | null>(null)
@@ -63,6 +70,10 @@ export default function DailySummaryPage() {
         const data = await res.json()
         setOrders(data.orders || [])
         setTotalDay(data.total || 0)
+        setTotalDeliveryFees(data.totalDeliveryFees || 0)
+        setTotalDeliveries(data.totalDeliveries || 0)
+        setPaymentBreakdown(data.paymentBreakdown || {})
+        setChannelBreakdown(data.channelBreakdown || {})
         setStalledAlert(data.stalledDeliveryAlert || null)
       }
     } catch {} finally { setLoading(false) }
@@ -235,10 +246,10 @@ export default function DailySummaryPage() {
 
       {orders.length > 0 && (
         <>
-          {/* Totals */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5">
+          {/* Totals Principais */}
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
             <div className="card text-center">
-              <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">Total</p>
+              <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">Total Geral</p>
               <p className="text-xl font-bold text-primary-600">{formatCurrency(totalDay)}</p>
             </div>
             <div className="card text-center">
@@ -251,30 +262,181 @@ export default function DailySummaryPage() {
             </div>
             <div className="card text-center">
               <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">Média/Pedido</p>
-              <p className="text-xl font-bold text-gray-900 dark:text-white">{formatCurrency(totalDay / orders.length)}</p>
+              <p className="text-xl font-bold text-gray-900 dark:text-white">{formatCurrency(orders.length > 0 ? totalDay / orders.length : 0)}</p>
             </div>
           </div>
 
+          {/* Discriminação por Formas de Pagamento e Taxas */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mb-6">
+            <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-3.5 text-center">
+              <div className="flex items-center justify-center gap-1.5 text-xs font-bold text-amber-500 uppercase tracking-wider mb-1">
+                <span>💵</span> Dinheiro
+              </div>
+              <p className="text-lg font-black text-amber-400 font-mono">
+                {formatCurrency(paymentBreakdown['dinheiro']?.total || 0)}
+              </p>
+              <span className="text-[11px] text-gray-400 font-medium">
+                {paymentBreakdown['dinheiro']?.count || 0} pedido{paymentBreakdown['dinheiro']?.count !== 1 ? 's' : ''}
+              </span>
+            </div>
+
+            <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-3.5 text-center">
+              <div className="flex items-center justify-center gap-1.5 text-xs font-bold text-emerald-500 uppercase tracking-wider mb-1">
+                <span>📱</span> PIX
+              </div>
+              <p className="text-lg font-black text-emerald-400 font-mono">
+                {formatCurrency(paymentBreakdown['pix']?.total || 0)}
+              </p>
+              <span className="text-[11px] text-gray-400 font-medium">
+                {paymentBreakdown['pix']?.count || 0} pedido{paymentBreakdown['pix']?.count !== 1 ? 's' : ''}
+              </span>
+            </div>
+
+            <div className="rounded-xl border border-blue-500/20 bg-blue-500/5 p-3.5 text-center">
+              <div className="flex items-center justify-center gap-1.5 text-xs font-bold text-blue-400 uppercase tracking-wider mb-1">
+                <span>💳</span> Débito
+              </div>
+              <p className="text-lg font-black text-blue-400 font-mono">
+                {formatCurrency(paymentBreakdown['cartao_debito']?.total || 0)}
+              </p>
+              <span className="text-[11px] text-gray-400 font-medium">
+                {paymentBreakdown['cartao_debito']?.count || 0} pedido{paymentBreakdown['cartao_debito']?.count !== 1 ? 's' : ''}
+              </span>
+            </div>
+
+            <div className="rounded-xl border border-indigo-500/20 bg-indigo-500/5 p-3.5 text-center">
+              <div className="flex items-center justify-center gap-1.5 text-xs font-bold text-indigo-400 uppercase tracking-wider mb-1">
+                <span>💳</span> Crédito
+              </div>
+              <p className="text-lg font-black text-indigo-400 font-mono">
+                {formatCurrency(paymentBreakdown['cartao_credito']?.total || 0)}
+              </p>
+              <span className="text-[11px] text-gray-400 font-medium">
+                {paymentBreakdown['cartao_credito']?.count || 0} pedido{paymentBreakdown['cartao_credito']?.count !== 1 ? 's' : ''}
+              </span>
+            </div>
+
+            <div className="rounded-xl border border-purple-500/20 bg-purple-500/5 p-3.5 text-center col-span-2 sm:col-span-1">
+              <div className="flex items-center justify-center gap-1.5 text-xs font-bold text-purple-400 uppercase tracking-wider mb-1">
+                <span>🛵</span> Taxas Entrega
+              </div>
+              <p className="text-lg font-black text-purple-400 font-mono">
+                {formatCurrency(totalDeliveryFees)}
+              </p>
+              <span className="text-[11px] text-gray-400 font-medium">
+                {totalDeliveries} entrega{totalDeliveries !== 1 ? 's' : ''}
+              </span>
+            </div>
+          </div>
+
+          {/* Filtro por Canal de Venda */}
+          <div className="flex items-center gap-2 overflow-x-auto pb-2 mb-4">
+            <button
+              onClick={() => setSelectedChannel('all')}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${
+                selectedChannel === 'all'
+                  ? 'bg-primary-600 text-white shadow-md'
+                  : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700'
+              }`}
+            >
+              Todos ({orders.length})
+            </button>
+            <button
+              onClick={() => setSelectedChannel('delivery')}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${
+                selectedChannel === 'delivery'
+                  ? 'bg-indigo-600 text-white shadow-md'
+                  : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700'
+              }`}
+            >
+              <span>🛵</span> Delivery ({orders.filter(o => o.type === 'delivery').length})
+            </button>
+            <button
+              onClick={() => setSelectedChannel('comanda')}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${
+                selectedChannel === 'comanda'
+                  ? 'bg-purple-600 text-white shadow-md'
+                  : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700'
+              }`}
+            >
+              <span>🍽️</span> Mesas / Comandas ({orders.filter(o => o.comandaId || o.comanda || o.customerName?.toLowerCase().includes('mesa')).length})
+            </button>
+            <button
+              onClick={() => setSelectedChannel('rapido')}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${
+                selectedChannel === 'rapido'
+                  ? 'bg-amber-600 text-white shadow-md'
+                  : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700'
+              }`}
+            >
+              <span>⚡</span> Balcão / Rápido ({orders.filter(o => o.type !== 'delivery' && !o.comandaId && !o.comanda && !o.customerName?.toLowerCase().includes('mesa')).length})
+            </button>
+          </div>
+
           <div className="space-y-3">
-            {orders.map((order) => {
-              const expanded = expandedId === order.id
-              const mins = deliveryMinutes(order)
-              return (
-                <div
-                  key={order.id}
-                  className="card cursor-pointer hover:border-primary-300 dark:hover:border-primary-700 transition-colors"
-                  onClick={() => setExpandedId(expanded ? null : order.id)}
-                >
-                  {/* Header row */}
-                  <div className="flex items-start justify-between">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-bold text-gray-900 dark:text-white">#{order.orderNumber}</span>
-                      <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${statusColor(order.status)}`}>
-                        {getOrderStatusLabel(order.status)}
-                      </span>
+            {orders
+              .filter((o) => {
+                if (selectedChannel === 'all') return true
+                const isDelivery = o.type === 'delivery'
+                const isComanda = Boolean(o.comandaId || o.comanda || o.customerName?.toLowerCase().includes('mesa'))
+                if (selectedChannel === 'delivery') return isDelivery
+                if (selectedChannel === 'comanda') return isComanda
+                if (selectedChannel === 'rapido') return !isDelivery && !isComanda
+                return true
+              })
+              .map((order) => {
+                const expanded = expandedId === order.id
+                const mins = deliveryMinutes(order)
+                const isComandaOrder = Boolean(order.comandaId || order.comanda || order.customerName?.toLowerCase().includes('mesa'))
+                const comandaNum = order.comanda?.number || (order.customerName.match(/#(\d+)/)?.[1]) || null
+
+                return (
+                  <div
+                    key={order.id}
+                    className="card cursor-pointer hover:border-primary-300 dark:hover:border-primary-700 transition-colors"
+                    onClick={() => setExpandedId(expanded ? null : order.id)}
+                  >
+                    {/* Header row */}
+                    <div className="flex items-start justify-between">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-bold text-gray-900 dark:text-white">#{order.orderNumber}</span>
+                        <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${statusColor(order.status)}`}>
+                          {getOrderStatusLabel(order.status)}
+                        </span>
+
+                        {/* Canal Badge */}
+                        {order.type === 'delivery' ? (
+                          <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
+                            🛵 Delivery
+                          </span>
+                        ) : order.type === 'retirada' ? (
+                          <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-orange-500/10 text-orange-400 border border-orange-500/20">
+                            📦 Retirada
+                          </span>
+                        ) : isComandaOrder ? (
+                          <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-purple-500/10 text-purple-400 border border-purple-500/20">
+                            🍽️ Mesa {comandaNum ? `#${comandaNum}` : ''}
+                          </span>
+                        ) : (
+                          <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-amber-500/10 text-amber-400 border border-amber-500/20">
+                            ⚡ Balcão
+                          </span>
+                        )}
+
+                        {/* Forma de Pagamento Badge */}
+                        <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300">
+                          {order.paymentMethod === 'pix' ? '📱 PIX' : order.paymentMethod === 'dinheiro' ? '💵 Dinheiro' : order.paymentMethod === 'cartao_debito' ? '💳 Débito' : '💳 Crédito'}
+                        </span>
+
+                        {/* Taxa de Entrega Badge */}
+                        {order.type === 'delivery' && order.deliveryFee > 0 && (
+                          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-sky-500/10 text-sky-400 border border-sky-500/20">
+                            Taxa: {formatCurrency(order.deliveryFee)}
+                          </span>
+                        )}
+                      </div>
+                      <span className="font-bold text-primary-600 text-lg">{formatCurrency(order.total)}</span>
                     </div>
-                    <span className="font-bold text-primary-600 text-lg">{formatCurrency(order.total)}</span>
-                  </div>
 
                   {/* Customer */}
                   <div className="mt-2 space-y-1">

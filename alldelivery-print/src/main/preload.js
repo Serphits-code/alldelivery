@@ -39,11 +39,26 @@ contextBridge.exposeInMainWorld('api', {
   getDeliveryStatus: () => ipcRenderer.invoke('get-delivery-status'),
   setDeliveryStatus: (enabled) => ipcRenderer.invoke('set-delivery-status', enabled),
 
+  // Controle de Casa Aberta / Fechada e Fechamento de Caixa
+  getHouseStatus: () => ipcRenderer.invoke('get-house-status'),
+  setHouseStatus: (enabled) => ipcRenderer.invoke('set-house-status', enabled),
+  closeCashier: () => ipcRenderer.invoke('close-cashier'),
+
   // Listeners
   onDeliveryStatusChanged: (callback) => {
     const sub = (event, data) => callback(data)
     ipcRenderer.on('delivery-status-changed', sub)
     return () => ipcRenderer.removeListener('delivery-status-changed', sub)
+  },
+  onHouseStatusChanged: (callback) => {
+    const sub = (event, data) => callback(data)
+    ipcRenderer.on('house-status-changed', sub)
+    return () => ipcRenderer.removeListener('house-status-changed', sub)
+  },
+  onCashierClosed: (callback) => {
+    const sub = (event, data) => callback(data)
+    ipcRenderer.on('cashier-closed', sub)
+    return () => ipcRenderer.removeListener('cashier-closed', sub)
   },
   onPrintLogAdded: (callback) => {
     const sub = (event, data) => callback(data)

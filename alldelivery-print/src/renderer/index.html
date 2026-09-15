@@ -118,13 +118,27 @@
             Acompanhe os pedidos que entram pela nuvem (VPS) e os pedidos lançados localmente pelos garçons ou balcão.
           </p>
         </div>
-        <div class="flex items-center gap-2.5">
-          <button id="btnToggleDelivery" class="px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all shadow-md bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/30" title="Clique para abrir ou fechar o delivery">
+        <div class="flex flex-wrap items-center gap-2">
+          <!-- Botão 1: Delivery Aberto/Fechado -->
+          <button id="btnToggleDelivery" class="px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all shadow-md bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/30" title="Clique para abrir ou fechar pedidos online de delivery">
             <span id="dotToggleDelivery" class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
             <span id="txtToggleDelivery">🟢 Delivery Aberto</span>
           </button>
+
+          <!-- Botão 2: Casa Aberta/Fechada -->
+          <button id="btnToggleHouse" class="px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all shadow-md bg-indigo-500/20 text-indigo-400 border border-indigo-500/30 hover:bg-indigo-500/30" title="Clique para abrir ou fechar o atendimento presencial da casa">
+            <span id="dotToggleHouse" class="w-2.5 h-2.5 rounded-full bg-indigo-400"></span>
+            <span id="txtToggleHouse">🟢 Casa Aberta</span>
+          </button>
+
+          <!-- Botão 3: Processar Fechamento de Caixa -->
+          <button id="btnCloseCashier" class="px-3.5 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition-all shadow-md bg-slate-950 text-amber-400 border border-slate-700 hover:border-amber-500/50 active:scale-95" title="Encerra o caixa do turno, limpa o Kanban e consolida dados no Resumo Diário">
+            <span>🔒 Fechar Caixa</span>
+          </button>
+
+          <!-- Atualizar Pedidos -->
           <button id="btnRefreshLiveOrders" class="btn-secondary text-xs px-3 py-2 flex items-center gap-1.5">
-            🔄 Atualizar Pedidos
+            🔄 Atualizar
           </button>
         </div>
       </div>
@@ -730,56 +744,87 @@
     </div>
   </div>
 
-  <!-- MODAL: CHECKOUT / FECHAMENTO DE CONTA DA COMANDA -->
-  <div id="modalComandaCheckout" class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 hidden">
-    <div class="bg-slate-900 border border-slate-800 rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
+  <!-- MODAL: CHECKOUT / FECHAMENTO DE CONTA DA COMANDA COM PAGAMENTOS PARCIAIS -->
+  <div id="modalComandaCheckout" class="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4 hidden">
+    <div class="bg-slate-900 border border-slate-800 rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto">
       <div class="flex items-center justify-between pb-3 border-b border-slate-800">
         <div>
           <h3 id="comandaCheckoutTitle" class="text-lg font-bold text-white flex items-center gap-2">
-            💳 Fechar Mesa #00
+            💳 Pagamento da Mesa #00
           </h3>
-          <p class="text-xs text-slate-400">Selecione o pagamento e confirme o encerramento</p>
+          <p class="text-xs text-slate-400">Abata pagamentos parciais ou totais até zerar a conta</p>
         </div>
         <button id="btnCloseComandaCheckout" class="text-slate-400 hover:text-white text-lg p-1">✕</button>
       </div>
 
-      <!-- Itens e Subtotal -->
-      <div class="space-y-1.5 max-h-36 overflow-y-auto pr-1" id="comandaCheckoutItemsSummary">
-        <!-- Resumo resumido injetado via app.js -->
+      <!-- Resumo de Consumo (Colapsável) -->
+      <div class="space-y-1 max-h-28 overflow-y-auto pr-1 bg-slate-950/60 p-2.5 rounded-xl border border-slate-800/80" id="comandaCheckoutItemsSummary">
+        <!-- Injetado via app.js -->
       </div>
 
-      <!-- Total -->
-      <div class="bg-emerald-950/40 border border-emerald-500/30 rounded-2xl p-4 flex items-center justify-between">
-        <span class="text-xs font-bold text-emerald-300 uppercase">Total a Pagar:</span>
-        <span id="comandaCheckoutTotal" class="text-2xl font-black text-emerald-400 font-mono">R$ 0,00</span>
-      </div>
-
-      <!-- Seleção de Forma de Pagamento -->
-      <div class="space-y-2">
-        <label class="text-xs font-bold text-slate-300 block uppercase tracking-wider">Forma de Pagamento</label>
-        <div class="grid grid-cols-2 gap-2" id="comandaPaymentButtons">
-          <button type="button" class="comanda-pay-btn py-2.5 px-3 rounded-xl text-xs font-bold border transition bg-indigo-600 text-white border-indigo-500" data-method="dinheiro">
-            💵 Dinheiro
-          </button>
-          <button type="button" class="comanda-pay-btn py-2.5 px-3 rounded-xl text-xs font-bold border transition bg-slate-950 border-slate-800 text-slate-300 hover:text-white" data-method="pix">
-            📱 PIX
-          </button>
-          <button type="button" class="comanda-pay-btn py-2.5 px-3 rounded-xl text-xs font-bold border transition bg-slate-950 border-slate-800 text-slate-300 hover:text-white" data-method="cartao_debito">
-            💳 Débito
-          </button>
-          <button type="button" class="comanda-pay-btn py-2.5 px-3 rounded-xl text-xs font-bold border transition bg-slate-950 border-slate-800 text-slate-300 hover:text-white" data-method="cartao_credito">
-            💳 Crédito
-          </button>
+      <!-- Painel de Totais e Saldo Restante -->
+      <div class="grid grid-cols-3 gap-2">
+        <div class="bg-slate-950 p-3 rounded-xl border border-slate-800 text-center">
+          <span class="text-[10px] font-bold text-slate-400 uppercase block">Total Mesa</span>
+          <span id="comandaCheckoutTotal" class="text-base font-black text-white font-mono">R$ 0,00</span>
+        </div>
+        <div class="bg-slate-950 p-3 rounded-xl border border-slate-800 text-center">
+          <span class="text-[10px] font-bold text-emerald-400 uppercase block">Total Pago</span>
+          <span id="comandaCheckoutPaid" class="text-base font-black text-emerald-400 font-mono">R$ 0,00</span>
+        </div>
+        <div id="comandaRemainingBox" class="bg-amber-950/40 p-3 rounded-xl border border-amber-500/30 text-center">
+          <span class="text-[10px] font-bold text-amber-300 uppercase block">Saldo Restante</span>
+          <span id="comandaCheckoutRemaining" class="text-base font-black text-amber-400 font-mono">R$ 0,00</span>
         </div>
       </div>
 
-      <!-- Troco (se dinheiro) -->
-      <div id="comandaTrocoContainer" class="space-y-2 bg-slate-950 p-3.5 rounded-xl border border-slate-800">
-        <label class="text-xs font-bold text-slate-300 block">Troco para quanto? (R$)</label>
-        <input type="number" id="comandaInputTroco" class="input w-full text-sm font-mono font-bold" placeholder="Ex: 50.00" step="any">
-        <div id="comandaTrocoFeedback" class="hidden text-xs text-amber-400 font-bold pt-1 flex justify-between">
-          <span>Troco a devolver:</span>
-          <span id="comandaTrocoValue" class="font-mono text-sm font-black">R$ 0,00</span>
+      <!-- Seção de Adicionar Pagamento -->
+      <div class="bg-slate-950 p-4 rounded-2xl border border-slate-800 space-y-3">
+        <label class="text-xs font-bold text-slate-300 block uppercase tracking-wider">Novo Pagamento / Abatimento</label>
+        
+        <!-- Seleção de Forma -->
+        <div class="grid grid-cols-4 gap-1.5" id="comandaPaymentButtons">
+          <button type="button" class="comanda-pay-btn py-2 px-2 rounded-xl text-xs font-bold border transition bg-indigo-600 text-white border-indigo-500 flex flex-col items-center gap-0.5" data-method="dinheiro">
+            <span>💵</span><span>Dinheiro</span>
+          </button>
+          <button type="button" class="comanda-pay-btn py-2 px-2 rounded-xl text-xs font-bold border transition bg-slate-900 border-slate-800 text-slate-300 hover:text-white flex flex-col items-center gap-0.5" data-method="pix">
+            <span>📱</span><span>PIX</span>
+          </button>
+          <button type="button" class="comanda-pay-btn py-2 px-2 rounded-xl text-xs font-bold border transition bg-slate-900 border-slate-800 text-slate-300 hover:text-white flex flex-col items-center gap-0.5" data-method="cartao_debito">
+            <span>💳</span><span>Débito</span>
+          </button>
+          <button type="button" class="comanda-pay-btn py-2 px-2 rounded-xl text-xs font-bold border transition bg-slate-900 border-slate-800 text-slate-300 hover:text-white flex flex-col items-center gap-0.5" data-method="cartao_credito">
+            <span>💳</span><span>Crédito</span>
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+          <div>
+            <label class="text-[11px] font-bold text-slate-300 block mb-1">Valor a Abater (R$)</label>
+            <input type="number" id="comandaInputAmountToPay" class="input w-full text-sm font-mono font-bold" placeholder="0,00" step="any">
+          </div>
+
+          <!-- Campos de Dinheiro / Troco -->
+          <div id="comandaCashFieldsContainer" class="space-y-1">
+            <label class="text-[11px] font-bold text-slate-300 block mb-1">Valor Entregue pelo Cliente (R$)</label>
+            <input type="number" id="comandaInputCashGiven" class="input w-full text-sm font-mono font-bold" placeholder="Ex: 50.00" step="any">
+            <div id="comandaTrocoFeedback" class="text-xs text-amber-300 font-bold pt-0.5 flex justify-between">
+              <span>Troco:</span>
+              <span id="comandaTrocoValue" class="font-mono text-sm font-black">R$ 0,00</span>
+            </div>
+          </div>
+        </div>
+
+        <button type="button" id="btnAddComandaPayment" class="btn-primary w-full py-2.5 text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-md">
+          <span>➕ Adicionar Pagamento</span>
+        </button>
+      </div>
+
+      <!-- Lista de Pagamentos Lançados -->
+      <div class="space-y-2">
+        <label class="text-xs font-bold text-slate-300 block uppercase tracking-wider">Pagamentos Lançados</label>
+        <div id="comandaPaymentsList" class="space-y-1.5 max-h-32 overflow-y-auto pr-1">
+          <!-- Injetado via app.js -->
         </div>
       </div>
 
@@ -788,29 +833,32 @@
         <button id="btnCancelComandaCheckout" class="flex-1 btn-secondary py-3 text-xs font-bold">
           Cancelar
         </button>
-        <button id="btnConfirmComandaCheckout" class="flex-1 btn-primary py-3 text-xs font-bold bg-emerald-600 hover:bg-emerald-500 flex items-center justify-center gap-1.5">
-          ✓ Confirmar e Fechar
+        <button id="btnConfirmComandaCheckout" class="flex-1 btn-primary py-3 text-xs font-bold bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-1.5 shadow-lg shadow-emerald-950/50" disabled>
+          ✓ Finalizar e Liberar Mesa
         </button>
       </div>
     </div>
   </div>
 
-  <!-- MODAL: CONFIRMAÇÃO DE FECHAMENTO DO DELIVERY -->
-  <div id="modalCloseDelivery" class="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4 hidden">
+  <!-- MODAL: CONFIRMAÇÃO DE FECHAMENTO DE CAIXA -->
+  <div id="modalCloseCashier" class="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4 hidden">
     <div class="bg-slate-900 border border-slate-800 rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
       <div class="flex items-center gap-3">
         <div class="w-10 h-10 rounded-full bg-red-950/50 border border-red-500/30 flex items-center justify-center flex-shrink-0 text-red-500 text-lg">
-          ⚠️
+          🔒
         </div>
-        <h2 class="text-lg font-bold text-white">Fechar Delivery?</h2>
+        <div>
+          <h2 class="text-lg font-bold text-white">Processar Fechamento de Caixa?</h2>
+          <p class="text-xs text-slate-400">Encerramento do turno e arquivamento das vendas</p>
+        </div>
       </div>
 
       <p class="text-xs text-slate-300">
-        Ao fechar o delivery, o site ficará indisponível para novos pedidos.
+        Ao confirmar o fechamento de caixa, o turno atual será encerrado.
       </p>
 
-      <div class="bg-amber-950/30 border border-amber-500/30 rounded-2xl p-4">
-        <p class="text-xs font-bold text-amber-300 mb-2">As seguintes listas serão limpas:</p>
+      <div class="bg-amber-950/30 border border-amber-500/30 rounded-2xl p-4 space-y-2">
+        <p class="text-xs font-bold text-amber-300">As seguintes listas ativas serão limpas do Kanban:</p>
         <ul class="text-xs text-amber-200/90 space-y-1 list-disc list-inside font-medium">
           <li>Novos Pedidos</li>
           <li>Em Preparo</li>
@@ -818,13 +866,16 @@
           <li>Balcão</li>
           <li>Entregues</li>
         </ul>
+        <p class="text-xs text-emerald-400 font-bold pt-1">
+          ✓ Todos os pedidos entregues e finalizados estarão no Resumo Diário.
+        </p>
       </div>
 
       <div class="flex items-center gap-3 pt-2">
-        <button id="btnCancelCloseDelivery" class="flex-1 btn-secondary py-3 text-xs font-bold">
+        <button id="btnCancelCloseCashier" class="flex-1 btn-secondary py-3 text-xs font-bold">
           Cancelar
         </button>
-        <button id="btnConfirmCloseDelivery" class="flex-1 bg-red-600 hover:bg-red-700 text-white font-bold py-3 px-4 rounded-xl transition text-xs shadow-lg shadow-red-950/50">
+        <button id="btnConfirmCloseCashier" class="flex-1 bg-red-600 hover:bg-red-700 text-white font-bold py-3 px-4 rounded-xl transition text-xs shadow-lg shadow-red-950/50">
           Confirmar Fechamento
         </button>
       </div>

@@ -24,9 +24,10 @@ export async function GET(req: NextRequest) {
     }
   }
 
-  // Only show orders from the current delivery session (after last close)
+  // Only show orders from the current cashier session (after last cashier close)
   if (!phone) {
-    const lastClosedSetting = await prisma.setting.findUnique({ where: { key: 'delivery_last_closed_at' } })
+    const cashierClosed = await prisma.setting.findUnique({ where: { key: 'cashier_last_closed_at' } })
+    const lastClosedSetting = cashierClosed || await prisma.setting.findUnique({ where: { key: 'delivery_last_closed_at' } })
     if (lastClosedSetting?.value) {
       where.createdAt = { gte: new Date(lastClosedSetting.value) }
     }
