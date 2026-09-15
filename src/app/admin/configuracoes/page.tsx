@@ -2,7 +2,7 @@
 
 import dynamic from 'next/dynamic'
 import { useEffect, useState, useRef } from 'react'
-import { Save, Globe, Palette, MapPin, Image as ImageIcon, Sun, Moon, Upload, X, Printer, Copy, RefreshCw, Truck, CreditCard } from 'lucide-react'
+import { Save, Globe, Palette, MapPin, Image as ImageIcon, Sun, Moon, Upload, X, Printer, Copy, RefreshCw, Truck, CreditCard, Download, Monitor, Wifi, Layers } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { normalizePixMode, type PixMode } from '@/lib/pix-mode'
 
@@ -144,6 +144,12 @@ export default function SettingsPage() {
   const [savingSettings, setSavingSettings] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [showDepotMap, setShowDepotMap] = useState(false)
+  const [downloadInfo, setDownloadInfo] = useState<{
+    available: boolean
+    exe: { filename: string; url: string; sizeFormatted: string } | null
+    portable: { filename: string; url: string; sizeFormatted: string } | null
+    version: string
+  } | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
 
   const parsedDepotLat = Number.parseFloat(settings.vroom_depot_lat)
@@ -154,12 +160,12 @@ export default function SettingsPage() {
     ? parsedDepotLat
     : Number.isFinite(parsedCityLat)
       ? parsedCityLat
-      : -8.05
+      : -8.485794
   const depotLng = Number.isFinite(parsedDepotLng)
     ? parsedDepotLng
     : Number.isFinite(parsedCityLng)
       ? parsedCityLng
-      : -34.87
+      : -36.236579
 
   useEffect(() => {
     let cancelled = false
@@ -194,6 +200,13 @@ export default function SettingsPage() {
     }
 
     loadSettings()
+
+    fetch('/api/print/download-info')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((info) => {
+        if (!cancelled && info) setDownloadInfo(info)
+      })
+      .catch(() => {})
 
     return () => {
       cancelled = true
@@ -746,14 +759,73 @@ export default function SettingsPage() {
                 <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">Informe esta senha no aplicativo AllDelivery Print para autenticar a conexão</p>
               </div>
 
-              {/* Info box */}
-              <div className="bg-blue-50 dark:bg-blue-900/20 rounded-lg px-4 py-3 text-sm text-blue-700 dark:text-blue-300">
-                <p className="font-medium mb-1">Como funciona:</p>
-                <ol className="list-decimal list-inside space-y-1 text-blue-600 dark:text-blue-400">
-                  <li>Baixe e instale o AllDelivery Print no computador</li>
-                  <li>Informe a URL e a senha acima no aplicativo</li>
-                  <li>Associe cada coluna (Novos Pedidos, Em Preparo, etc.) a uma impressora</li>
-                  <li>Os pedidos serão impressos automaticamente ao mudarem de status</li>
+              {/* Download do Aplicativo Desktop */}
+              <div className="bg-primary-50/70 dark:bg-gray-800/90 border border-primary-200 dark:border-gray-700 rounded-xl p-5 shadow-sm">
+                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                  <div className="flex items-center gap-3">
+                    <div className="w-12 h-12 rounded-xl bg-primary-600 text-white flex items-center justify-center shadow-md">
+                      <Monitor className="w-6 h-6" />
+                    </div>
+                    <div>
+                      <h3 className="font-semibold text-gray-900 dark:text-white text-base">
+                        AllDelivery Print Desktop (Windows)
+                      </h3>
+                      <p className="text-xs text-gray-600 dark:text-gray-300">
+                        {downloadInfo?.exe
+                          ? `Instalador oficial pronto (${downloadInfo.exe.sizeFormatted}) • Versão ${downloadInfo.version}`
+                          : 'Aplicativo Desktop para impressoras térmicas e ponte local'}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col sm:flex-row items-center gap-2 w-full sm:w-auto">
+                    <a
+                      href={downloadInfo?.exe?.url || '/downloads/AllDelivery-Print-Setup.exe'}
+                      download
+                      className="btn-primary flex items-center justify-center gap-2 w-full sm:w-auto shadow-md text-xs py-2.5 px-4"
+                    >
+                      <Download className="w-4 h-4" /> Baixar Instalador (.exe)
+                    </a>
+                    {downloadInfo?.portable && (
+                      <a
+                        href={downloadInfo.portable.url}
+                        download
+                        className="btn-secondary flex items-center justify-center gap-2 w-full sm:w-auto text-xs py-2.5 px-4"
+                        title="Executável portátil sem necessidade de instalação"
+                      >
+                        <Monitor className="w-4 h-4" /> Versão Portátil
+                      </a>
+                    )}
+                  </div>
+                </div>
+
+                {/* Recursos Principais */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mt-4 pt-4 border-t border-primary-200/80 dark:border-gray-700 text-xs">
+                  <div className="flex items-start gap-2 text-gray-700 dark:text-gray-300">
+                    <Layers className="w-4 h-4 text-primary-600 dark:text-primary-400 shrink-0 mt-0.5" />
+                    <div>
+                      <strong className="text-gray-900 dark:text-white">Perfis por Categoria:</strong> Crie cards para impressoras diferentes (hambúrgueres na cozinha, bebidas no bar) com títulos personalizados impressos no cupom.
+                    </div>
+                  </div>
+                  <div className="flex items-start gap-2 text-gray-700 dark:text-gray-300">
+                    <Wifi className="w-4 h-4 text-primary-600 dark:text-primary-400 shrink-0 mt-0.5" />
+                    <div>
+                      <strong className="text-gray-900 dark:text-white">Ponte Local Offline:</strong> Libera acesso local na porta 3333 via cabo. Garçons lançam no Wi-Fi e imprime direto, mesmo se a internet cair.
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Como Funciona */}
+              <div className="bg-gray-50 dark:bg-gray-800/60 rounded-xl p-4 text-xs text-gray-600 dark:text-gray-400 border border-gray-200 dark:border-gray-700">
+                <p className="font-semibold text-gray-900 dark:text-white mb-2 text-sm flex items-center gap-2">
+                  <Printer className="w-4 h-4 text-primary-500" /> Passo a Passo de Instalação:
+                </p>
+                <ol className="list-decimal list-inside space-y-1.5">
+                  <li>Baixe o <strong>AllDelivery-Print-Setup.exe</strong> acima e instale no computador da loja (conectado ao cabo de rede).</li>
+                  <li>Insira a <strong>URL de Conexão</strong> e a <strong>Senha da API</strong> gerada acima.</li>
+                  <li>No painel do aplicativo, adicione os <strong>Cards de Impressão</strong> e selecione as impressoras térmicas e categorias desejadas.</li>
+                  <li>O aplicativo exibirá um <strong>QR Code na tela</strong>: aponte a câmera dos celulares dos garçons para abrir o sistema na rede local com contingência offline automática!</li>
                 </ol>
               </div>
             </div>

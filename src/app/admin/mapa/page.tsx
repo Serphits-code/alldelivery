@@ -23,7 +23,7 @@ const EMPTY_DATA: AdminMapData = {
   orders: [],
   activeRoutes: [],
   zones: [],
-  mapCenter: [-8.05, -34.87],
+  mapCenter: [-8.485794, -36.236579],
   generatedAt: '',
 }
 

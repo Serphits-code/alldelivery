@@ -3,7 +3,7 @@ import { prisma } from '@/lib/db'
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url)
-  const password = searchParams.get('password')
+  const password = searchParams.get('password') || req.headers.get('x-api-password')
   const status = searchParams.get('status')
 
   if (!password) {
@@ -35,7 +35,14 @@ export async function GET(req: NextRequest) {
       comanda: { select: { number: true } },
       items: {
         include: {
-          product: { select: { name: true } },
+          product: {
+            select: {
+              id: true,
+              name: true,
+              categoryId: true,
+              category: { select: { id: true, name: true, slug: true } },
+            },
+          },
           extras: { include: { extra: { select: { name: true, price: true } } } },
           complements: { include: { complement: { select: { name: true } } } },
         },

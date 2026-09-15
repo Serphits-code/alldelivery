@@ -5,11 +5,17 @@ import webpush from 'web-push'
 const VAPID_PUBLIC = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY!
 const VAPID_PRIVATE = process.env.VAPID_PRIVATE_KEY!
 
-webpush.setVapidDetails(
-  'mailto:contato@almeida.marketing',
-  VAPID_PUBLIC,
-  VAPID_PRIVATE
-)
+if (VAPID_PUBLIC && VAPID_PRIVATE) {
+  try {
+    webpush.setVapidDetails(
+      'mailto:contato@almeida.marketing',
+      VAPID_PUBLIC,
+      VAPID_PRIVATE
+    )
+  } catch (e) {
+    console.warn('[push] Failed to set VAPID details:', e)
+  }
+}
 
 // Toggle delivery on/off
 export async function POST(req: NextRequest) {
@@ -21,11 +27,13 @@ export async function POST(req: NextRequest) {
     create: { key: 'delivery_enabled', value: String(enabled) },
   })
 
+  let lastClosedAt: string | null = null
   if (!enabled) {
+    lastClosedAt = new Date().toISOString()
     await prisma.setting.upsert({
       where: { key: 'delivery_last_closed_at' },
-      update: { value: new Date().toISOString() },
-      create: { key: 'delivery_last_closed_at', value: new Date().toISOString() },
+      update: { value: lastClosedAt },
+      create: { key: 'delivery_last_closed_at', value: lastClosedAt },
     })
   }
 
@@ -40,7 +48,7 @@ export async function POST(req: NextRequest) {
     })
 
     const results = await Promise.allSettled(
-      subs.map(async (sub) => {
+      subs.map(async (sub: any) => {
         try {
           await webpush.sendNotification(
             { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
@@ -64,5 +72,14 @@ export async function POST(req: NextRequest) {
     console.log(`Push notifications sent: ${results.length} subscribers`)
   }
 
-  return NextResponse.json({ ok: true, enabled })
+  try {
+    const { printSSEBus } = await import('@/lib/print-events')
+    printSSEBus.publish({
+      type: 'delivery_status_changed',
+      enabled,
+      lastClosedAt,
+    })
+  } catch {}
+
+  return NextResponse.json({ ok: true, enabled, lastClosedAt })
 }

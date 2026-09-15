@@ -27,6 +27,24 @@ export default function CartPage() {
   const [deliveryOpen, setDeliveryOpen] = useState<boolean | null>(null)
   const [subscribed, setSubscribed] = useState(false)
   const [subscribing, setSubscribing] = useState(false)
+  const [productImages, setProductImages] = useState<Record<string, string>>({})
+
+  // Busca fotos dos produtos se algum item estiver sem foto no carrinho persistido
+  useEffect(() => {
+    const idsToFetch = Array.from(
+      new Set(items.filter((i) => !i.image).map((i) => i.productId))
+    ).filter((id) => !productImages[id])
+    if (idsToFetch.length === 0) return
+
+    fetch(`/api/public/products-images?ids=${idsToFetch.join(',')}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data && typeof data === 'object') {
+          setProductImages((prev) => ({ ...prev, ...data }))
+        }
+      })
+      .catch(() => {})
+  }, [items, productImages])
 
   // Check delivery status
   useEffect(() => {
@@ -124,23 +142,54 @@ export default function CartPage() {
               0
             )
             const itemTotal = (item.price + extrasTotal) * item.quantity
+            const imgUrl = item.image || productImages[item.productId]
 
             return (
               <div
                 key={item.cartKey}
-                className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-700 p-4"
+                className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 p-4 shadow-sm"
               >
-                <div className="flex justify-between items-start">
-                  <div className="flex-1">
-                    <h3 className="font-semibold text-gray-900 dark:text-gray-100">{item.name}</h3>
-                    <p className="text-sm text-gray-500 dark:text-gray-400">
+                <div className="flex gap-3.5 sm:gap-4 items-start">
+                  {/* Foto do produto */}
+                  <div className="relative w-20 h-20 sm:w-24 sm:h-24 aspect-square rounded-2xl overflow-hidden bg-gray-50 dark:bg-gray-800/90 border border-gray-200/80 dark:border-gray-700/80 shrink-0 flex items-center justify-center p-1.5 shadow-sm">
+                    {imgUrl ? (
+                      <img
+                        src={imgUrl}
+                        alt={item.name}
+                        className="w-full h-full object-contain transition-transform duration-200 hover:scale-105"
+                        loading="lazy"
+                      />
+                    ) : (
+                      <div className="w-full h-full flex items-center justify-center text-gray-400 dark:text-gray-500">
+                        <span className="text-2xl sm:text-3xl select-none">🍔</span>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Detalhes do produto */}
+                  <div className="flex-1 min-w-0">
+                    <div className="flex justify-between items-start gap-2">
+                      <h3 className="font-bold text-gray-950 dark:text-white text-base leading-snug">
+                        {item.name}
+                      </h3>
+                      <button
+                        type="button"
+                        onClick={() => removeItem(item.cartKey)}
+                        title="Remover item"
+                        className="p-1 text-gray-400 hover:text-red-500 dark:text-gray-500 dark:hover:text-red-400 transition-colors shrink-0 cursor-pointer"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    <p className="text-xs sm:text-sm font-semibold text-gray-500 dark:text-gray-400 mt-0.5">
                       {formatCurrency(item.price)} cada
                     </p>
 
                     {/* Flavors */}
                     {item.flavors && item.flavors.length > 0 && (
                       <div className="mt-1">
-                        <p className="text-xs text-purple-600 dark:text-purple-400">
+                        <p className="text-xs font-semibold text-purple-600 dark:text-purple-400">
                           Sabores: {item.flavors.map((f) => f.name).join(', ')}
                         </p>
                       </div>
@@ -148,9 +197,9 @@ export default function CartPage() {
 
                     {/* Extras */}
                     {item.extras.length > 0 && (
-                      <div className="mt-2 space-y-0.5">
+                      <div className="mt-1.5 space-y-0.5">
                         {item.extras.map((extra) => (
-                          <p key={extra.extraId} className="text-xs text-gray-500 dark:text-gray-400">
+                          <p key={extra.extraId} className="text-xs text-gray-600 dark:text-gray-300">
                             + {extra.quantity}x {extra.name} ({formatCurrency(extra.price)})
                           </p>
                         ))}
@@ -160,7 +209,7 @@ export default function CartPage() {
                     {/* Complements */}
                     {item.complements && item.complements.length > 0 && (
                       <div className="mt-1">
-                        <p className="text-xs text-teal-600 dark:text-teal-400">
+                        <p className="text-xs font-semibold text-teal-600 dark:text-teal-400">
                           Complementos: {item.complements.join(', ')}
                         </p>
                       </div>
@@ -168,43 +217,38 @@ export default function CartPage() {
 
                     {/* Observations */}
                     {item.observations && (
-                      <p className="text-xs text-gray-400 dark:text-gray-500 italic mt-1">
+                      <p className="text-xs text-gray-500 dark:text-gray-400 italic mt-1.5 bg-gray-50 dark:bg-gray-800/60 p-2 rounded-lg border border-gray-100 dark:border-gray-800">
                         Obs: {item.observations}
                       </p>
                     )}
                   </div>
-
-                  <button
-                    onClick={() => removeItem(item.cartKey)}
-                    className="p-1.5 text-gray-400 dark:text-gray-500 hover:text-red-500 transition-colors"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
                 </div>
 
-                <div className="flex items-center justify-between mt-3 pt-3 border-t border-gray-200 dark:border-gray-700">
+                <div className="flex items-center justify-between mt-3 pt-3 border-t border-gray-100 dark:border-gray-800">
                   <div className="flex items-center gap-2">
                     <button
+                      type="button"
                       onClick={() =>
                         updateQuantity(item.cartKey, item.quantity - 1)
                       }
-                      className="w-8 h-8 rounded-full border border-gray-300 dark:border-gray-600 flex items-center justify-center hover:bg-gray-50 dark:hover:bg-gray-800 text-gray-700 dark:text-gray-300"
+                      className="w-8 h-8 rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 flex items-center justify-center hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-800 dark:text-gray-200 transition active:scale-95 cursor-pointer"
                     >
-                      <Minus className="w-3.5 h-3.5" />
+                      <Minus className="w-3.5 h-3.5 stroke-[2.5]" />
                     </button>
-                    <span className="w-8 text-center font-medium text-gray-900 dark:text-gray-100">
+                    <span className="w-8 text-center font-black text-gray-950 dark:text-white text-sm">
                       {item.quantity}
                     </span>
                     <button
+                      type="button"
                       onClick={() =>
                         updateQuantity(item.cartKey, item.quantity + 1)
                       }
-                      className="w-8 h-8 rounded-full border border-gray-300 dark:border-gray-600 flex items-center justify-center hover:bg-gray-50 dark:hover:bg-gray-800 text-gray-700 dark:text-gray-300"
+                      className="w-8 h-8 rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 flex items-center justify-center hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-800 dark:text-gray-200 transition active:scale-95 cursor-pointer"
                     >
-                      <Plus className="w-3.5 h-3.5" />
+                      <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
                     </button>
                   </div>
-                  <span className="font-bold text-gray-900 dark:text-gray-100">
+                  <span className="text-base font-black text-gray-950 dark:text-white tracking-tight">
                     {formatCurrency(itemTotal)}
                   </span>
                 </div>

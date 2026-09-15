@@ -20,6 +20,39 @@ export async function POST(req: NextRequest) {
     })
   }
 
+  // Sincroniza chaves legadas e coordenadas para compatibilidade total
+  if (body.city_name) {
+    await prisma.setting.upsert({
+      where: { key: 'city' },
+      update: { value: String(body.city_name) },
+      create: { key: 'city', value: String(body.city_name) },
+    })
+  }
+  if (body.vroom_depot_lat) {
+    await prisma.setting.upsert({
+      where: { key: 'store_lat' },
+      update: { value: String(body.vroom_depot_lat) },
+      create: { key: 'store_lat', value: String(body.vroom_depot_lat) },
+    })
+    await prisma.setting.upsert({
+      where: { key: 'city_lat' },
+      update: { value: String(body.vroom_depot_lat) },
+      create: { key: 'city_lat', value: String(body.vroom_depot_lat) },
+    })
+  }
+  if (body.vroom_depot_lng) {
+    await prisma.setting.upsert({
+      where: { key: 'store_lng' },
+      update: { value: String(body.vroom_depot_lng) },
+      create: { key: 'store_lng', value: String(body.vroom_depot_lng) },
+    })
+    await prisma.setting.upsert({
+      where: { key: 'city_lng' },
+      update: { value: String(body.vroom_depot_lng) },
+      create: { key: 'city_lng', value: String(body.vroom_depot_lng) },
+    })
+  }
+
   return NextResponse.json({ ok: true })
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err)

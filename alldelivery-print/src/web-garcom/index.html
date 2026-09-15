@@ -1,0 +1,1474 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>AllDelivery — Garçom & Balcão Local (Wi-Fi)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; -webkit-tap-highlight-color: transparent; }
+    body { background-color: #0b0f19; color: #f8fafc; min-height: 100vh; display: flex; flex-direction: column; }
+    
+    /* HEADER */
+    header {
+      background: #111827;
+      border-bottom: 1px solid #1f2937;
+      padding: 12px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      position: sticky;
+      top: 0;
+      z-index: 50;
+    }
+    .header-title { font-size: 16px; font-weight: 800; color: #fff; display: flex; align-items: center; gap: 8px; }
+    .badge-status { font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 9999px; background: rgba(16, 185, 129, 0.15); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.3); }
+    .cart-btn { background: #374151; color: #fff; border: none; border-radius: 12px; padding: 6px 12px; font-size: 13px; font-weight: 700; display: flex; align-items: center; gap: 6px; cursor: pointer; }
+    
+    /* SWITCH BAR */
+    .switch-nav-bar {
+      background: #0f172a;
+      border-bottom: 1px solid #1e293b;
+      padding: 8px 16px;
+      display: flex;
+      gap: 8px;
+      position: sticky;
+      top: 49px;
+      z-index: 45;
+    }
+    .switch-nav-btn {
+      flex: 1;
+      padding: 9px 12px;
+      border-radius: 12px;
+      font-size: 13px;
+      font-weight: 800;
+      border: 1px solid #334155;
+      background: #1e293b;
+      color: #94a3b8;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: all 0.15s ease;
+    }
+    .switch-nav-btn.active {
+      background: #6366f1;
+      border-color: #6366f1;
+      color: #ffffff;
+      box-shadow: 0 2px 10px rgba(99, 102, 241, 0.35);
+    }
+
+    /* MAIN CONTAINER */
+    main { flex: 1; padding: 14px 16px 90px 16px; max-width: 600px; width: 100%; margin: 0 auto; }
+    
+    /* SECTIONS (STEPS) */
+    .view-step { display: none; }
+    .view-step.active { display: block; }
+    
+    /* COMANDAS GRID */
+    .comandas-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 14px; }
+    .comanda-card {
+      aspect-ratio: 1 / 1;
+      border-radius: 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      color: #fff;
+      cursor: pointer;
+      position: relative;
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+      user-select: none;
+      border: 2px solid transparent;
+    }
+    .comanda-card:active { transform: scale(0.96); }
+    .comanda-card.livre { background: linear-gradient(135deg, #059669, #10b981); border-color: rgba(52, 211, 153, 0.4); }
+    .comanda-card.ocupada { background: linear-gradient(135deg, #d97706, #f59e0b); border-color: rgba(251, 191, 36, 0.4); }
+    .comanda-card.inativa { background: #374151; opacity: 0.5; cursor: not-allowed; }
+    .comanda-num { font-size: 28px; font-weight: 900; line-height: 1; }
+    .comanda-tag { font-size: 10px; font-weight: 700; text-transform: uppercase; margin-top: 4px; opacity: 0.9; }
+    .comanda-resp { position: absolute; bottom: 6px; left: 4px; right: 4px; font-size: 9px; font-weight: 600; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: rgba(0,0,0,0.25); padding: 1px 4px; border-radius: 6px; }
+
+    /* SEARCH & INPUTS */
+    .search-box {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 12px;
+      padding: 11px 14px;
+      width: 100%;
+      color: #fff;
+      font-size: 14px;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+    .search-box:focus { border-color: #6366f1; }
+    
+    /* BUTTONS */
+    .btn-back { background: transparent; border: none; color: #818cf8; font-size: 13px; font-weight: 700; display: flex; align-items: center; gap: 4px; cursor: pointer; padding: 4px 0; margin-bottom: 12px; }
+    .btn-primary { background: linear-gradient(135deg, #4f46e5, #6366f1); color: #fff; border: none; border-radius: 12px; padding: 14px 20px; font-size: 15px; font-weight: 800; cursor: pointer; width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px; box-shadow: 0 4px 14px rgba(79, 70, 229, 0.35); }
+    .btn-primary:active { transform: translateY(1px); }
+    .btn-danger { background: rgba(239, 68, 68, 0.15); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.3); border-radius: 12px; padding: 12px; font-size: 13px; font-weight: 700; cursor: pointer; width: 100%; }
+
+    /* ACCORDION (SANFONA) SYSTEM */
+    .accordion-group { margin-top: 12px; display: flex; flex-direction: column; gap: 10px; }
+    .accordion-card {
+      background: #131d31;
+      border: 1px solid #1e293b;
+      border-radius: 16px;
+      overflow: hidden;
+      transition: border-color 0.15s ease;
+    }
+    .accordion-card.open { border-color: #334155; }
+    .accordion-header {
+      width: 100%;
+      background: transparent;
+      border: none;
+      padding: 14px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      color: #fff;
+      cursor: pointer;
+      user-select: none;
+      text-align: left;
+    }
+    .accordion-header:active { background: rgba(255,255,255,0.03); }
+    .accordion-title-box { display: flex; align-items: center; gap: 10px; }
+    .accordion-emoji { font-size: 20px; }
+    .accordion-name { font-size: 15px; font-weight: 800; color: #fff; }
+    .accordion-count { font-size: 11px; font-weight: 700; color: #94a3b8; margin-top: 2px; }
+    .accordion-badge { background: #1e293b; color: #cbd5e1; font-size: 11px; font-weight: 800; padding: 3px 8px; border-radius: 20px; border: 1px solid #334155; }
+    .accordion-arrow { font-size: 12px; color: #94a3b8; transition: transform 0.2s ease; margin-left: 6px; }
+    .accordion-card.open .accordion-arrow { transform: rotate(180deg); }
+    .accordion-body {
+      display: none;
+      padding: 4px 12px 12px 12px;
+      border-top: 1px solid #1a2744;
+    }
+    .accordion-card.open .accordion-body { display: block; }
+
+    /* PRODUCTS LIST & CARDS */
+    .prod-card {
+      background: #0f172a;
+      border: 1px solid #1e293b;
+      border-radius: 14px;
+      padding: 10px 12px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-top: 8px;
+      cursor: pointer;
+      position: relative;
+    }
+    .prod-card:active { background: #162036; }
+    .prod-img-wrap { width: 54px; height: 54px; border-radius: 10px; overflow: hidden; background: #1e293b; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
+    .prod-img { width: 100%; height: 100%; object-fit: cover; }
+    .prod-emoji-fallback { font-size: 22px; }
+    .prod-details { flex: 1; min-width: 0; }
+    .prod-title { font-size: 13.5px; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .prod-desc { font-size: 11px; color: #94a3b8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+    .prod-price { font-size: 13px; font-weight: 800; color: #10b981; margin-top: 3px; }
+    .btn-add-mini { width: 32px; height: 32px; border-radius: 10px; background: #6366f1; color: #fff; border: none; font-size: 18px; font-weight: 800; display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; }
+
+    /* FLOATING BOTTOM BAR */
+    .bottom-bar {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: #111827;
+      border-top: 1px solid #1f2937;
+      padding: 12px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      box-shadow: 0 -4px 20px rgba(0,0,0,0.5);
+      z-index: 40;
+    }
+    .bottom-total { font-size: 12px; color: #94a3b8; }
+    .bottom-total strong { font-size: 16px; color: #fff; display: block; }
+    .btn-view-cart { background: #10b981; color: #fff; border: none; border-radius: 12px; padding: 12px 20px; font-size: 14px; font-weight: 800; cursor: pointer; box-shadow: 0 4px 12px rgba(16, 185, 129, 0.3); }
+
+    /* CART & CONSUMPTION ITEMS */
+    .item-box { background: #1e293b; border: 1px solid #334155; border-radius: 14px; padding: 12px; margin-bottom: 10px; }
+    .item-header { display: flex; justify-content: space-between; font-weight: 700; font-size: 14px; color: #fff; }
+    .item-sub { font-size: 11px; color: #94a3b8; margin-top: 3px; }
+    .item-obs { font-size: 11px; color: #fbbf24; margin-top: 3px; font-weight: 600; }
+    .item-ctrls { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; padding-top: 8px; border-top: 1px solid #334155; }
+    .qty-btn { width: 28px; height: 28px; border-radius: 8px; background: #334155; color: #fff; border: none; font-size: 14px; font-weight: 800; cursor: pointer; }
+
+    /* PAYMENT METHOD BUTTONS */
+    .pay-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 6px; }
+    .pay-btn {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 12px;
+      padding: 10px;
+      color: #cbd5e1;
+      font-size: 12px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      cursor: pointer;
+    }
+    .pay-btn.active {
+      background: rgba(99, 102, 241, 0.2);
+      border-color: #6366f1;
+      color: #a5b4fc;
+    }
+
+    /* MODAL */
+    .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.75); backdrop-filter: blur(4px); z-index: 100; display: none; align-items: flex-end; justify-content: center; }
+    .modal-backdrop.open { display: flex; }
+    .modal-content { background: #131d31; border: 1px solid #1e293b; border-radius: 24px 24px 0 0; width: 100%; max-width: 550px; max-height: 85vh; display: flex; flex-direction: column; overflow: hidden; animation: slideUp 0.2s ease; }
+    @keyframes slideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
+    .modal-header { padding: 16px; border-bottom: 1px solid #1e293b; display: flex; align-items: center; justify-content: space-between; }
+    .modal-body { padding: 16px; overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 14px; }
+    .modal-footer { padding: 14px 16px; border-top: 1px solid #1e293b; background: #0f172a; display: flex; gap: 10px; align-items: center; }
+    
+    .chip-group { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+    .modal-chip { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 6px 12px; font-size: 12px; font-weight: 600; color: #cbd5e1; cursor: pointer; }
+    .modal-chip.selected { background: rgba(99, 102, 241, 0.2); border-color: #6366f1; color: #a5b4fc; }
+    
+    .toast { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); background: #10b981; color: #fff; font-size: 13px; font-weight: 700; padding: 8px 16px; border-radius: 20px; z-index: 200; box-shadow: 0 4px 15px rgba(0,0,0,0.4); display: none; }
+  </style>
+</head>
+<body>
+
+  <!-- TOAST -->
+  <div id="toast" class="toast">Mensagem</div>
+
+  <!-- HEADER -->
+  <header>
+    <div class="header-title">
+      <span>🍽️</span>
+      <span id="appStoreName">Garçom AllDelivery</span>
+    </div>
+    <div style="display: flex; align-items: center; gap: 8px;">
+      <span class="badge-status">Wi-Fi Local</span>
+      <button id="btnHeaderCart" class="cart-btn" style="display: none;">
+        🛒 <span id="cartCountBadge">0</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- SWITCH RÁPIDO ENTRE COMANDAS E PEDIDO RÁPIDO -->
+  <div class="switch-nav-bar">
+    <button id="tabNavComandas" class="switch-nav-btn active">
+      🍽️ Mesas & Comandas
+    </button>
+    <button id="tabNavQuick" class="switch-nav-btn">
+      ⚡ Pedido Rápido (Balcão)
+    </button>
+  </div>
+
+  <main>
+    <!-- ============================================== -->
+    <!-- ETAPA 1: GRADE DE COMANDAS / MESAS             -->
+    <!-- ============================================== -->
+    <section id="viewComandas" class="view-step active">
+      <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;">
+        <h2 style="font-size: 18px; font-weight: 800;">Mesas & Comandas</h2>
+        <button id="btnRefreshCatalog" style="background: transparent; border: none; color: #94a3b8; font-size: 18px; cursor: pointer;" title="Atualizar">🔄</button>
+      </div>
+
+      <input type="text" id="inputSearchComanda" class="search-box" placeholder="Buscar por número da comanda...">
+
+      <div id="comandasGrid" class="comandas-grid">
+        <!-- Renderizado dinamicamente via JS -->
+      </div>
+    </section>
+
+    <!-- ============================================== -->
+    <!-- ETAPA 2: DETALHES DA COMANDA SELECIONADA       -->
+    <!-- ============================================== -->
+    <section id="viewComandaDetails" class="view-step">
+      <button id="btnBackToComandas" class="btn-back">← Voltar para as Comandas</button>
+
+      <div style="background: #131d31; border: 1px solid #1e293b; border-radius: 16px; padding: 16px; margin-bottom: 14px;">
+        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
+          <h2 id="comandaDetailTitle" style="font-size: 20px; font-weight: 900; color: #fff;">Comanda #01</h2>
+          <span id="comandaDetailBadge" class="badge-status">Livre</span>
+        </div>
+
+        <div style="margin-top: 10px;">
+          <label style="font-size: 11px; font-weight: 700; color: #94a3b8; display: block; margin-bottom: 4px;">Responsável pela Mesa / Cliente</label>
+          <div style="display: flex; gap: 8px;">
+            <input type="text" id="inputResponsibleName" class="search-box" style="padding: 8px 12px; font-size: 13px;" placeholder="Ex: Mesa Família Silva">
+            <button id="btnSaveResponsible" style="background: #334155; color: #fff; border: none; border-radius: 10px; padding: 0 14px; font-size: 12px; font-weight: 700; cursor: pointer;">Salvar</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Botão Lançar Itens -->
+      <button id="btnOpenMenu" class="btn-primary" style="margin-bottom: 16px;">
+        ➕ Lançar Novos Produtos Nesta Comanda
+      </button>
+
+      <!-- Extrato de Itens já consumidos -->
+      <div style="margin-bottom: 8px;">
+        <h3 style="font-size: 14px; font-weight: 800; color: #94a3b8; text-transform: uppercase;">Consumo da Mesa</h3>
+      </div>
+      <div id="comandaOrdersList">
+        <!-- Renderizado dinamicamente -->
+      </div>
+
+      <div style="background: #111827; border: 1px solid #1e293b; border-radius: 14px; padding: 14px; display: flex; align-items: center; justify-content: space-between; margin-top: 14px;">
+        <span style="font-size: 14px; font-weight: 800; color: #94a3b8;">TOTAL CONSUMIDO:</span>
+        <span id="comandaTotalValue" style="font-size: 18px; font-weight: 900; color: #10b981;">R$ 0,00</span>
+      </div>
+
+      <div style="margin-top: 14px;">
+        <button id="btnReleaseComanda" class="btn-danger">
+          🔓 Liberar / Desocupar Comanda
+        </button>
+      </div>
+    </section>
+
+    <!-- ============================================== -->
+    <!-- ETAPA 3: CARDÁPIO (SANFONA MINIMIZADA POR PADRÃO)-->
+    <!-- ============================================== -->
+    <section id="viewMenu" class="view-step">
+      <button id="btnBackToDetails" class="btn-back">← Voltar para Detalhes da Mesa</button>
+
+      <div style="position: sticky; top: 100px; background: #0b0f19; z-index: 30; padding-bottom: 8px;">
+        <div style="position: relative;">
+          <input type="text" id="inputSearchProduct" class="search-box" placeholder="🔍 Digite para buscar produtos em tempo real...">
+        </div>
+        <div id="menuSearchFeedback" style="font-size: 11px; color: #818cf8; font-weight: 700; margin-top: 4px; display: none;"></div>
+      </div>
+
+      <!-- Container da Sanfona de Categorias -->
+      <div id="menuAccordionContainer" class="accordion-group">
+        <!-- Categorias renderizadas dinamicamente como sanfona -->
+      </div>
+    </section>
+
+    <!-- ============================================== -->
+    <!-- ETAPA 4: REVISÃO DO CARRINHO (COMANDA)         -->
+    <!-- ============================================== -->
+    <section id="viewCart" class="view-step">
+      <button id="btnBackToMenu" class="btn-back">← Continuar Adicionando Produtos</button>
+
+      <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;">
+        <h2 id="cartComandaTitle" style="font-size: 18px; font-weight: 800;">Conferir Pedido - Mesa #01</h2>
+        <button id="btnClearCart" style="background: transparent; border: none; color: #f87171; font-size: 12px; font-weight: 700; cursor: pointer;">Limpar</button>
+      </div>
+
+      <div id="cartItemsList">
+        <!-- Itens do carrinho -->
+      </div>
+
+      <div style="background: #111827; border: 1px solid #1e293b; border-radius: 14px; padding: 14px; margin-top: 14px; display: flex; justify-content: space-between; align-items: center;">
+        <span style="font-size: 14px; font-weight: 800; color: #94a3b8;">TOTAL DOS NOVOS ITENS:</span>
+        <span id="cartTotalValue" style="font-size: 20px; font-weight: 900; color: #10b981;">R$ 0,00</span>
+      </div>
+
+      <div style="margin-top: 16px;">
+        <button id="btnSubmitCartOrder" class="btn-primary" style="padding: 16px;">
+          ✅ Enviar Pedido
+        </button>
+      </div>
+    </section>
+
+    <!-- ============================================== -->
+    <!-- ETAPA 5: PEDIDO RÁPIDO (BALCÃO EXPRESS)        -->
+    <!-- ============================================== -->
+    <section id="viewQuickOrder" class="view-step">
+      <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;">
+        <div>
+          <h2 style="font-size: 18px; font-weight: 900; color: #fff;">⚡ Pedido Rápido (Balcão)</h2>
+          <p style="font-size: 11px; color: #94a3b8;">Venda direta sem mesa. Entra direto em preparo!</p>
+        </div>
+        <button id="btnRefreshQuickCatalog" style="background: transparent; border: none; color: #94a3b8; font-size: 18px; cursor: pointer;" title="Atualizar">🔄</button>
+      </div>
+
+      <div style="position: sticky; top: 100px; background: #0b0f19; z-index: 30; padding-bottom: 8px;">
+        <input type="text" id="inputSearchQuick" class="search-box" placeholder="🔍 Digite para pesquisar produtos no balcão...">
+        <div id="quickSearchFeedback" style="font-size: 11px; color: #818cf8; font-weight: 700; margin-top: 4px; display: none;"></div>
+      </div>
+
+      <!-- Sanfona do Pedido Rápido -->
+      <div id="quickAccordionContainer" class="accordion-group">
+        <!-- Categorias do Pedido Rápido em Sanfona -->
+      </div>
+    </section>
+  </main>
+
+  <!-- BARRA FLUTUANTE DO CARRINHO (COMANDA) -->
+  <div id="floatingCartBar" class="bottom-bar" style="display: none;">
+    <div class="bottom-total">
+      <span id="floatingCartItemsCount">0 itens adicionados</span>
+      <strong id="floatingCartTotal">R$ 0,00</strong>
+    </div>
+    <button id="btnFloatingViewCart" class="btn-view-cart">
+      Ver Pedido →
+    </button>
+  </div>
+
+  <!-- BARRA FLUTUANTE DO PEDIDO RÁPIDO -->
+  <div id="floatingQuickBar" class="bottom-bar" style="display: none;">
+    <div class="bottom-total">
+      <span id="floatingQuickCount">0 itens no balcão</span>
+      <strong id="floatingQuickTotal">R$ 0,00</strong>
+    </div>
+    <button id="btnOpenQuickCheckout" class="btn-view-cart" style="background: #6366f1;">
+      Finalizar Balcão →
+    </button>
+  </div>
+
+  <!-- MODAL: PERSONALIZAR PRODUTO -->
+  <div id="productModal" class="modal-backdrop">
+    <div class="modal-content">
+      <div class="modal-header">
+        <div>
+          <h3 id="modalProdName" style="font-size: 16px; font-weight: 800; color: #fff;">Nome do Produto</h3>
+          <span id="modalProdBasePrice" style="font-size: 12px; font-weight: 700; color: #10b981;">R$ 0,00</span>
+        </div>
+        <button id="btnCloseProductModal" style="background: transparent; border: none; color: #94a3b8; font-size: 20px; cursor: pointer;">✕</button>
+      </div>
+
+      <div class="modal-body">
+        <!-- Sabores -->
+        <div id="modalFlavorsSection" style="display: none;">
+          <label style="font-size: 12px; font-weight: 800; color: #fff;">Escolha os Sabores <span id="modalFlavorsLimit" style="color: #818cf8;"></span></label>
+          <div id="modalFlavorsList" class="chip-group"></div>
+        </div>
+
+        <!-- Complementos -->
+        <div id="modalComplementsSection" style="display: none;">
+          <label style="font-size: 12px; font-weight: 800; color: #fff;">Complementos Gratuitos</label>
+          <div id="modalComplementsList" class="chip-group"></div>
+        </div>
+
+        <!-- Adicionais / Extras -->
+        <div id="modalExtrasSection" style="display: none;">
+          <label style="font-size: 12px; font-weight: 800; color: #fff;">Adicionais / Extras (Pagos)</label>
+          <div id="modalExtrasList" style="display: flex; flex-direction: column; gap: 8px; margin-top: 6px;"></div>
+        </div>
+
+        <!-- Observações do Item -->
+        <div>
+          <label style="font-size: 12px; font-weight: 800; color: #fff;">Observações do Item</label>
+          <input type="text" id="modalItemObs" class="search-box" placeholder="Ex: Sem cebola, bem passado..." style="margin-top: 6px;">
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <div style="display: flex; align-items: center; gap: 8px;">
+          <button id="btnModalQtyMinus" class="qty-btn">-</button>
+          <span id="modalQtyNum" style="font-weight: 900; font-size: 16px; min-width: 20px; text-align: center;">1</span>
+          <button id="btnModalQtyPlus" class="qty-btn">+</button>
+        </div>
+        <button id="btnModalConfirmAdd" class="btn-primary" style="flex: 1; padding: 12px;">
+          Adicionar ao Pedido
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: FINALIZAR PEDIDO RÁPIDO (BALCÃO CHECKOUT) -->
+  <div id="quickCheckoutModal" class="modal-backdrop">
+    <div class="modal-content">
+      <div class="modal-header">
+        <div>
+          <h3 style="font-size: 16px; font-weight: 900; color: #fff;">⚡ Finalizar Pedido Balcão</h3>
+          <span id="modalQuickTotalDisplay" style="font-size: 13px; font-weight: 800; color: #10b981;">Total: R$ 0,00</span>
+        </div>
+        <button id="btnCloseQuickCheckout" style="background: transparent; border: none; color: #94a3b8; font-size: 20px; cursor: pointer;">✕</button>
+      </div>
+
+      <div class="modal-body">
+        <!-- Revisão e Edição dos Itens -->
+        <div style="border-bottom: 1px solid #1e293b; padding-bottom: 12px; margin-bottom: 12px;">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+            <label style="font-size: 12px; font-weight: 800; color: #fff;">Itens do Pedido (<span id="quickCheckoutItemCount">0</span>)</label>
+            <button type="button" id="btnQuickModalClearAll" style="background: transparent; border: none; color: #f87171; font-size: 11px; font-weight: 700; cursor: pointer;">Limpar Todos</button>
+          </div>
+          <div id="quickCheckoutItemsList" style="max-height: 180px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px;">
+            <!-- Renderizado dinamicamente -->
+          </div>
+        </div>
+
+        <div>
+          <label style="font-size: 12px; font-weight: 800; color: #fff; display: block; margin-bottom: 4px;">Nome do Cliente (opcional)</label>
+          <input type="text" id="inputQuickCustomerName" class="search-box" placeholder="Ex: Balcão / João">
+        </div>
+
+        <div>
+          <label style="font-size: 12px; font-weight: 800; color: #fff; display: block; margin-bottom: 4px;">Forma de Pagamento</label>
+          <div class="pay-grid">
+            <button type="button" class="pay-btn active" data-pay="dinheiro">💵 Dinheiro</button>
+            <button type="button" class="pay-btn" data-pay="pix">📱 PIX</button>
+            <button type="button" class="pay-btn" data-pay="cartao_debito">💳 Débito</button>
+            <button type="button" class="pay-btn" data-pay="cartao_credito">💳 Crédito</button>
+          </div>
+        </div>
+
+        <div id="boxQuickChange" style="margin-top: 4px;">
+          <label style="font-size: 12px; font-weight: 800; color: #fff; display: block; margin-bottom: 4px;">Troco para quanto? (R$)</label>
+          <input type="number" id="inputQuickChangeFor" class="search-box" placeholder="Ex: 50.00" step="any">
+          <div id="quickChangeReturnBox" style="margin-top: 8px; padding: 10px; background: rgba(245, 158, 11, 0.15); border: 1px solid rgba(245, 158, 11, 0.3); border-radius: 10px; display: none; justify-content: space-between; align-items: center; font-size: 12px; font-weight: 800;">
+            <span style="color: #f59e0b;">Troco a devolver:</span>
+            <span id="quickChangeReturnVal" style="color: #fbbf24; font-size: 15px;">R$ 0,00</span>
+          </div>
+        </div>
+
+        <div>
+          <label style="font-size: 12px; font-weight: 800; color: #fff; display: block; margin-bottom: 4px;">Observações do Pedido</label>
+          <input type="text" id="inputQuickObs" class="search-box" placeholder="Ex: Sem cebola, viagem...">
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button id="btnConfirmSubmitQuick" class="btn-primary" style="padding: 16px; background: linear-gradient(135deg, #059669, #10b981);">
+          ✅ Finalizar Pedido
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Estado Global
+    let categories = []
+    let products = []
+    let comandas = []
+    let currentMode = 'comandas' // 'comandas' | 'quick'
+
+    let selectedComanda = null
+    let comandaDetails = null
+
+    // Carrinhos
+    let cart = [] // Comanda
+    let quickCart = [] // Pedido Rápido Balcão
+    let quickPaymentMethod = 'dinheiro'
+
+    // Sanfonas abertas manualmente
+    let openMenuCategories = {}
+    let openQuickCategories = {}
+
+    // Modal de produto
+    let activeModalProduct = null
+    let modalMode = 'comanda' // 'comanda' | 'quick'
+    let modalQty = 1
+    let modalSelectedFlavors = []
+    let modalSelectedComplements = []
+    let modalSelectedExtras = []
+
+    document.addEventListener('DOMContentLoaded', async () => {
+      setupEvents()
+      await loadCatalog()
+    })
+
+    function showToast(msg) {
+      const t = document.getElementById('toast')
+      t.textContent = msg
+      t.style.display = 'block'
+      setTimeout(() => { t.style.display = 'none' }, 2200)
+    }
+
+    function formatBrl(val) {
+      return Number(val || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+    }
+
+    function escapeHtml(str) {
+      if (!str) return ''
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+    }
+
+    function getCategoryEmoji(name = '') {
+      const n = name.toLowerCase()
+      if (n.includes('hamb')) return '🍔'
+      if (n.includes('pizz')) return '🍕'
+      if (n.includes('doce') || n.includes('sobrem')) return '🍰'
+      if (n.includes('bebid') || n.includes('refrig') || n.includes('suco')) return '🥤'
+      if (n.includes('lanch')) return '🥪'
+      if (n.includes('pastel') || n.includes('salgad')) return '🥟'
+      if (n.includes('acai') || n.includes('açaí')) return '🍧'
+      return '🍽️'
+    }
+
+    async function loadCatalog() {
+      try {
+        const res = await fetch('/api/local/catalog')
+        if (res.ok) {
+          const data = await res.json()
+          categories = data.categories || []
+          products = data.products || []
+          comandas = data.comandas || []
+          renderComandasGrid()
+          renderAccordion('menu')
+          renderAccordion('quick')
+        }
+      } catch (e) {
+        showToast('Erro ao carregar catálogo local')
+      }
+    }
+
+    // ==========================================
+    // ETAPA 1: COMANDAS GRID
+    // ==========================================
+    function renderComandasGrid() {
+      const container = document.getElementById('comandasGrid')
+      const query = (document.getElementById('inputSearchComanda').value || '').trim().toLowerCase()
+      container.innerHTML = ''
+
+      const filtered = comandas.filter(c => {
+        if (!query) return true
+        return String(c.number).includes(query) || (c.responsibleName && c.responsibleName.toLowerCase().includes(query))
+      })
+
+      if (filtered.length === 0) {
+        container.innerHTML = '<div style="grid-column: span 3; text-align: center; color: #64748b; padding: 30px;">Nenhuma comanda encontrada.</div>'
+        return
+      }
+
+      filtered.forEach(c => {
+        const card = document.createElement('div')
+        const isOcupada = c.status === 'ocupada'
+        const isInactive = c.active === false || c.status === 'inativa'
+        
+        card.className = `comanda-card ${isInactive ? 'inativa' : isOcupada ? 'ocupada' : 'livre'}`
+        card.innerHTML = `
+          <span style="font-size: 11px; opacity: 0.8; font-weight: 700;">#</span>
+          <span class="comanda-num">${c.number}</span>
+          <span class="comanda-tag">${isInactive ? 'Inativa' : isOcupada ? 'Ocupada' : 'Livre'}</span>
+          ${c.responsibleName ? `<span class="comanda-resp">${escapeHtml(c.responsibleName)}</span>` : ''}
+        `
+        if (!isInactive) {
+          card.onclick = () => selectComanda(c)
+        }
+        container.appendChild(card)
+      })
+    }
+
+    async function selectComanda(c) {
+      selectedComanda = c
+      cart = []
+      updateCartUI()
+      document.getElementById('comandaDetailTitle').textContent = `Comanda #${c.number}`
+      
+      const badge = document.getElementById('comandaDetailBadge')
+      if (c.status === 'ocupada') {
+        badge.className = 'badge-status'
+        badge.style.background = 'rgba(245, 158, 11, 0.15)'
+        badge.style.color = '#fbbf24'
+        badge.style.borderColor = 'rgba(245, 158, 11, 0.3)'
+        badge.textContent = 'Ocupada'
+      } else {
+        badge.className = 'badge-status'
+        badge.style.background = 'rgba(16, 185, 129, 0.15)'
+        badge.style.color = '#34d399'
+        badge.style.borderColor = 'rgba(16, 185, 129, 0.3)'
+        badge.textContent = 'Livre'
+      }
+
+      document.getElementById('inputResponsibleName').value = c.responsibleName || ''
+      setStep('details')
+      await fetchComandaDetails(c.id)
+    }
+
+    async function fetchComandaDetails(comandaId) {
+      try {
+        const res = await fetch(`/api/local/comandas/${comandaId}`)
+        if (res.ok) {
+          comandaDetails = await res.json()
+          renderComandaOrders()
+        }
+      } catch (e) {
+        console.warn('Erro ao ler detalhes da comanda:', e)
+      }
+    }
+
+    function renderComandaOrders() {
+      const container = document.getElementById('comandaOrdersList')
+      const totalEl = document.getElementById('comandaTotalValue')
+      container.innerHTML = ''
+
+      if (!comandaDetails || !comandaDetails.orders || comandaDetails.orders.length === 0) {
+        container.innerHTML = '<div style="background: #111827; border: 1px dashed #334155; border-radius: 14px; padding: 20px; text-align: center; color: #64748b; font-size: 13px;">Nenhum consumo registrado nesta mesa.</div>'
+        totalEl.textContent = 'R$ 0,00'
+        return
+      }
+
+      let grandTotal = 0
+      comandaDetails.orders.forEach(order => {
+        grandTotal += Number(order.total || 0)
+        const box = document.createElement('div')
+        box.className = 'item-box'
+
+        let itemsHtml = ''
+        ;(order.items || []).forEach(it => {
+          itemsHtml += `
+            <div style="padding: 4px 0; border-bottom: 1px solid #2d3748;">
+              <div style="display: flex; justify-content: space-between; font-weight: 700; font-size: 13px;">
+                <span>${it.quantity}x ${escapeHtml(it.product?.name || 'Item')}</span>
+                <span>${formatBrl(it.totalPrice)}</span>
+              </div>
+              ${it.flavors ? `<div class="item-sub">Sabores: ${escapeHtml(it.flavors)}</div>` : ''}
+              ${(it.extras || []).map(ex => `<div class="item-sub">+ ${ex.quantity}x ${escapeHtml(ex.extra?.name || 'Extra')}</div>`).join('')}
+              ${it.observations ? `<div class="item-obs">OBS: ${escapeHtml(it.observations)}</div>` : ''}
+            </div>
+          `
+        })
+
+        const time = order.createdAt ? new Date(order.createdAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : ''
+
+        box.innerHTML = `
+          <div style="display: flex; justify-content: space-between; font-size: 11px; font-weight: 700; color: #94a3b8; margin-bottom: 6px;">
+            <span>Lançamento às ${time}</span>
+            <span style="color: #34d399;">${formatBrl(order.total)}</span>
+          </div>
+          ${itemsHtml}
+        `
+        container.appendChild(box)
+      })
+
+      totalEl.textContent = formatBrl(grandTotal)
+    }
+
+    // ==========================================
+    // SANFONA (ACCORDION) DE CATEGORIAS E PRODUTOS
+    // ==========================================
+    function renderAccordion(type = 'menu') {
+      const isQuick = type === 'quick'
+      const container = document.getElementById(isQuick ? 'quickAccordionContainer' : 'menuAccordionContainer')
+      const searchInput = document.getElementById(isQuick ? 'inputSearchQuick' : 'inputSearchProduct')
+      const feedback = document.getElementById(isQuick ? 'quickSearchFeedback' : 'menuSearchFeedback')
+      if (!container) return
+
+      const query = (searchInput?.value || '').trim().toLowerCase()
+      const isSearching = query.length > 0
+      const openMap = isQuick ? openQuickCategories : openMenuCategories
+
+      if (feedback) {
+        if (isSearching) {
+          feedback.style.display = 'block'
+          feedback.textContent = `Resultados da pesquisa por: "${query}"`
+        } else {
+          feedback.style.display = 'none'
+        }
+      }
+
+      container.innerHTML = ''
+
+      categories.forEach(cat => {
+        const catProducts = products.filter(p => {
+          if (p.categoryId !== cat.id) return false
+          if (isSearching) {
+            const nameMatch = p.name.toLowerCase().includes(query)
+            const descMatch = p.description && p.description.toLowerCase().includes(query)
+            return nameMatch || descMatch
+          }
+          return true
+        })
+
+        // Se pesquisando e não houver produtos, esconde a categoria
+        if (isSearching && catProducts.length === 0) return
+
+        // Aberto por padrão se houver pesquisa ativa, senão respeita clique manual (minimizado por padrão)
+        const isOpen = isSearching ? catProducts.length > 0 : !!openMap[cat.id]
+
+        const card = document.createElement('div')
+        card.className = `accordion-card ${isOpen ? 'open' : ''}`
+
+        const emoji = getCategoryEmoji(cat.name)
+
+        let productsHtml = ''
+        if (catProducts.length === 0) {
+          productsHtml = '<div style="text-align: center; color: #64748b; padding: 20px; font-size: 12px;">Nenhum produto nesta categoria.</div>'
+        } else {
+          catProducts.forEach(p => {
+            const imgTag = p.image
+              ? `<img src="${escapeHtml(p.image)}" class="prod-img" alt="${escapeHtml(p.name)}" onerror="this.style.display='none'; this.nextElementSibling.style.display='block';"><span class="prod-emoji-fallback" style="display:none;">${emoji}</span>`
+              : `<span class="prod-emoji-fallback">${emoji}</span>`
+
+            productsHtml += `
+              <div class="prod-card" data-pid="${p.id}">
+                <div class="prod-img-wrap">
+                  ${imgTag}
+                </div>
+                <div class="prod-details">
+                  <div class="prod-title">${escapeHtml(p.name)}</div>
+                  ${p.description ? `<div class="prod-desc">${escapeHtml(p.description)}</div>` : ''}
+                  <div class="prod-price">${formatBrl(p.price)}</div>
+                </div>
+                <button class="btn-add-mini" title="Adicionar">+</button>
+              </div>
+            `
+          })
+        }
+
+        card.innerHTML = `
+          <button type="button" class="accordion-header">
+            <div class="accordion-title-box">
+              <span class="accordion-emoji">${emoji}</span>
+              <div>
+                <div class="accordion-name">${escapeHtml(cat.name)}</div>
+                <div class="accordion-count">${catProducts.length} ${catProducts.length === 1 ? 'item' : 'itens'}</div>
+              </div>
+            </div>
+            <div style="display: flex; align-items: center;">
+              <span class="accordion-badge">${catProducts.length}</span>
+              <span class="accordion-arrow">▼</span>
+            </div>
+          </button>
+          <div class="accordion-body">
+            ${productsHtml}
+          </div>
+        `
+
+        // Toggle Sanfona
+        const headerBtn = card.querySelector('.accordion-header')
+        headerBtn.onclick = () => {
+          openMap[cat.id] = !openMap[cat.id]
+          renderAccordion(type)
+        }
+
+        // Clique nos cards de produtos
+        card.querySelectorAll('.prod-card').forEach(pCard => {
+          const pid = pCard.getAttribute('data-pid')
+          const prodObj = products.find(p => p.id === pid)
+          if (prodObj) {
+            pCard.onclick = () => openProductModal(prodObj, isQuick ? 'quick' : 'comanda')
+          }
+        })
+
+        container.appendChild(card)
+      })
+    }
+
+    // ==========================================
+    // MODAL DE PRODUTO
+    // ==========================================
+    function openProductModal(p, mode = 'comanda') {
+      activeModalProduct = p
+      modalMode = mode
+      modalQty = 1
+      modalSelectedFlavors = []
+      modalSelectedComplements = []
+      modalSelectedExtras = []
+      document.getElementById('modalItemObs').value = ''
+
+      document.getElementById('modalProdName').textContent = p.name
+      document.getElementById('modalProdBasePrice').textContent = `Base: ${formatBrl(p.price)}`
+      document.getElementById('modalQtyNum').textContent = '1'
+
+      // Sabores
+      const fSec = document.getElementById('modalFlavorsSection')
+      const fList = document.getElementById('modalFlavorsList')
+      if (p.flavors && p.flavors.length > 0) {
+        fSec.style.display = 'block'
+        document.getElementById('modalFlavorsLimit').textContent = `(Máx: ${p.maxFlavors || 1})`
+        fList.innerHTML = p.flavors.map(fl => `
+          <div class="modal-chip" onclick="toggleFlavor('${escapeHtml(fl.name)}')">${escapeHtml(fl.name)}</div>
+        `).join('')
+      } else {
+        fSec.style.display = 'none'
+      }
+
+      // Complementos
+      const cSec = document.getElementById('modalComplementsSection')
+      const cList = document.getElementById('modalComplementsList')
+      if (p.complements && p.complements.length > 0) {
+        cSec.style.display = 'block'
+        cList.innerHTML = p.complements.map(cp => {
+          const name = cp.complement?.name || cp.name
+          return `<div class="modal-chip" onclick="toggleComplement('${escapeHtml(name)}')">${escapeHtml(name)}</div>`
+        }).join('')
+      } else {
+        cSec.style.display = 'none'
+      }
+
+      // Adicionais
+      const eSec = document.getElementById('modalExtrasSection')
+      const eList = document.getElementById('modalExtrasList')
+      if (p.extras && p.extras.length > 0) {
+        eSec.style.display = 'block'
+        eList.innerHTML = p.extras.map(item => {
+          const ex = item.extra || item
+          return `
+            <div style="display: flex; align-items: center; justify-content: space-between; background: #1e293b; padding: 8px 12px; border-radius: 10px;">
+              <div>
+                <div style="font-size: 13px; font-weight: 700; color: #fff;">${escapeHtml(ex.name)}</div>
+                <div style="font-size: 11px; font-weight: 700; color: #10b981;">+ ${formatBrl(ex.price)}</div>
+              </div>
+              <button class="modal-chip" onclick="toggleExtra('${ex.id || ex.extraId}', '${escapeHtml(ex.name)}', ${Number(ex.price)})" id="extra_chip_${ex.id || ex.extraId}">+ Adicionar</button>
+            </div>
+          `
+        }).join('')
+      } else {
+        eSec.style.display = 'none'
+      }
+
+      document.getElementById('productModal').classList.add('open')
+    }
+
+    function toggleFlavor(name) {
+      const limit = activeModalProduct?.maxFlavors || 1
+      const idx = modalSelectedFlavors.indexOf(name)
+      if (idx >= 0) {
+        modalSelectedFlavors.splice(idx, 1)
+      } else {
+        if (modalSelectedFlavors.length >= limit) {
+          modalSelectedFlavors.shift()
+        }
+        modalSelectedFlavors.push(name)
+      }
+      document.querySelectorAll('#modalFlavorsList .modal-chip').forEach(el => {
+        el.classList.toggle('selected', modalSelectedFlavors.includes(el.textContent))
+      })
+    }
+
+    function toggleComplement(name) {
+      const idx = modalSelectedComplements.indexOf(name)
+      if (idx >= 0) {
+        modalSelectedComplements.splice(idx, 1)
+      } else {
+        modalSelectedComplements.push(name)
+      }
+      document.querySelectorAll('#modalComplementsList .modal-chip').forEach(el => {
+        el.classList.toggle('selected', modalSelectedComplements.includes(el.textContent))
+      })
+    }
+
+    function toggleExtra(id, name, price) {
+      const idx = modalSelectedExtras.findIndex(e => e.extraId === id)
+      const btn = document.getElementById(`extra_chip_${id}`)
+      if (idx >= 0) {
+        modalSelectedExtras.splice(idx, 1)
+        if (btn) {
+          btn.classList.remove('selected')
+          btn.textContent = '+ Adicionar'
+        }
+      } else {
+        modalSelectedExtras.push({ extraId: id, name, price, quantity: 1 })
+        if (btn) {
+          btn.classList.add('selected')
+          btn.textContent = '✓ Adicionado'
+        }
+      }
+    }
+
+    // Adicionar item configurado ao carrinho
+    function confirmAddProduct() {
+      if (!activeModalProduct) return
+
+      let unitExtras = modalSelectedExtras.reduce((s, ex) => s + (ex.price * ex.quantity), 0)
+      let unitPrice = Number(activeModalProduct.price || 0) + unitExtras
+
+      const targetCart = modalMode === 'quick' ? quickCart : cart
+
+      targetCart.push({
+        id: Math.random().toString(36).substring(2),
+        product: activeModalProduct,
+        productId: activeModalProduct.id,
+        categoryId: activeModalProduct.categoryId,
+        quantity: modalQty,
+        unitPrice,
+        totalPrice: unitPrice * modalQty,
+        flavors: [...modalSelectedFlavors],
+        complements: [...modalSelectedComplements],
+        extras: [...modalSelectedExtras],
+        observations: document.getElementById('modalItemObs').value.trim()
+      })
+
+      document.getElementById('productModal').classList.remove('open')
+      activeModalProduct = null
+
+      if (modalMode === 'quick') {
+        updateQuickCartUI()
+        showToast('Produto adicionado ao Balcão!')
+      } else {
+        updateCartUI()
+        showToast('Produto adicionado à Comanda!')
+      }
+    }
+
+    // ==========================================
+    // CARRINHO DA COMANDA
+    // ==========================================
+    function updateCartUI() {
+      const badge = document.getElementById('cartCountBadge')
+      const btnHeader = document.getElementById('btnHeaderCart')
+      const floatingBar = document.getElementById('floatingCartBar')
+      const floatCount = document.getElementById('floatingCartItemsCount')
+      const floatTotal = document.getElementById('floatingCartTotal')
+
+      const totalItems = cart.reduce((s, it) => s + it.quantity, 0)
+      const grandTotal = cart.reduce((s, it) => s + it.totalPrice, 0)
+
+      badge.textContent = totalItems
+      if (totalItems > 0 && currentMode === 'comandas') {
+        btnHeader.style.display = 'flex'
+        floatingBar.style.display = 'flex'
+        floatCount.textContent = `${totalItems} ${totalItems === 1 ? 'item adicionado' : 'itens adicionados'}`
+        floatTotal.textContent = formatBrl(grandTotal)
+      } else {
+        btnHeader.style.display = 'none'
+        floatingBar.style.display = 'none'
+      }
+
+      renderCartReview()
+    }
+
+    function renderCartReview() {
+      const container = document.getElementById('cartItemsList')
+      const totalEl = document.getElementById('cartTotalValue')
+      if (!container || !totalEl) return
+
+      container.innerHTML = ''
+      if (cart.length === 0) {
+        container.innerHTML = '<div style="background: #111827; border: 1px dashed #334155; border-radius: 14px; padding: 30px; text-align: center; color: #64748b; font-size: 14px;">Carrinho vazio</div>'
+        totalEl.textContent = 'R$ 0,00'
+        return
+      }
+
+      let grandTotal = 0
+      cart.forEach((it, index) => {
+        grandTotal += it.totalPrice
+        const box = document.createElement('div')
+        box.className = 'item-box'
+        box.innerHTML = `
+          <div class="item-header">
+            <span>${escapeHtml(it.product.name)}</span>
+            <span>${formatBrl(it.totalPrice)}</span>
+          </div>
+          ${it.flavors.length > 0 ? `<div class="item-sub">Sabores: ${escapeHtml(it.flavors.join(', '))}</div>` : ''}
+          ${it.complements.length > 0 ? `<div class="item-sub">Complementos: ${escapeHtml(it.complements.join(', '))}</div>` : ''}
+          ${it.extras.length > 0 ? `<div class="item-sub">Adicionais: ${it.extras.map(e => `+ ${e.quantity}x ${escapeHtml(e.name)}`).join(', ')}</div>` : ''}
+          ${it.observations ? `<div class="item-obs">OBS: ${escapeHtml(it.observations)}</div>` : ''}
+          <div class="item-ctrls">
+            <div style="display: flex; align-items: center; gap: 8px;">
+              <button class="qty-btn" onclick="changeCartQty(${index}, -1)">-</button>
+              <span style="font-weight: 800; font-size: 14px; min-width: 20px; text-align: center;">${it.quantity}</span>
+              <button class="qty-btn" onclick="changeCartQty(${index}, 1)">+</button>
+            </div>
+            <button style="background: transparent; border: none; color: #f87171; font-size: 12px; font-weight: 700; cursor: pointer;" onclick="removeCartItem(${index})">Remover</button>
+          </div>
+        `
+        container.appendChild(box)
+      })
+
+      totalEl.textContent = formatBrl(grandTotal)
+    }
+
+    function changeCartQty(index, delta) {
+      if (!cart[index]) return
+      cart[index].quantity += delta
+      if (cart[index].quantity <= 0) {
+        cart.splice(index, 1)
+      } else {
+        cart[index].totalPrice = cart[index].unitPrice * cart[index].quantity
+      }
+      updateCartUI()
+    }
+
+    function removeCartItem(index) {
+      cart.splice(index, 1)
+      updateCartUI()
+    }
+
+    // Enviar pedido da comanda para a cozinha
+    async function submitCartOrder() {
+      if (!selectedComanda) {
+        showToast('Nenhuma comanda selecionada')
+        return
+      }
+      if (cart.length === 0) {
+        showToast('Adicione produtos antes de enviar')
+        return
+      }
+
+      const btn = document.getElementById('btnSubmitCartOrder')
+      btn.disabled = true
+      btn.textContent = '⏳ Gravando e Imprimindo...'
+
+      try {
+        const payload = {
+          comandaId: selectedComanda.id,
+          comandaNumber: selectedComanda.number,
+          responsibleName: selectedComanda.responsibleName || 'Mesa',
+          type: 'local',
+          status: 'em_preparo',
+          autoPrint: true,
+          items: cart.map(it => ({
+            productId: it.productId,
+            name: it.product.name,
+            categoryId: it.categoryId || it.product.categoryId,
+            quantity: it.quantity,
+            unitPrice: it.unitPrice,
+            totalPrice: it.totalPrice,
+            flavors: it.flavors.length > 0 ? JSON.stringify(it.flavors) : null,
+            observations: it.observations || null,
+            extras: it.extras,
+            complements: it.complements.map(c => ({ name: c }))
+          }))
+        }
+
+        const res = await fetch('/api/local/orders', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        })
+
+        if (res.ok) {
+          showToast('✅ Pedido impresso na cozinha!')
+          cart = []
+          updateCartUI()
+          setStep('details')
+          await fetchComandaDetails(selectedComanda.id)
+        } else {
+          showToast('Erro ao enviar pedido à impressora')
+        }
+      } catch (e) {
+        showToast('Erro de comunicação com o AllDelivery')
+      } finally {
+        btn.disabled = false
+        btn.textContent = '✅ Enviar Pedido'
+      }
+    }
+
+    // ==========================================
+    // PEDIDO RÁPIDO (BALCÃO EXPRESS)
+    // ==========================================
+    function updateQuickCartUI() {
+      const floatBar = document.getElementById('floatingQuickBar')
+      const floatCount = document.getElementById('floatingQuickCount')
+      const floatTotal = document.getElementById('floatingQuickTotal')
+
+      const totalItems = quickCart.reduce((s, it) => s + it.quantity, 0)
+      const grandTotal = quickCart.reduce((s, it) => s + it.totalPrice, 0)
+
+      if (totalItems > 0 && currentMode === 'quick') {
+        floatBar.style.display = 'flex'
+        floatCount.textContent = `${totalItems} ${totalItems === 1 ? 'item no balcão' : 'itens no balcão'}`
+        floatTotal.textContent = formatBrl(grandTotal)
+      } else {
+        floatBar.style.display = 'none'
+      }
+    }
+
+    function openQuickCheckoutModal() {
+      if (quickCart.length === 0) {
+        showToast('Selecione itens no cardápio primeiro')
+        return
+      }
+      renderQuickCheckoutItems()
+      const grandTotal = quickCart.reduce((s, it) => s + it.totalPrice, 0)
+      document.getElementById('modalQuickTotalDisplay').textContent = `Total: ${formatBrl(grandTotal)}`
+      document.getElementById('inputQuickChangeFor').value = ''
+      document.getElementById('quickChangeReturnBox').style.display = 'none'
+      document.getElementById('quickCheckoutModal').classList.add('open')
+    }
+
+    function renderQuickCheckoutItems() {
+      const container = document.getElementById('quickCheckoutItemsList')
+      const countEl = document.getElementById('quickCheckoutItemCount')
+      const submitBtn = document.getElementById('btnConfirmSubmitQuick')
+      if (!container) return
+
+      const totalItems = quickCart.reduce((s, it) => s + it.quantity, 0)
+      if (countEl) countEl.textContent = totalItems
+
+      if (quickCart.length === 0) {
+        container.innerHTML = '<div style="text-align: center; color: #64748b; font-size: 12px; padding: 12px;">Nenhum produto no carrinho</div>'
+        if (submitBtn) submitBtn.disabled = true
+        return
+      }
+
+      if (submitBtn) submitBtn.disabled = false
+      container.innerHTML = quickCart.map((it, idx) => {
+        let details = []
+        if (it.flavors && it.flavors.length > 0) details.push(`Sabores: ${escapeHtml(it.flavors.join(', '))}`)
+        if (it.extras && it.extras.length > 0) details.push(it.extras.map(e => `+${e.quantity || 1}x ${escapeHtml(e.name)}`).join(', '))
+        if (it.complements && it.complements.length > 0) details.push(it.complements.map(c => `🧩 ${escapeHtml(c)}`).join(', '))
+        if (it.observations) details.push(`Obs: ${escapeHtml(it.observations)}`)
+
+        return `
+          <div style="background: #111827; border: 1px solid #1e293b; border-radius: 10px; padding: 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px;">
+            <div style="flex: 1; min-width: 0;">
+              <div style="font-size: 13px; font-weight: 800; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                ${escapeHtml(it.product.name)}
+              </div>
+              ${details.length > 0 ? `<div style="font-size: 10px; color: #94a3b8; margin-top: 2px;">${details.join(' • ')}</div>` : ''}
+              <div style="font-size: 12px; font-weight: 800; color: #10b981; margin-top: 3px;">
+                ${formatBrl(it.totalPrice)}
+              </div>
+            </div>
+            <div style="display: flex; align-items: center; gap: 6px;">
+              <button type="button" onclick="quickCartChangeQty(${idx}, -1)" class="qty-btn" style="width: 28px; height: 28px; font-size: 14px;">-</button>
+              <span style="font-size: 13px; font-weight: 900; min-width: 16px; text-align: center;">${it.quantity}</span>
+              <button type="button" onclick="quickCartChangeQty(${idx}, 1)" class="qty-btn" style="width: 28px; height: 28px; font-size: 14px;">+</button>
+              <button type="button" onclick="quickCartRemoveItem(${idx})" style="background: rgba(239, 68, 68, 0.15); border: none; color: #ef4444; width: 28px; height: 28px; border-radius: 8px; cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 13px;" title="Remover item">🗑️</button>
+            </div>
+          </div>
+        `
+      }).join('')
+    }
+
+    function quickCartChangeQty(index, delta) {
+      if (!quickCart[index]) return
+      quickCart[index].quantity += delta
+      if (quickCart[index].quantity <= 0) {
+        quickCart.splice(index, 1)
+      } else {
+        const itemUnit = quickCart[index].unitPrice
+        const extrasSum = (quickCart[index].extras || []).reduce((s, e) => s + (e.price * (e.quantity || 1)), 0)
+        quickCart[index].totalPrice = (itemUnit + extrasSum) * quickCart[index].quantity
+      }
+      updateQuickCartUI()
+      renderQuickCheckoutItems()
+      const grandTotal = quickCart.reduce((s, it) => s + it.totalPrice, 0)
+      document.getElementById('modalQuickTotalDisplay').textContent = `Total: ${formatBrl(grandTotal)}`
+      updateQuickChangeCalculation()
+      if (quickCart.length === 0) {
+        document.getElementById('quickCheckoutModal').classList.remove('open')
+      }
+    }
+
+    function quickCartRemoveItem(index) {
+      quickCart.splice(index, 1)
+      updateQuickCartUI()
+      renderQuickCheckoutItems()
+      const grandTotal = quickCart.reduce((s, it) => s + it.totalPrice, 0)
+      document.getElementById('modalQuickTotalDisplay').textContent = `Total: ${formatBrl(grandTotal)}`
+      updateQuickChangeCalculation()
+      if (quickCart.length === 0) {
+        document.getElementById('quickCheckoutModal').classList.remove('open')
+      }
+    }
+
+    function updateQuickChangeCalculation() {
+      const grandTotal = quickCart.reduce((s, it) => s + it.totalPrice, 0)
+      const changeVal = parseFloat(document.getElementById('inputQuickChangeFor').value || '0')
+      const box = document.getElementById('quickChangeReturnBox')
+      const returnVal = document.getElementById('quickChangeReturnVal')
+
+      if (quickPaymentMethod === 'dinheiro' && changeVal > grandTotal) {
+        box.style.display = 'flex'
+        returnVal.textContent = formatBrl(changeVal - grandTotal)
+      } else {
+        box.style.display = 'none'
+      }
+    }
+
+    async function submitQuickOrder() {
+      if (quickCart.length === 0) {
+        showToast('Carrinho vazio')
+        return
+      }
+
+      const grandTotal = quickCart.reduce((s, it) => s + it.totalPrice, 0)
+      const customerName = (document.getElementById('inputQuickCustomerName').value || 'Balcão').trim()
+      const obs = document.getElementById('inputQuickObs').value.trim()
+      const changeVal = parseFloat(document.getElementById('inputQuickChangeFor').value || '0')
+
+      const btn = document.getElementById('btnConfirmSubmitQuick')
+      btn.disabled = true
+      btn.textContent = '⏳ Finalizando pedido...'
+
+      try {
+        const payload = {
+          customerName,
+          type: 'retirada',
+          status: 'em_preparo',
+          paymentMethod: quickPaymentMethod,
+          changeFor: (quickPaymentMethod === 'dinheiro' && changeVal > grandTotal) ? changeVal : null,
+          observations: obs || 'Pedido Rápido (Balcão)',
+          autoPrint: true,
+          items: quickCart.map(it => ({
+            productId: it.productId,
+            name: it.product.name,
+            categoryId: it.categoryId || it.product.categoryId,
+            quantity: it.quantity,
+            unitPrice: it.unitPrice,
+            totalPrice: it.totalPrice,
+            flavors: it.flavors.length > 0 ? JSON.stringify(it.flavors) : null,
+            observations: it.observations || null,
+            extras: it.extras,
+            complements: it.complements.map(c => ({ name: c }))
+          }))
+        }
+
+        const res = await fetch('/api/local/orders', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        })
+
+        if (res.ok) {
+          showToast('⚡ Pedido rápido finalizado com sucesso!')
+          quickCart = []
+          updateQuickCartUI()
+          document.getElementById('quickCheckoutModal').classList.remove('open')
+        } else {
+          showToast('Erro ao processar pedido rápido')
+        }
+      } catch (e) {
+        showToast('Erro de conexão ao lançar pedido rápido')
+      } finally {
+        btn.disabled = false
+        btn.textContent = '✅ Finalizar Pedido'
+      }
+    }
+
+
+    // ==========================================
+    // NAVEGAÇÃO DE ETAPAS
+    // ==========================================
+    function setStep(step) {
+      document.querySelectorAll('.view-step').forEach(el => el.classList.remove('active'))
+      if (step === 'comandas') {
+        document.getElementById('viewComandas').classList.add('active')
+        document.getElementById('floatingCartBar').style.display = 'none'
+      } else if (step === 'details') {
+        document.getElementById('viewComandaDetails').classList.add('active')
+        document.getElementById('floatingCartBar').style.display = 'none'
+      } else if (step === 'menu') {
+        document.getElementById('viewMenu').classList.add('active')
+        updateCartUI()
+      } else if (step === 'cart') {
+        document.getElementById('viewCart').classList.add('active')
+        document.getElementById('floatingCartBar').style.display = 'none'
+      } else if (step === 'quick') {
+        document.getElementById('viewQuickOrder').classList.add('active')
+        updateQuickCartUI()
+      }
+    }
+
+    function switchMode(mode) {
+      currentMode = mode
+      const btnComandas = document.getElementById('tabNavComandas')
+      const btnQuick = document.getElementById('tabNavQuick')
+
+      if (mode === 'comandas') {
+        btnComandas.classList.add('active')
+        btnQuick.classList.remove('active')
+        setStep('comandas')
+      } else {
+        btnQuick.classList.add('active')
+        btnComandas.classList.remove('active')
+        setStep('quick')
+      }
+    }
+
+    // ==========================================
+    // EVENTOS GERAIS
+    // ==========================================
+    function setupEvents() {
+      // Switch superior entre Comandas e Pedido Rápido
+      document.getElementById('tabNavComandas').onclick = () => switchMode('comandas')
+      document.getElementById('tabNavQuick').onclick = () => switchMode('quick')
+
+      // Pesquisa de comanda
+      document.getElementById('inputSearchComanda').addEventListener('input', renderComandasGrid)
+      document.getElementById('btnRefreshCatalog').onclick = loadCatalog
+      document.getElementById('btnRefreshQuickCatalog').onclick = loadCatalog
+
+      // Navegação comanda
+      document.getElementById('btnBackToComandas').onclick = () => setStep('comandas')
+      document.getElementById('btnOpenMenu').onclick = () => {
+        setStep('menu')
+        renderAccordion('menu')
+      }
+      document.getElementById('btnBackToDetails').onclick = () => setStep('details')
+      document.getElementById('btnBackToMenu').onclick = () => setStep('menu')
+      document.getElementById('btnHeaderCart').onclick = () => setStep('cart')
+      document.getElementById('btnFloatingViewCart').onclick = () => setStep('cart')
+
+      // Pesquisa dinâmica em tempo real (Menu Comanda)
+      document.getElementById('inputSearchProduct').addEventListener('input', () => renderAccordion('menu'))
+
+      // Pesquisa dinâmica em tempo real (Pedido Rápido Balcão)
+      document.getElementById('inputSearchQuick').addEventListener('input', () => renderAccordion('quick'))
+
+      // Carrinho comanda
+      document.getElementById('btnClearCart').onclick = () => {
+        cart = []
+        updateCartUI()
+      }
+      document.getElementById('btnSubmitCartOrder').onclick = submitCartOrder
+
+      // Modal Produto
+      document.getElementById('btnCloseProductModal').onclick = () => {
+        document.getElementById('productModal').classList.remove('open')
+      }
+      document.getElementById('btnModalQtyMinus').onclick = () => {
+        if (modalQty > 1) {
+          modalQty--
+          document.getElementById('modalQtyNum').textContent = modalQty
+        }
+      }
+      document.getElementById('btnModalQtyPlus').onclick = () => {
+        modalQty++
+        document.getElementById('modalQtyNum').textContent = modalQty
+      }
+      document.getElementById('btnModalConfirmAdd').onclick = confirmAddProduct
+
+      // Pedido Rápido Checkout
+      document.getElementById('btnOpenQuickCheckout').onclick = openQuickCheckoutModal
+      document.getElementById('btnCloseQuickCheckout').onclick = () => {
+        document.getElementById('quickCheckoutModal').classList.remove('open')
+      }
+      document.getElementById('btnConfirmSubmitQuick').onclick = submitQuickOrder
+      document.getElementById('btnQuickModalClearAll').onclick = () => {
+        quickCart = []
+        updateQuickCartUI()
+        renderQuickCheckoutItems()
+        document.getElementById('quickCheckoutModal').classList.remove('open')
+      }
+      document.getElementById('inputQuickChangeFor').addEventListener('input', updateQuickChangeCalculation)
+
+      // Botões de forma de pagamento no Balcão
+      document.querySelectorAll('#quickCheckoutModal .pay-btn').forEach(btn => {
+        btn.onclick = () => {
+          document.querySelectorAll('#quickCheckoutModal .pay-btn').forEach(b => b.classList.remove('active'))
+          btn.classList.add('active')
+          quickPaymentMethod = btn.getAttribute('data-pay')
+          document.getElementById('boxQuickChange').style.display = quickPaymentMethod === 'dinheiro' ? 'block' : 'none'
+          updateQuickChangeCalculation()
+        }
+      })
+
+      // Salvar responsável da comanda
+      document.getElementById('btnSaveResponsible').onclick = async () => {
+        if (!selectedComanda) return
+        const name = document.getElementById('inputResponsibleName').value.trim()
+        try {
+          await fetch(`/api/local/comandas/${selectedComanda.id}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ responsibleName: name })
+          })
+          selectedComanda.responsibleName = name
+          showToast('Responsável salvo!')
+        } catch (e) {
+          showToast('Erro ao salvar')
+        }
+      }
+
+      // Liberar comanda
+      document.getElementById('btnReleaseComanda').onclick = async () => {
+        if (!selectedComanda) return
+        if (!confirm(`Deseja desocupar e liberar a Comanda #${selectedComanda.number}?`)) return
+        try {
+          await fetch(`/api/local/comandas/${selectedComanda.id}/release`, { method: 'POST' })
+          showToast(`Comanda #${selectedComanda.number} liberada!`)
+          setStep('comandas')
+          await loadCatalog()
+        } catch (e) {
+          showToast('Erro ao liberar comanda')
+        }
+      }
+    }
+  </script>
+</body>
+</html>

@@ -4,12 +4,38 @@
  * Order status changes publish events here; the /api/print/events SSE route streams them.
  */
 
-export type PrintSSEEvent = {
-  type: 'order_status_changed'
-  order: Record<string, unknown>
-  newStatus: string
-  previousStatus: string
-}
+export type PrintSSEEvent =
+  | {
+      type: 'order_status_changed'
+      order: Record<string, unknown>
+      newStatus: string
+      previousStatus: string
+    }
+  | {
+      type: 'comanda_closed'
+      comandaId: string
+      comandaNumber?: number
+      total?: number
+      paymentMethod?: string
+      orderCount?: number
+      [key: string]: unknown
+    }
+  | {
+      type: 'comanda_bill_print'
+      comandaId: string
+      comandaNumber?: number
+      responsibleName?: string | null
+      items?: any[]
+      total?: number
+      orderCount?: number
+      printedAt?: string
+      [key: string]: unknown
+    }
+  | {
+      type: string
+      [key: string]: unknown
+    }
+
 
 type Listener = (event: PrintSSEEvent) => void
 

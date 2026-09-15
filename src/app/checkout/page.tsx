@@ -70,6 +70,7 @@ export default function CheckoutPage() {
   const [gpsLoading, setGpsLoading] = useState(false)
   const [fromGPS, setFromGPS] = useState(false)
   const gpsTriggeredRef = useRef(false)
+  const isSubmittedRef = useRef(false)
 
   // Pin position tracked from PinConfirmMap drag events
   const [pinLat, setPinLat] = useState<number | null>(null)
@@ -230,8 +231,13 @@ export default function CheckoutPage() {
   const deliveryFee = orderType === 'retirada' ? 0 : (deliveryZone?.fee ?? 0)
   const total = subtotal + deliveryFee
 
-  if (items.length === 0) {
-    router.push('/carrinho')
+  useEffect(() => {
+    if (items.length === 0 && !isSubmittedRef.current) {
+      router.replace('/carrinho')
+    }
+  }, [items.length, router])
+
+  if (items.length === 0 && !isSubmittedRef.current) {
     return null
   }
 
@@ -330,6 +336,7 @@ export default function CheckoutPage() {
       })
       const data = await res.json()
       if (res.ok) {
+        isSubmittedRef.current = true
         addOrder({
           orderId: data.id,
           orderNumber: data.orderNumber,
@@ -344,11 +351,11 @@ export default function CheckoutPage() {
         customerProfile.setProfile(phone.replace(/\D/g, ''), name)
         clearCart()
         toast.success('Pedido realizado com sucesso!')
-        router.push(
+        const targetUrl =
           paymentMethod === 'pix' && pixUsesWhatsappConfirmation(pixMode)
             ? `/pedido/${data.id}/pix`
             : `/pedido/${data.id}`
-        )
+        router.replace(targetUrl)
       } else {
         toast.error(data.error || 'Erro ao criar pedido')
       }
@@ -1014,17 +1021,30 @@ export default function CheckoutPage() {
                 {items.map((item) => {
                   const extrasTotal = item.extras.reduce((s, e) => s + e.price * e.quantity, 0)
                   return (
-                    <div key={item.cartKey} className="flex justify-between">
-                      <div>
-                        <span className="text-gray-600 dark:text-gray-400">{item.quantity}x {item.name}</span>
-                        {item.flavors && item.flavors.length > 0 && (
-                          <p className="text-xs text-purple-600 dark:text-purple-400">Sabores: {item.flavors.map((f) => f.name).join(', ')}</p>
+                    <div key={item.cartKey} className="flex justify-between items-center gap-3 py-1">
+                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                        {item.image ? (
+                          <div className="w-10 h-10 rounded-lg overflow-hidden bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 shrink-0 p-0.5 flex items-center justify-center">
+                            <img src={item.image} alt={item.name} className="w-full h-full object-contain" />
+                          </div>
+                        ) : (
+                          <div className="w-10 h-10 rounded-lg overflow-hidden bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 shrink-0 flex items-center justify-center text-base">
+                            🍔
+                          </div>
                         )}
-                        {item.complements && item.complements.length > 0 && (
-                          <p className="text-xs text-teal-600 dark:text-teal-400">Complementos: {item.complements.join(', ')}</p>
-                        )}
+                        <div className="min-w-0">
+                          <p className="font-semibold text-gray-900 dark:text-gray-100 truncate">
+                            {item.quantity}x {item.name}
+                          </p>
+                          {item.flavors && item.flavors.length > 0 && (
+                            <p className="text-xs text-purple-600 dark:text-purple-400">Sabores: {item.flavors.map((f) => f.name).join(', ')}</p>
+                          )}
+                          {item.complements && item.complements.length > 0 && (
+                            <p className="text-xs text-teal-600 dark:text-teal-400">Complementos: {item.complements.join(', ')}</p>
+                          )}
+                        </div>
                       </div>
-                      <span className="text-gray-900 dark:text-gray-100">{formatCurrency((item.price + extrasTotal) * item.quantity)}</span>
+                      <span className="text-gray-950 dark:text-white font-bold shrink-0">{formatCurrency((item.price + extrasTotal) * item.quantity)}</span>
                     </div>
                   )
                 })}

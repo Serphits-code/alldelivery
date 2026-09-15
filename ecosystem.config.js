@@ -1,19 +1,19 @@
 module.exports = {
   apps: [{
-    name: 'alldelivery',
+    name: 'deliciasdaquiteira',
     script: 'node_modules/.bin/next',
-    args: 'start -p 3002',
-    cwd: '/var/www/alldelivery',
+    args: 'start -p 3015',
+    cwd: '/var/www/deliciasdaquiteira',
     env: {
       NODE_ENV: 'production',
-      PORT: 3002
+      PORT: 3015
     },
     instances: 1,
     autorestart: true,
     watch: false,
     max_memory_restart: '768M',
-    error_file: '/var/www/alldelivery/logs/error.log',
-    out_file: '/var/www/alldelivery/logs/out.log',
+    error_file: '/var/www/deliciasdaquiteira/logs/error.log',
+    out_file: '/var/www/deliciasdaquiteira/logs/out.log',
     merge_logs: true,
     time: true
   }]

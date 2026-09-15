@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { AlertTriangle, Calendar, CheckCircle2, Phone, MapPin, Clock, ShoppingBag, CreditCard, ChefHat, XCircle } from 'lucide-react'
 import { formatCurrency, formatDate, formatPhone, getPaymentMethodLabel, getOrderStatusLabel } from '@/lib/utils'
+import { getLocalDateString } from '@/lib/date-utils'
 import toast from 'react-hot-toast'
 
 interface OrderItem {
@@ -46,7 +47,7 @@ interface StalledDeliveryAlert {
 }
 
 export default function DailySummaryPage() {
-  const [date, setDate] = useState(new Date().toISOString().split('T')[0])
+  const [date, setDate] = useState(() => getLocalDateString())
   const [orders, setOrders] = useState<OrderSummary[]>([])
   const [totalDay, setTotalDay] = useState(0)
   const [stalledAlert, setStalledAlert] = useState<StalledDeliveryAlert | null>(null)

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import type { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/db'
+import { getLocalDatePeriod, getLocalDateRange } from '@/lib/date-utils'
 
 function minutesBetween(start?: Date | null, end?: Date | null) {
   if (!start || !end) return null
@@ -71,8 +72,9 @@ export async function GET(req: NextRequest) {
   let periodEnd: Date
 
   if (start && end) {
-    periodStart = new Date(start)
-    periodEnd = new Date(end + 'T23:59:59.999Z')
+    const range = getLocalDatePeriod(start, end)
+    periodStart = range.start
+    periodEnd = range.end
     periodWhere.createdAt = {
       gte: periodStart,
       lte: periodEnd,
@@ -80,20 +82,18 @@ export async function GET(req: NextRequest) {
   } else if (searchParams.get('from') && searchParams.get('to')) {
     const from = searchParams.get('from')!
     const to = searchParams.get('to')!
-    periodStart = new Date(from)
-    periodEnd = new Date(to + 'T23:59:59.999Z')
+    const range = getLocalDatePeriod(from, to)
+    periodStart = range.start
+    periodEnd = range.end
     periodWhere.createdAt = {
       gte: periodStart,
       lte: periodEnd,
     }
   } else {
     // Default: today
-    const today = new Date()
-    today.setHours(0, 0, 0, 0)
-    const tomorrow = new Date(today)
-    tomorrow.setDate(tomorrow.getDate() + 1)
-    periodStart = today
-    periodEnd = new Date(tomorrow.getTime() - 1)
+    const range = getLocalDateRange()
+    periodStart = range.start
+    periodEnd = range.end
     periodWhere.createdAt = { gte: periodStart, lte: periodEnd }
   }
 

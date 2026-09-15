@@ -26,6 +26,7 @@ interface Props {
   driverLat: number | null
   driverLng: number | null
   depotLocation: [number, number] | null
+  cityCenter?: [number, number] | null
   deliveries: Delivery[]
   routeSteps: RouteStep[]
   routeGeometry: [number, number][] | null
@@ -194,6 +195,7 @@ export default function DeliveryMap({
   driverLat,
   driverLng,
   depotLocation,
+  cityCenter,
   deliveries,
   routeSteps,
   routeGeometry,
@@ -213,6 +215,7 @@ export default function DeliveryMap({
   const deliveryMarkersRef = useRef<L.Marker[]>([])
   const routeLineRefs = useRef<L.Polyline[]>([])
   const handledCenterRequestRef = useRef(0)
+  const initialCenteredRef = useRef(false)
   const bearingAnimationRef = useRef<number | null>(null)
   const suppressAutoFollowDisableUntilRef = useRef(0)
   const bearingRef = useRef(0)
@@ -275,9 +278,16 @@ export default function DeliveryMap({
       await import('leaflet-rotate')
       if (!containerRef.current || mapRef.current || disposed) return
 
+      const initialCenter: [number, number] =
+        depotLocation ||
+        cityCenter ||
+        (driverLat != null && driverLng != null ? [driverLat, driverLng] : null) ||
+        (deliveries.length > 0 ? [deliveries[0].lat, deliveries[0].lng] : null) ||
+        [-8.485794, -36.236579]
+
       const map = L.map(containerRef.current, {
-        center: [-8.05, -34.87], // default: Recife
-        zoom: 13,
+        center: initialCenter,
+        zoom: 14,
         zoomControl: true,
         attributionControl: false,
         rotate: true,
@@ -295,6 +305,25 @@ export default function DeliveryMap({
       // Satellite tiles: Google hybrid → Esri fallback
       addSatelliteTiles(map, L)
 
+      // Fit bounds if deliveries or depot are present on init
+      const initialPoints: [number, number][] = []
+      if (deliveries.length > 0) {
+        initialPoints.push(...deliveries.map((d) => [d.lat, d.lng] as [number, number]))
+      }
+      if (depotLocation) {
+        initialPoints.push(depotLocation)
+      } else if (cityCenter) {
+        initialPoints.push(cityCenter)
+      }
+
+      if (initialPoints.length > 1) {
+        map.fitBounds(L.latLngBounds(initialPoints).pad(0.18))
+        initialCenteredRef.current = true
+      } else if (initialPoints.length === 1) {
+        map.setView(initialPoints[0], 15)
+        initialCenteredRef.current = true
+      }
+
       mapRef.current = map
     }
 
@@ -307,6 +336,23 @@ export default function DeliveryMap({
       mapRef.current = null
     }
   }, [])
+
+  // ── Center on configured city/depot as soon as they load ───────────────
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || initialCenteredRef.current) return
+
+    const target = depotLocation || cityCenter
+    if (target) {
+      initialCenteredRef.current = true
+      if (deliveries.length > 0) {
+        const points = [target, ...deliveries.map((d) => [d.lat, d.lng] as [number, number])]
+        map.fitBounds(L.latLngBounds(points).pad(0.18))
+      } else {
+        map.setView(target, 14)
+      }
+    }
+  }, [cityCenter, depotLocation, deliveries])
 
   useEffect(() => {
     const map = mapRef.current
@@ -453,6 +499,16 @@ export default function DeliveryMap({
 
     if (depotLocation) {
       points.push(depotLocation)
+    } else if (cityCenter) {
+      points.push(cityCenter)
+    }
+
+    if (points.length === 0) {
+      const fallback = depotLocation || cityCenter || [-8.485794, -36.236579]
+      suppressAutoFollowDisable(500)
+      map.setView(fallback, 14)
+      handledCenterRequestRef.current = centerRequestKey
+      return
     }
 
     if (points.length === 1) {
@@ -467,7 +523,7 @@ export default function DeliveryMap({
       map.fitBounds(L.latLngBounds(points).pad(0.15))
       handledCenterRequestRef.current = centerRequestKey
     }
-  }, [centerRequestKey, deliveries, depotLocation, driverLat, driverLng, routeGeometry, routeMode, routeSteps, suppressAutoFollowDisable])
+  }, [centerRequestKey, cityCenter, deliveries, depotLocation, driverLat, driverLng, routeGeometry, routeMode, routeSteps, suppressAutoFollowDisable])
 
   // ── Draw actual road route ────────────────────────────────────────────
   useEffect(() => {

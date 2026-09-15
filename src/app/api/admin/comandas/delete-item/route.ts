@@ -61,14 +61,14 @@ export async function POST(req: NextRequest) {
       const activeOrdersCount = await prisma.order.count({
         where: {
           comandaId,
-          status: { notIn: ['cancelado', 'entregue'] },
+          status: { not: 'cancelado' },
         },
       })
 
       if (activeOrdersCount === 0) {
         await prisma.comanda.update({
           where: { id: comandaId },
-          data: { status: 'livre' },
+          data: { status: 'livre', responsibleName: null },
         })
       }
     }

@@ -16,7 +16,9 @@ import {
   MoveHorizontal,
   User,
   Check,
-  ChevronLeft
+  ChevronLeft,
+  Printer,
+  CreditCard
 } from 'lucide-react'
 import { signOut } from 'next-auth/react'
 import { getAvailableComplements, getAvailableFlavors, isProductSoldOut } from '@/lib/product-availability'
@@ -128,6 +130,10 @@ export default function GarcomComponent({ isAdminView = false }: { isAdminView?:
 
   // Modal for adding product variable details
   const [modalProduct, setModalProduct] = useState<Product | null>(null)
+  const [showCloseModal, setShowCloseModal] = useState(false)
+  const [checkoutPaymentMethod, setCheckoutPaymentMethod] = useState('dinheiro')
+  const [checkoutChangeFor, setCheckoutChangeFor] = useState('')
+
   const [modalExtras, setModalExtras] = useState<{ extraId: string; name: string; price: number; quantity: number }[]>([])
   const [modalObs, setModalObs] = useState('')
   const [modalFlavors, setModalFlavors] = useState<string[]>([])
@@ -184,17 +190,59 @@ export default function GarcomComponent({ isAdminView = false }: { isAdminView?:
     }
   }
 
-  const closeComanda = async (id: string) => {
-    if (!confirm('Fechar esta comanda? Todos os pedidos abertos serão finalizados.')) return
-    const res = await fetch(`/api/admin/comandas/${id}/close`, { method: 'POST' })
-    if (res.ok) {
-      toast.success('Comanda fechada')
-      fetchData()
-      if (selectedComanda === id) {
-        fetchComandaDetailsSilent(id)
+  const openCloseModal = () => {
+    setCheckoutPaymentMethod('dinheiro')
+    setCheckoutChangeFor('')
+    setShowCloseModal(true)
+  }
+
+  const printComandaBill = async () => {
+    if (!comandaDetails) return
+    try {
+      const res = await fetch(`/api/admin/comandas/${comandaDetails.id}/print-bill`, { method: 'POST' })
+      if (res.ok) {
+        toast.success('Pré-conta enviada para impressão!')
+      } else {
+        toast.error('Erro ao enviar pré-conta')
       }
+    } catch {
+      toast.error('Erro de conexão com o servidor')
     }
   }
+
+  const confirmCloseComanda = async () => {
+    if (!comandaDetails) return
+    const changeVal = parseFloat(checkoutChangeFor || '0')
+    if (checkoutPaymentMethod === 'dinheiro' && checkoutChangeFor && changeVal < totalComandaValue) {
+      toast.error('O valor para troco deve ser maior que o total da mesa')
+      return
+    }
+
+    try {
+      const res = await fetch(`/api/admin/comandas/${comandaDetails.id}/close`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          paymentMethod: checkoutPaymentMethod,
+          changeFor: checkoutPaymentMethod === 'dinheiro' && changeVal > totalComandaValue ? changeVal : null,
+        }),
+      })
+
+      if (res.ok) {
+        toast.success(`Comanda #${comandaDetails.number} fechada com sucesso!`)
+        setShowCloseModal(false)
+        fetchData()
+        setSelectedComanda(null)
+        setComandaDetails(null)
+        setStep('comanda')
+      } else {
+        toast.error('Erro ao fechar comanda')
+      }
+    } catch {
+      toast.error('Erro de conexão ao fechar comanda')
+    }
+  }
+
 
   const deleteComanda = async (id: string) => {
     if (!confirm('Excluir comanda?')) return
@@ -755,16 +803,22 @@ export default function GarcomComponent({ isAdminView = false }: { isAdminView?:
                 {isAdminView && (
                   <div className="bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 rounded-2xl p-5 shadow-sm space-y-4">
                     <h3 className="font-extrabold text-xs uppercase text-gray-500 dark:text-gray-400 tracking-wider">Controles da Mesa (Administrador)</h3>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
                       <button
-                        onClick={() => closeComanda(comandaDetails.id)}
-                        className="bg-primary-600 hover:bg-primary-700 text-white font-extrabold py-3 px-4 rounded-xl text-xs transition active:scale-95 shadow-sm"
+                        onClick={openCloseModal}
+                        className="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold py-3 px-4 rounded-xl text-xs transition active:scale-95 shadow-sm flex items-center justify-center gap-1.5"
                       >
-                        Fechar Comanda
+                        <CreditCard className="w-4 h-4" /> Fechar Comanda
+                      </button>
+                      <button
+                        onClick={printComandaBill}
+                        className="bg-slate-800 hover:bg-slate-700 text-white font-extrabold py-3 px-4 rounded-xl text-xs transition active:scale-95 shadow-sm flex items-center justify-center gap-1.5 border border-slate-700"
+                      >
+                        <Printer className="w-4 h-4" /> Imprimir Conta
                       </button>
                       <button
                         onClick={() => release(comandaDetails.id)}
-                        className="bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-705 dark:text-gray-300 font-extrabold py-3 px-4 rounded-xl text-xs transition active:scale-95 shadow-sm"
+                        className="bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 font-extrabold py-3 px-4 rounded-xl text-xs transition active:scale-95 shadow-sm"
                       >
                         Liberar Mesa
                       </button>
@@ -776,7 +830,7 @@ export default function GarcomComponent({ isAdminView = false }: { isAdminView?:
                       </button>
                       <button
                         onClick={() => deleteComanda(comandaDetails.id)}
-                        className="bg-red-650 hover:bg-red-750 text-white font-extrabold py-3 px-4 rounded-xl text-xs transition active:scale-95 shadow-sm"
+                        className="bg-red-600 hover:bg-red-700 text-white font-extrabold py-3 px-4 rounded-xl text-xs transition active:scale-95 shadow-sm"
                       >
                         Excluir Comanda
                       </button>
@@ -788,15 +842,29 @@ export default function GarcomComponent({ isAdminView = false }: { isAdminView?:
                 <div className="pt-16"></div>
 
                 {/* Step Actions Bottom layout bar */}
-                <div className="fixed bottom-0 left-0 right-0 p-4 bg-white/95 dark:bg-gray-900/95 backdrop-blur border-t border-gray-100 dark:border-gray-800 flex gap-4 max-w-4xl mx-auto shadow-2xl z-20">
+                <div className="fixed bottom-0 left-0 right-0 p-4 bg-white/95 dark:bg-gray-900/95 backdrop-blur border-t border-gray-100 dark:border-gray-800 flex gap-3 max-w-4xl mx-auto shadow-2xl z-20">
                   <button
                     onClick={() => {
                       setStep('menu')
                       setCart([]) // Purge persistent global cart strictly mapping draft inside active selected comanda
                     }}
-                    className="flex-1 bg-primary-600 hover:bg-primary-700 text-white font-extrabold py-4 px-6 rounded-2xl flex items-center justify-center gap-2 shadow-lg transition-transform active:scale-95 text-sm"
+                    className="flex-1 bg-primary-600 hover:bg-primary-700 text-white font-extrabold py-3.5 px-4 rounded-2xl flex items-center justify-center gap-2 shadow-lg transition-transform active:scale-95 text-sm"
                   >
                     <Plus className="w-5 h-5 animate-pulse" /> Adicionar Produtos
+                  </button>
+                  <button
+                    onClick={printComandaBill}
+                    className="bg-slate-800 hover:bg-slate-700 text-white font-extrabold py-3.5 px-4 rounded-2xl flex items-center justify-center gap-1.5 shadow-md transition-transform active:scale-95 text-sm border border-slate-700"
+                    title="Imprimir pré-conta para entregar ao cliente"
+                  >
+                    <Printer className="w-5 h-5 text-slate-300" /> Conta
+                  </button>
+                  <button
+                    onClick={openCloseModal}
+                    className="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold py-3.5 px-4 rounded-2xl flex items-center justify-center gap-1.5 shadow-lg transition-transform active:scale-95 text-sm"
+                    title="Fechar comanda e realizar checkout"
+                  >
+                    <CreditCard className="w-5 h-5" /> Fechar
                   </button>
                 </div>
               </div>
@@ -873,14 +941,28 @@ export default function GarcomComponent({ isAdminView = false }: { isAdminView?:
                   className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 p-3.5 text-left flex flex-col justify-between cursor-pointer shadow-sm hover:shadow-md transition relative"
                 >
                   <div>
-                    {product.image && (
+                    {product.image ? (
                       <img
                         src={product.image}
                         alt={product.name}
                         className="w-full h-24 object-cover rounded-xl mb-3"
                       />
+                    ) : (
+                      <div className="w-full h-24 rounded-xl mb-3 bg-gradient-to-br from-amber-500/15 via-orange-500/10 to-primary-500/15 dark:from-amber-500/20 dark:via-orange-500/15 dark:to-primary-500/20 border border-amber-500/20 flex items-center justify-center">
+                        <span className="text-3xl filter drop-shadow">
+                          {(() => {
+                            const cat = categories.find((c) => c.id === product.categoryId)?.name?.toLowerCase() || ''
+                            const name = product.name.toLowerCase()
+                            if (cat.includes('hamb') || name.includes('burg') || name.includes('cheddar') || name.includes('bacon')) return '🍔'
+                            if (cat.includes('bebida') || cat.includes('suco') || cat.includes('refrig') || name.includes('suco') || name.includes('coca')) return '🥤'
+                            if (cat.includes('doce') || cat.includes('sobrem') || name.includes('nutella') || name.includes('romeu')) return '🍰'
+                            if (cat.includes('lanche') || name.includes('esfiha') || name.includes('pastel') || name.includes('misto')) return '🥪'
+                            return '🍽️'
+                          })()}
+                        </span>
+                      </div>
                     )}
-                    <h4 className="font-extrabold text-sm text-gray-900 dark:text-gray-150 line-clamp-2 leading-tight">{product.name}</h4>
+                    <h4 className="font-extrabold text-sm text-gray-900 dark:text-white line-clamp-2 leading-tight">{product.name}</h4>
                   </div>
                   <div className="flex items-center justify-between mt-3">
                     <span className="text-primary-600 dark:text-primary-400 font-extrabold text-sm">
@@ -1086,9 +1168,30 @@ export default function GarcomComponent({ isAdminView = false }: { isAdminView?:
           <div className="bg-white dark:bg-gray-900 rounded-t-3xl sm:rounded-3xl shadow-2xl max-w-lg w-full max-h-[85vh] sm:max-h-[80vh] flex flex-col overflow-hidden animate-in slide-in-from-bottom duration-200">
             {/* Header */}
             <div className="flex items-center justify-between p-4 border-b border-gray-100 dark:border-gray-800">
-              <div>
-                <h3 className="font-extrabold text-gray-950 dark:text-white leading-tight text-base">{modalProduct.name}</h3>
-                <p className="text-xs text-primary-600 font-extrabold mt-1">{formatCurrency(modalProduct.price)}</p>
+              <div className="flex items-center gap-3">
+                {modalProduct.image ? (
+                  <img
+                    src={modalProduct.image}
+                    alt={modalProduct.name}
+                    className="w-12 h-12 rounded-xl object-cover"
+                  />
+                ) : (
+                  <div className="w-12 h-12 rounded-xl bg-amber-500/15 border border-amber-500/20 flex items-center justify-center text-2xl">
+                    {(() => {
+                      const cat = categories.find((c) => c.id === modalProduct.categoryId)?.name?.toLowerCase() || ''
+                      const name = modalProduct.name.toLowerCase()
+                      if (cat.includes('hamb') || name.includes('burg') || name.includes('cheddar') || name.includes('bacon')) return '🍔'
+                      if (cat.includes('bebida') || cat.includes('suco') || cat.includes('refrig') || name.includes('suco') || name.includes('coca')) return '🥤'
+                      if (cat.includes('doce') || cat.includes('sobrem') || name.includes('nutella') || name.includes('romeu')) return '🍰'
+                      if (cat.includes('lanche') || name.includes('esfiha') || name.includes('pastel') || name.includes('misto')) return '🥪'
+                      return '🍽️'
+                    })()}
+                  </div>
+                )}
+                <div>
+                  <h3 className="font-extrabold text-gray-950 dark:text-white leading-tight text-base">{modalProduct.name}</h3>
+                  <p className="text-xs text-primary-600 font-extrabold mt-1">{formatCurrency(modalProduct.price)}</p>
+                </div>
               </div>
               <button
                 onClick={() => setModalProduct(null)}
@@ -1261,6 +1364,136 @@ export default function GarcomComponent({ isAdminView = false }: { isAdminView?:
               >
                 <ShoppingCart className="w-4 h-4" />
                 Adicionar ao Carrinho
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL DE CHECKOUT / FECHAR COMANDA */}
+      {showCloseModal && comandaDetails && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 overflow-y-auto">
+          <div className="bg-white dark:bg-gray-900 rounded-3xl max-w-md w-full p-6 shadow-2xl border border-gray-100 dark:border-gray-800 space-y-4 my-8">
+            <div className="flex justify-between items-start pb-3 border-b border-gray-100 dark:border-gray-800">
+              <div>
+                <h3 className="text-lg font-black text-gray-900 dark:text-white flex items-center gap-2">
+                  💳 Fechar Comanda #{comandaDetails.number}
+                </h3>
+                {comandaDetails.responsibleName && (
+                  <p className="text-xs text-gray-500 dark:text-gray-400 font-medium mt-0.5">
+                    Mesa: {comandaDetails.responsibleName}
+                  </p>
+                )}
+              </div>
+              <button
+                onClick={() => setShowCloseModal(false)}
+                className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 p-1"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Resumo dos Itens Consumidos */}
+            <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+              <label className="text-xs font-bold text-gray-400 uppercase tracking-wider block mb-1">Itens Consumidos</label>
+              {comandaDetails.orders.flatMap(o => o.items).map((it, idx) => {
+                const itemExtrasPrice = (it.extras || []).reduce((s, e) => s + e.price * (e.quantity || 1), 0)
+                const price = (it.unitPrice + itemExtrasPrice) * it.quantity
+                return (
+                  <div key={idx} className="flex justify-between text-xs py-1 border-b border-gray-50 dark:border-gray-800/60">
+                    <span className="text-gray-700 dark:text-gray-300">
+                      {it.quantity}x {it.product.name}
+                    </span>
+                    <span className="font-bold text-gray-900 dark:text-gray-100">
+                      {formatCurrency(price)}
+                    </span>
+                  </div>
+                )
+              })}
+            </div>
+
+            {/* Total a Pagar */}
+            <div className="bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 rounded-2xl p-4 flex justify-between items-center">
+              <span className="text-sm font-extrabold text-emerald-800 dark:text-emerald-300">TOTAL DA MESA:</span>
+              <span className="text-2xl font-black text-emerald-600 dark:text-emerald-400 font-mono">
+                {formatCurrency(totalComandaValue)}
+              </span>
+            </div>
+
+            {/* Forma de Pagamento */}
+            <div className="space-y-2">
+              <label className="text-xs font-extrabold text-gray-700 dark:text-gray-300 uppercase tracking-wider">
+                Forma de Pagamento
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                {[
+                  { key: 'dinheiro', label: '💵 Dinheiro' },
+                  { key: 'pix', label: '📱 PIX' },
+                  { key: 'cartao_debito', label: '💳 Débito' },
+                  { key: 'cartao_credito', label: '💳 Crédito' },
+                ].map((m) => (
+                  <button
+                    key={m.key}
+                    type="button"
+                    onClick={() => setCheckoutPaymentMethod(m.key)}
+                    className={`py-2.5 px-3 rounded-xl text-xs font-extrabold border transition ${
+                      checkoutPaymentMethod === m.key
+                        ? 'bg-primary-600 text-white border-primary-600 shadow-md'
+                        : 'bg-gray-50 dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300'
+                    }`}
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Troco em Dinheiro */}
+            {checkoutPaymentMethod === 'dinheiro' && (
+              <div className="space-y-2 bg-amber-50/50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800/50 rounded-2xl p-3.5">
+                <label className="text-xs font-extrabold text-amber-900 dark:text-amber-300 block">
+                  Troco para quanto? (R$)
+                </label>
+                <input
+                  type="number"
+                  placeholder="Ex: 50.00"
+                  step="any"
+                  value={checkoutChangeFor}
+                  onChange={(e) => setCheckoutChangeFor(e.target.value)}
+                  className="w-full text-sm font-bold bg-white dark:bg-gray-900 border border-amber-300 dark:border-amber-700 rounded-xl px-3 py-2 outline-none font-mono"
+                />
+                {(() => {
+                  const changeVal = parseFloat(checkoutChangeFor || '0')
+                  if (changeVal > totalComandaValue) {
+                    return (
+                      <div className="flex justify-between items-center text-xs font-extrabold text-amber-700 dark:text-amber-400 pt-1">
+                        <span>Troco a devolver:</span>
+                        <span className="text-base font-black text-amber-600 dark:text-amber-300 font-mono">
+                          {formatCurrency(changeVal - totalComandaValue)}
+                        </span>
+                      </div>
+                    )
+                  }
+                  return null
+                })()}
+              </div>
+            )}
+
+            {/* Ações */}
+            <div className="pt-3 border-t border-gray-100 dark:border-gray-800 flex gap-3">
+              <button
+                type="button"
+                onClick={() => setShowCloseModal(false)}
+                className="flex-1 py-3 bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 font-bold rounded-xl text-xs hover:bg-gray-200 transition"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={confirmCloseComanda}
+                className="flex-1 py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-black rounded-xl text-xs shadow-lg transition active:scale-95 flex items-center justify-center gap-1.5"
+              >
+                <Check className="w-4 h-4" /> Confirmar e Fechar
               </button>
             </div>
           </div>

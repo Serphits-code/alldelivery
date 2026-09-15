@@ -13,9 +13,9 @@ export async function GET(
       include: {
         items: {
           include: {
-            product: { select: { name: true, image: true } },
-            extras: { include: { extra: { select: { name: true } } } },
-            complements: { include: { complement: { select: { name: true } } } },
+            product: { select: { id: true, name: true, price: true, image: true, active: true } },
+            extras: { include: { extra: { select: { id: true, name: true, price: true } } } },
+            complements: { include: { complement: { select: { id: true, name: true } } } },
           },
         },
       },

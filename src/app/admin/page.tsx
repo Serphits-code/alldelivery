@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { BarChart3, ChevronLeft, Clock, CreditCard, DollarSign, Package, ShoppingBag, Store, TrendingUp, Truck } from 'lucide-react'
 import { formatCurrency, getOrderStatusLabel, getPaymentMethodLabel } from '@/lib/utils'
+import { getLocalDateString } from '@/lib/date-utils'
 
 interface KPIs {
   totalSales: number
@@ -112,9 +113,9 @@ export default function AdminDashboardPage() {
   const [dateFrom, setDateFrom] = useState(() => {
     const d = new Date()
     d.setDate(d.getDate() - 30)
-    return d.toISOString().split('T')[0]
+    return getLocalDateString(d)
   })
-  const [dateTo, setDateTo] = useState(() => new Date().toISOString().split('T')[0])
+  const [dateTo, setDateTo] = useState(() => getLocalDateString())
   const [selectedMovementWeekday, setSelectedMovementWeekday] = useState<number | null>(null)
 
   useEffect(() => {

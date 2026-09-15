@@ -20,9 +20,16 @@ export async function POST(req: NextRequest) {
 
   const storeNameSetting = await prisma.setting.findUnique({ where: { key: 'store_name' } })
 
+  const categories = await prisma.category.findMany({
+    where: { active: true },
+    orderBy: { order: 'asc' },
+    select: { id: true, name: true, slug: true },
+  })
+
   return NextResponse.json({
     ok: true,
-    storeName: storeNameSetting?.value || 'Loja',
+    storeName: storeNameSetting?.value || 'Delícias da Quiteira',
+    categories,
     columns: [
       { key: 'novo', label: 'Novos Pedidos' },
       { key: 'em_preparo', label: 'Em Preparo' },

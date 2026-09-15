@@ -1,16 +1,15 @@
 import { NextResponse } from 'next/server'
-import { prisma } from '@/lib/db'
+import { getStoreCityLocation } from '@/lib/city-location'
 
-// Returns the configured city and state for display in the checkout page
+// Returns the configured city, state, and map coordinates from settings
 export async function GET() {
-  const rows = await prisma.setting.findMany({
-    where: { key: { in: ['city_name', 'city_state'] } },
-  })
-  const map: Record<string, string> = {}
-  rows.forEach((r) => (map[r.key] = r.value))
+  const location = await getStoreCityLocation()
 
   return NextResponse.json({
-    city_name: map['city_name'] || '',
-    city_state: map['city_state'] || '',
+    city_name: location.cityName,
+    city_state: location.cityState,
+    lat: location.lat,
+    lng: location.lng,
+    depotLocation: location.depotLocation,
   })
 }

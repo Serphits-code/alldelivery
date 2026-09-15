@@ -1,0 +1,62 @@
+{
+  "name": "alldelivery-print",
+  "version": "1.0.0",
+  "description": "AllDelivery Print — Sistema de Impressão Térmica e Ponte Local",
+  "author": "AllDelivery",
+  "main": "src/main/index.js",
+  "scripts": {
+    "build:css": "tailwindcss -c tailwind.config.js -i src/renderer/input.css -o src/renderer/styles.css --minify",
+    "start": "electron .",
+    "pack": "npm run build:css && electron-builder --dir",
+    "build:win": "npm run build:css && electron-builder --win",
+    "build:linux": "npm run build:css && electron-builder --linux"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "electron-store": "^8.2.0",
+    "eventsource": "^2.0.2",
+    "express": "^4.19.2",
+    "qrcode": "^1.5.3"
+  },
+  "devDependencies": {
+    "electron": "^30.1.0",
+    "electron-builder": "^24.13.3"
+  },
+  "build": {
+    "appId": "com.alldelivery.print",
+    "productName": "AllDelivery Print",
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "assets/icon.ico"
+    },
+    "nsis": {
+      "oneClick": true,
+      "allowToChangeInstallationDirectory": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "AllDelivery Print",
+      "runAfterFinish": true
+    },
+    "files": [
+      "src/**/*",
+      "assets/**/*",
+      "package.json"
+    ]
+  }
+}

@@ -77,18 +77,26 @@ export async function POST(req: NextRequest) {
       type: orderType,
       paymentMethod: normalizedPaymentMethod,
       pixConfirmed: shouldAutoConfirmPixOrder(normalizedPaymentMethod, pixModeSetting?.value),
+      changeFor: body.changeFor ? parseFloat(String(body.changeFor)) : null,
       subtotal,
       deliveryFee,
       total,
       status: 'em_preparo',
-      observations: `Pedido criado via WhatsApp`,
+      observations: body.observations || 'Pedido Rápido (Balcão)',
       items: { create: orderItems },
     },
     include: {
       comanda: { select: { number: true } },
       items: {
         include: {
-          product: { select: { name: true } },
+          product: {
+            select: {
+              id: true,
+              name: true,
+              categoryId: true,
+              category: { select: { id: true, name: true, slug: true } },
+            },
+          },
           extras: { include: { extra: { select: { name: true, price: true } } } },
           complements: { include: { complement: { select: { name: true } } } },
         },

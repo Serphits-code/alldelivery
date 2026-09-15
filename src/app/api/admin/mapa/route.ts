@@ -119,7 +119,7 @@ export async function GET() {
         ? [cityLat, cityLng]
         : depotLat != null && depotLng != null
           ? [depotLat, depotLng]
-          : [-8.05, -34.87],
+          : [-8.485794, -36.236579],
       generatedAt: new Date().toISOString(),
     },
     { headers: { 'Cache-Control': 'no-store' } }

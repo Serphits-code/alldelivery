@@ -26,8 +26,8 @@ export async function PATCH(
   const previousStatus = previous?.status || 'novo'
   const nextStatus = status as OrderStatus
 
-  if (previous.type === 'retirada' && ['em_rota', 'entregue'].includes(nextStatus)) {
-    return NextResponse.json({ error: 'Pedidos de retirada vão para Balcão, não para rota ou entregues' }, { status: 400 })
+  if (previous.type === 'retirada' && nextStatus === 'em_rota') {
+    return NextResponse.json({ error: 'Pedidos de retirada não vão para rota de entrega' }, { status: 400 })
   }
 
   if (previous.type !== 'retirada' && nextStatus === 'pronto_retirada') {
@@ -42,7 +42,14 @@ export async function PATCH(
       comanda: { select: { number: true } },
       items: {
         include: {
-          product: { select: { name: true } },
+          product: {
+            select: {
+              id: true,
+              name: true,
+              categoryId: true,
+              category: { select: { id: true, name: true, slug: true } },
+            },
+          },
           extras: { include: { extra: { select: { name: true, price: true } } } },
           complements: { include: { complement: { select: { name: true } } } },
         },

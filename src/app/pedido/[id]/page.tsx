@@ -1,12 +1,15 @@
 'use client'
 
 import { useEffect, useState, useRef } from 'react'
-import { useParams } from 'next/navigation'
+import { useParams, useRouter } from 'next/navigation'
+import Link from 'next/link'
 import dynamic from 'next/dynamic'
 import { PublicLayout } from '@/components/public/public-layout'
 import { getOrderStatusLabel, getOrderStatusColor, formatCurrency, formatDate } from '@/lib/utils'
-import { Clock, CheckCircle, Truck, ChefHat, Package, MapPin, Bell, BellOff, BellRing } from 'lucide-react'
+import { Clock, CheckCircle, Truck, ChefHat, Package, MapPin, Bell, BellOff, BellRing, RotateCcw, ShoppingBag, Loader2 } from 'lucide-react'
 import { formatOrderAddress } from '@/lib/order-address'
+import { useCartStore } from '@/store/cart'
+import toast from 'react-hot-toast'
 
 const TrackingMap = dynamic(() => import('@/components/public/TrackingMap'), { ssr: false }) as React.ComponentType<{
   driverLat: number
@@ -49,11 +52,13 @@ interface OrderData {
   createdAt: string
   items: {
     id: string
+    productId?: string
+    observations?: string | null
     quantity: number
     totalPrice: number
-    product: { name: string }
-    extras: { quantity: number; price: number; extra: { name: string } }[]
-    complements: { complement: { name: string } }[]
+    product: { id?: string; name: string; price?: number; image?: string | null }
+    extras: { extraId?: string; quantity: number; price: number; extra: { id?: string; name: string } }[]
+    complements: { complement: { id?: string; name: string } }[]
     flavors: string | null
   }[]
 }
@@ -80,12 +85,66 @@ const pickupStatusSteps = [
 
 export default function OrderTrackingPage() {
   const params = useParams()
+  const router = useRouter()
+  const { addItem } = useCartStore()
   const [order, setOrder] = useState<OrderData | null>(null)
   const [loading, setLoading] = useState(true)
+  const [reordering, setReordering] = useState(false)
   const [driverLocation, setDriverLocation] = useState<DriverLocation>({ available: false, trackingEnabled: true })
   const [notificationState, setNotificationState] = useState<NotificationState>('checking')
   const [notificationMessage, setNotificationMessage] = useState('')
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null)
+
+  const handleReorder = () => {
+    if (!order || !order.items || order.items.length === 0) return
+    setReordering(true)
+    try {
+      let addedCount = 0
+      for (const item of order.items) {
+        if (!item.product) continue
+
+        let flavors: { name: string; price: number | null }[] = []
+        if (item.flavors) {
+          try {
+            const parsed = JSON.parse(item.flavors)
+            if (Array.isArray(parsed)) flavors = parsed.map((name: string) => ({ name, price: null }))
+          } catch {}
+        }
+
+        const extras = Array.isArray(item.extras)
+          ? item.extras.map((e) => ({
+              extraId: e.extraId || e.extra?.id || '',
+              name: e.extra?.name || 'Adicional',
+              price: e.price || 0,
+              quantity: e.quantity || 1,
+            }))
+          : []
+
+        const complements = Array.isArray(item.complements)
+          ? item.complements.map((c) => c.complement?.name || '').filter(Boolean)
+          : []
+
+        addItem({
+          productId: item.productId || item.product?.id || '',
+          name: item.product.name,
+          price: item.product.price || (item.totalPrice / (item.quantity || 1)),
+          image: item.product.image || null,
+          quantity: item.quantity || 1,
+          observations: item.observations || '',
+          extras,
+          flavors,
+          complements,
+        })
+        addedCount += item.quantity || 1
+      }
+      toast.success(`${addedCount} ite${addedCount > 1 ? 'ns' : 'm'} adicionado ao seu carrinho!`)
+      router.push('/carrinho')
+    } catch {
+      toast.error('Erro ao repetir pedido')
+    } finally {
+      setReordering(false)
+    }
+  }
 
   const fetchOrder = async () => {
     try {
@@ -472,6 +531,37 @@ export default function OrderTrackingPage() {
               <span className="text-primary-600">{formatCurrency(order.total)}</span>
             </div>
           </div>
+        </div>
+
+        {/* Ações rápidas */}
+        <div className="flex flex-col sm:flex-row gap-3 pt-1">
+          <button
+            type="button"
+            onClick={handleReorder}
+            disabled={reordering}
+            className="flex-1 rounded-xl bg-amber-400 hover:bg-amber-300 text-gray-950 py-3 font-black flex items-center justify-center gap-2 shadow-sm active:scale-95 transition cursor-pointer"
+          >
+            {reordering ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <RotateCcw className="w-4 h-4 stroke-[2.5]" />
+            )}
+            <span>Pedir Novamente</span>
+          </button>
+          <Link
+            href="/pedido/historico"
+            className="btn-secondary py-3 font-bold flex items-center justify-center gap-2 active:scale-95 transition"
+          >
+            <Package className="w-4 h-4" />
+            <span>Meus Pedidos</span>
+          </Link>
+          <Link
+            href="/"
+            className="btn-secondary py-3 font-bold flex items-center justify-center gap-2 active:scale-95 transition"
+          >
+            <ShoppingBag className="w-4 h-4" />
+            <span>Cardápio</span>
+          </Link>
         </div>
 
       </div>

@@ -1,0 +1,836 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AllDelivery Print — Central de Impressão & Rede Local</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col antialiased select-none">
+
+  <!-- TOPBAR -->
+  <header class="bg-slate-900/90 backdrop-blur border-b border-slate-800 px-6 py-3 flex items-center justify-between sticky top-0 z-50">
+    <div class="flex items-center gap-3">
+      <div class="w-9 h-9 rounded-lg bg-indigo-600 flex items-center justify-center shadow-lg shadow-indigo-600/30 text-white font-bold text-lg">
+        🖨️
+      </div>
+      <div>
+        <div class="flex items-center gap-2">
+          <h1 class="font-bold text-base text-white tracking-wide" id="appStoreName">AllDelivery Print</h1>
+          <span class="text-xs px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700 font-mono">v1.0.0</span>
+        </div>
+        <p class="text-xs text-slate-400">Impressão Térmica Direta & Gateway Offline</p>
+      </div>
+    </div>
+
+    <!-- Status Badges -->
+    <div class="flex items-center gap-3">
+      <!-- VPS Cloud Badge -->
+      <div id="vpsStatusBadge" class="flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium bg-amber-500/10 text-amber-400 border border-amber-500/20">
+        <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+        <span id="vpsStatusText">Verificando Nuvem...</span>
+      </div>
+
+      <!-- Local Network Badge -->
+      <button id="btnOpenLocalQr" class="flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 hover:bg-emerald-500/20 transition cursor-pointer">
+        <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+        <span id="localIpBadge">Rede Local: 3333</span>
+        <span class="opacity-70 text-[10px]">📱 QR Code</span>
+      </button>
+
+      <button id="btnSyncNow" class="btn-secondary text-xs px-3 py-1.5 flex items-center gap-1.5" title="Forçar sincronização">
+        🔄 Sincronizar
+      </button>
+    </div>
+  </header>
+
+  <!-- NAVIGATION TABS -->
+  <nav class="bg-slate-900 border-b border-slate-800 px-6 flex gap-2 overflow-x-auto">
+    <button class="nav-tab active" data-tab="tab-cards">
+      🖨️ Regras de Impressão (Cards)
+      <span id="cardsCountBadge" class="badge">0</span>
+    </button>
+    <button class="nav-tab" data-tab="tab-pedidos">
+      📦 Pedidos em Tempo Real
+      <span id="liveOrdersBadge" class="badge">0</span>
+    </button>
+    <button class="nav-tab" data-tab="tab-comandas">
+      🍽️ Comandas / Mesas
+      <span id="comandasActiveBadge" class="badge">0</span>
+    </button>
+    <button class="nav-tab" data-tab="tab-quick">
+      ⚡ Pedido Rápido
+    </button>
+    <button class="nav-tab" data-tab="tab-local">
+      🌐 Rede Local & Garçons (Wi-Fi)
+      <span id="queueBadge" class="badge-amber">0 fila</span>
+    </button>
+    <button class="nav-tab" data-tab="tab-config">
+      ⚙️ Conexão Nuvem (VPS)
+    </button>
+    <button class="nav-tab" data-tab="tab-logs">
+      📋 Histórico de Impressão
+    </button>
+  </nav>
+
+  <!-- MAIN CONTENT AREA -->
+  <main class="flex-1 p-6 max-w-7xl w-full mx-auto overflow-y-auto">
+
+    <!-- ============================================== -->
+    <!-- TAB 1: REGRAS DE IMPRESSÃO (CARDS)             -->
+    <!-- ============================================== -->
+    <section id="tab-cards" class="tab-pane active space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-slate-900/60 p-4 rounded-xl border border-slate-800">
+        <div>
+          <h2 class="text-lg font-bold text-white flex items-center gap-2">
+            Perfis de Impressão por Categoria
+          </h2>
+          <p class="text-xs text-slate-400 mt-0.5">
+            Configure títulos personalizados e selecione quais categorias são impressas em cada impressora térmica. Você pode criar múltiplos cards para a mesma impressora!
+          </p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="btnRefreshPrinters" class="btn-secondary text-xs px-3 py-2 flex items-center gap-1.5">
+            🔄 Atualizar Impressoras
+          </button>
+          <button id="btnAddCard" class="btn-primary text-xs px-4 py-2 flex items-center gap-1.5 shadow-lg shadow-indigo-600/30">
+            ➕ Adicionar Nova Regra
+          </button>
+        </div>
+      </div>
+
+      <!-- Container dos Cards -->
+      <div id="cardsList" class="grid grid-cols-1 md:grid-cols-2 gap-5">
+        <!-- Renderizado dinamicamente via app.js -->
+      </div>
+    </section>
+
+    <!-- ============================================== -->
+    <!-- TAB 2: PEDIDOS EM TEMPO REAL (KANBAN)          -->
+    <!-- ============================================== -->
+    <section id="tab-pedidos" class="tab-pane space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-slate-900/60 p-4 rounded-xl border border-slate-800">
+        <div>
+          <h2 class="text-lg font-bold text-white flex items-center gap-2">
+            📦 Painel de Pedidos em Tempo Real
+          </h2>
+          <p class="text-xs text-slate-400 mt-0.5">
+            Acompanhe os pedidos que entram pela nuvem (VPS) e os pedidos lançados localmente pelos garçons ou balcão.
+          </p>
+        </div>
+        <div class="flex items-center gap-2.5">
+          <button id="btnToggleDelivery" class="px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all shadow-md bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/30" title="Clique para abrir ou fechar o delivery">
+            <span id="dotToggleDelivery" class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+            <span id="txtToggleDelivery">🟢 Delivery Aberto</span>
+          </button>
+          <button id="btnRefreshLiveOrders" class="btn-secondary text-xs px-3 py-2 flex items-center gap-1.5">
+            🔄 Atualizar Pedidos
+          </button>
+        </div>
+      </div>
+
+      <!-- 4 Colunas Kanban Principais -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <!-- Coluna: Novos Pedidos -->
+        <div class="bg-slate-900/80 rounded-2xl border border-slate-800 overflow-hidden flex flex-col min-h-[360px]">
+          <div class="p-3.5 border-b-2 border-blue-500 bg-slate-950/60 flex items-center justify-between">
+            <h3 class="font-bold text-sm text-white flex items-center gap-2">
+              Novos Pedidos
+            </h3>
+            <span id="colCountNovo" class="px-2 py-0.5 rounded-full text-xs font-mono font-bold bg-blue-500/20 text-blue-400">0</span>
+          </div>
+          <div id="colOrdersNovo" class="p-3 space-y-3 flex-1 overflow-y-auto max-h-[500px]">
+            <div class="text-center py-10 text-xs text-slate-500">Nenhum pedido</div>
+          </div>
+        </div>
+
+        <!-- Coluna: Em Preparo -->
+        <div class="bg-slate-900/80 rounded-2xl border border-slate-800 overflow-hidden flex flex-col min-h-[360px]">
+          <div class="p-3.5 border-b-2 border-yellow-500 bg-slate-950/60 flex items-center justify-between">
+            <h3 class="font-bold text-sm text-white flex items-center gap-2">
+              Em Preparo
+            </h3>
+            <span id="colCountPreparo" class="px-2 py-0.5 rounded-full text-xs font-mono font-bold bg-yellow-500/20 text-yellow-400">0</span>
+          </div>
+          <div id="colOrdersPreparo" class="p-3 space-y-3 flex-1 overflow-y-auto max-h-[500px]">
+            <div class="text-center py-10 text-xs text-slate-500">Nenhum pedido</div>
+          </div>
+        </div>
+
+        <!-- Coluna: Em Rota -->
+        <div class="bg-slate-900/80 rounded-2xl border border-slate-800 overflow-hidden flex flex-col min-h-[360px]">
+          <div class="p-3.5 border-b-2 border-purple-500 bg-slate-950/60 flex items-center justify-between">
+            <h3 class="font-bold text-sm text-white flex items-center gap-2">
+              Em Rota
+            </h3>
+            <span id="colCountRota" class="px-2 py-0.5 rounded-full text-xs font-mono font-bold bg-purple-500/20 text-purple-400">0</span>
+          </div>
+          <div id="colOrdersRota" class="p-3 space-y-3 flex-1 overflow-y-auto max-h-[500px]">
+            <div class="text-center py-10 text-xs text-slate-500">Nenhum pedido</div>
+          </div>
+        </div>
+
+        <!-- Coluna: Entregues -->
+        <div class="bg-slate-900/80 rounded-2xl border border-slate-800 overflow-hidden flex flex-col min-h-[360px]">
+          <div class="p-3.5 border-b-2 border-green-500 bg-slate-950/60 flex items-center justify-between">
+            <h3 class="font-bold text-sm text-white flex items-center gap-2">
+              Entregues
+            </h3>
+            <span id="colCountEntregue" class="px-2 py-0.5 rounded-full text-xs font-mono font-bold bg-green-500/20 text-green-400">0</span>
+          </div>
+          <div id="colOrdersEntregue" class="p-3 space-y-3 flex-1 overflow-y-auto max-h-[500px]">
+            <div class="text-center py-10 text-xs text-slate-500">Nenhum pedido</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2 Linhas Secundárias: Balcão e Comandas -->
+      <div class="space-y-4">
+        <!-- Balcão - Prontos para Retirada -->
+        <div class="bg-slate-900/80 rounded-2xl border border-slate-800 overflow-hidden">
+          <div class="p-3.5 border-b-2 border-orange-500 bg-slate-950/60 flex items-center justify-between">
+            <h3 class="font-bold text-sm text-white flex items-center gap-2">
+              📦 Balcão - Prontos para Retirada
+            </h3>
+            <span id="colCountBalcao" class="px-2 py-0.5 rounded-full text-xs font-mono font-bold bg-orange-500/20 text-orange-400">0</span>
+          </div>
+          <div id="colOrdersBalcao" class="p-3 grid grid-cols-1 md:grid-cols-3 gap-3 min-h-[80px]">
+            <div class="col-span-3 text-center py-6 text-xs text-slate-500 border border-dashed border-slate-800/80 rounded-xl">
+              Nenhum pedido pronto para retirada
+            </div>
+          </div>
+        </div>
+
+        <!-- Comanda - Pedidos em Comanda / Mesa -->
+        <div class="bg-slate-900/80 rounded-2xl border border-slate-800 overflow-hidden">
+          <div class="p-3.5 border-b-2 border-indigo-500 bg-slate-950/60 flex items-center justify-between">
+            <h3 class="font-bold text-sm text-white flex items-center gap-2">
+              # Comanda - Pedidos em Comanda / Mesa
+            </h3>
+            <span id="colCountComanda" class="px-2 py-0.5 rounded-full text-xs font-mono font-bold bg-indigo-500/20 text-indigo-400">0</span>
+          </div>
+          <div id="colOrdersComanda" class="p-3 grid grid-cols-1 md:grid-cols-3 gap-3 min-h-[80px]">
+            <div class="col-span-3 text-center py-6 text-xs text-slate-500 border border-dashed border-slate-800/80 rounded-xl">
+              Nenhum pedido na comanda local
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================== -->
+    <!-- TAB: COMANDAS / MESAS                          -->
+    <!-- ============================================== -->
+    <section id="tab-comandas" class="tab-pane space-y-6">
+      <!-- VISÃO 1: GRADE GERAL DE MESAS -->
+      <div id="comandasGridView" class="space-y-6">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-slate-900/60 p-4 rounded-xl border border-slate-800">
+          <div>
+            <h2 class="text-lg font-bold text-white flex items-center gap-2">
+              🍽️ Painel de Mesas e Comandas
+            </h2>
+            <p class="text-xs text-slate-400 mt-0.5">
+              Acompanhe o consumo em tempo real de cada mesa, imprima a conferência de conta térmica e finalize comandas com checkout completo.
+            </p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button id="btnRefreshComandas" class="btn-secondary text-xs px-3 py-2 flex items-center gap-1.5">
+              🔄 Atualizar Mesas
+            </button>
+          </div>
+        </div>
+
+        <!-- Resumo Rápido e Métricas -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div class="bg-slate-900/80 p-3.5 rounded-xl border border-slate-800 flex items-center justify-between">
+            <div>
+              <span class="text-[11px] text-slate-400 block">Total de Mesas</span>
+              <span id="statTotalMesas" class="text-xl font-black text-white font-mono">0</span>
+            </div>
+            <span class="text-2xl opacity-40">🪑</span>
+          </div>
+          <div class="bg-slate-900/80 p-3.5 rounded-xl border border-slate-800 flex items-center justify-between">
+            <div>
+              <span class="text-[11px] text-orange-400 block">Mesas Ocupadas</span>
+              <span id="statOcupadasMesas" class="text-xl font-black text-orange-400 font-mono">0</span>
+            </div>
+            <span class="text-2xl opacity-40">👥</span>
+          </div>
+          <div class="bg-slate-900/80 p-3.5 rounded-xl border border-slate-800 flex items-center justify-between">
+            <div>
+              <span class="text-[11px] text-emerald-400 block">Mesas Livres</span>
+              <span id="statLivresMesas" class="text-xl font-black text-emerald-400 font-mono">0</span>
+            </div>
+            <span class="text-2xl opacity-40">🟢</span>
+          </div>
+          <div class="bg-slate-900/80 p-3.5 rounded-xl border border-slate-800 flex items-center justify-between">
+            <div>
+              <span class="text-[11px] text-indigo-400 block">Total em Aberto</span>
+              <span id="statTotalConsumo" class="text-xl font-black text-indigo-400 font-mono">R$ 0,00</span>
+            </div>
+            <span class="text-2xl opacity-40">💰</span>
+          </div>
+        </div>
+
+        <!-- Filtros e Busca -->
+        <div class="flex flex-col sm:flex-row items-center justify-between gap-3 bg-slate-900/40 p-3 rounded-xl border border-slate-800">
+          <div class="flex items-center gap-2 w-full sm:w-auto" id="comandaFilterBtns">
+            <button class="comanda-filter-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 text-white shadow-sm" data-filter="todas">
+              Todas
+            </button>
+            <button class="comanda-filter-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-800 text-slate-300 hover:text-white" data-filter="ocupada">
+              Ocupadas
+            </button>
+            <button class="comanda-filter-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-800 text-slate-300 hover:text-white" data-filter="livre">
+              Livres
+            </button>
+          </div>
+          <div class="w-full sm:w-72">
+            <input type="text" id="comandasSearchInput" class="input w-full text-xs" placeholder="🔍 Buscar por mesa ou responsável...">
+          </div>
+        </div>
+
+        <!-- Grid de Mesas -->
+        <div id="comandasGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+          <!-- Renderizado dinamicamente via app.js -->
+        </div>
+      </div>
+
+      <!-- VISÃO 2: PÁGINA DEDICADA DA COMANDA (IDÊNTICA AO ADMIN/COMANDAS) -->
+      <div id="comandaDedicatedView" class="hidden space-y-5">
+        <div class="flex items-center justify-between pb-2 border-b border-slate-800/80">
+          <button id="btnBackToComandasGrid" class="text-indigo-400 hover:text-indigo-300 text-sm font-bold flex items-center gap-1">
+            ‹ Comandas
+          </button>
+          <span id="comandaDedicatedStatusBadge" class="px-3.5 py-1 rounded-full text-xs font-black uppercase tracking-wider bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
+            COMANDA #00 — LIVRE
+          </span>
+        </div>
+
+        <!-- Identificação / Responsável -->
+        <div class="bg-slate-900 rounded-2xl p-4 border border-slate-800 flex items-center gap-3 shadow-sm">
+          <div class="p-2.5 bg-slate-800 text-slate-300 rounded-xl text-lg">👤</div>
+          <div class="flex-1">
+            <label class="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider block">RESPONSÁVEL PELA MESA / IDENTIFICAÇÃO</label>
+            <div class="flex items-center gap-2 mt-1">
+              <input type="text" id="comandaDedicatedRespInput" placeholder="Ex: Mesa do João, João Silva (opcional)..." class="flex-1 bg-transparent text-sm font-bold text-white placeholder-slate-500 focus:outline-none border-b border-transparent focus:border-indigo-500 pb-0.5" />
+              <button id="btnSaveDedicatedResp" class="btn-secondary px-3 py-1.5 text-xs font-bold text-indigo-400 hover:text-indigo-300">Salvar</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Banner Dourado / Âmbar de Consumo Acumulado -->
+        <div class="bg-gradient-to-r from-amber-600/30 via-yellow-600/25 to-slate-950 border border-amber-500/40 text-white rounded-3xl p-5 shadow-xl flex justify-between items-center">
+          <div>
+            <p class="text-[11px] font-extrabold uppercase tracking-wider text-amber-300/90">CONSUMO ACUMULADO</p>
+            <p id="comandaDedicatedTotal" class="text-3xl font-black mt-1 text-amber-400 font-mono">R$ 0,00</p>
+          </div>
+          <span class="text-5xl font-black text-amber-500/20 font-mono">#</span>
+        </div>
+
+        <!-- Lista de Produtos Já Lançados -->
+        <div class="space-y-3">
+          <h3 class="font-extrabold text-xs uppercase text-slate-400 tracking-wider">PRODUTOS JÁ LANÇADOS</h3>
+          <div id="comandaDedicatedItemsList" class="space-y-3">
+            <!-- Injetado dinamicamente -->
+          </div>
+        </div>
+
+        <!-- Controles da Mesa (Administrador) -->
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-sm space-y-3">
+          <h3 class="font-extrabold text-xs uppercase text-slate-400 tracking-wider">CONTROLES DA MESA (ADMINISTRADOR)</h3>
+          <div class="grid grid-cols-2 sm:grid-cols-5 gap-3">
+            <button id="btnDedicatedCloseComanda" class="bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold py-3 px-3 rounded-xl text-xs transition active:scale-95 shadow-sm flex items-center justify-center gap-1.5">
+              💳 Fechar Comanda
+            </button>
+            <button id="btnDedicatedPrintBill" class="bg-slate-800 hover:bg-slate-700 text-white font-extrabold py-3 px-3 rounded-xl text-xs transition active:scale-95 shadow-sm flex items-center justify-center gap-1.5 border border-slate-700">
+              🖨️ Imprimir Conta
+            </button>
+            <button id="btnDedicatedReleaseComanda" class="bg-slate-800 hover:bg-slate-700 text-slate-200 font-extrabold py-3 px-3 rounded-xl text-xs transition active:scale-95 shadow-sm border border-slate-700">
+              Liberar Mesa
+            </button>
+            <button id="btnDedicatedToggleActive" class="bg-slate-900 hover:bg-slate-800 text-slate-300 font-bold py-3 px-3 rounded-xl text-xs transition active:scale-95 shadow-sm border border-slate-800">
+              Inativar Mesa
+            </button>
+            <button id="btnDedicatedDeleteComanda" class="bg-red-600 hover:bg-red-500 text-white font-extrabold py-3 px-3 rounded-xl text-xs transition active:scale-95 shadow-sm">
+              Excluir Comanda
+            </button>
+          </div>
+        </div>
+
+        <!-- Botões de Ação na Base -->
+        <div class="pt-2 flex items-center gap-3">
+          <button id="btnDedicatedAddProducts" class="flex-1 bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold py-3.5 px-4 rounded-2xl flex items-center justify-center gap-2 shadow-lg shadow-indigo-600/30 text-sm transition-transform active:scale-95">
+            ➕ Adicionar Produtos
+          </button>
+          <button id="btnDedicatedPrintBillBottom" class="bg-slate-800 hover:bg-slate-700 text-white font-extrabold py-3.5 px-5 rounded-2xl flex items-center justify-center gap-1.5 shadow-md text-sm border border-slate-700 transition-transform active:scale-95" title="Imprimir conta térmica para entrega ao cliente">
+            🖨️ Conta
+          </button>
+        </div>
+      </div>
+
+      <!-- VISÃO 3: CATÁLOGO COMPLETO DEDICADO PARA ADICIONAR PRODUTOS (PRINT 2) -->
+      <div id="comandaCatalogView" class="hidden space-y-4">
+        <div class="flex items-center justify-between pb-2 border-b border-slate-800">
+          <button id="btnBackFromCatalogToDedicated" class="text-indigo-400 hover:text-indigo-300 text-sm font-bold flex items-center gap-1">
+            ‹ Voltar à Comanda <span id="catalogViewComandaNumber">#00</span>
+          </button>
+          <span id="catalogViewSelectedBadge" class="text-xs text-slate-400 font-medium"></span>
+        </div>
+
+        <!-- Barra de Busca -->
+        <div class="bg-slate-900 rounded-2xl p-3 shadow-sm border border-slate-800 flex items-center gap-2">
+          <span class="text-slate-400 pl-1.5">🔍</span>
+          <input type="text" id="comandaCatalogSearchInput" placeholder="Pesquisar produto pelo nome..." class="flex-1 text-sm bg-transparent outline-none placeholder-slate-500 font-bold text-white" />
+          <button id="btnClearCatalogSearch" class="p-1 text-slate-400 hover:text-white rounded-full hidden">✕</button>
+        </div>
+
+        <!-- Abas de Categorias -->
+        <div id="comandaCatalogCategoryTabs" class="flex gap-2 overflow-x-auto pb-2 scrollbar-thin"></div>
+
+        <!-- Grade de Produtos -->
+        <div id="comandaCatalogProductsGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3.5"></div>
+
+        <!-- Barra Inferior de Lançamento -->
+        <div class="bg-slate-950 p-4 rounded-2xl border border-slate-800 flex items-center justify-between shadow-2xl sticky bottom-4 z-10">
+          <div>
+            <span class="text-[10px] font-bold text-slate-400 uppercase block">ITENS SELECIONADOS</span>
+            <span id="catalogCartSummary" class="text-base font-black text-emerald-400 font-mono">0 item(s) • R$ 0,00</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <button id="btnClearCatalogCart" class="btn-secondary py-2.5 px-3 text-xs font-bold text-slate-400 hover:text-white hidden">Limpar</button>
+            <button id="btnSubmitCatalogOrder" class="btn-primary py-2.5 px-5 text-xs font-extrabold flex items-center gap-2 bg-indigo-600 hover:bg-indigo-500 shadow-lg shadow-indigo-600/30">
+              🚀 Lançar na Comanda
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================== -->
+    <!-- TAB 3: PEDIDO RÁPIDO (BALCÃO EXPRESS)          -->
+    <!-- ============================================== -->
+    <section id="tab-quick" class="tab-pane space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-slate-900/60 p-4 rounded-xl border border-slate-800">
+        <div>
+          <h2 class="text-lg font-bold text-white flex items-center gap-2">
+            ⚡ Lançamento de Pedido Rápido (Balcão)
+          </h2>
+          <p class="text-xs text-slate-400 mt-0.5">
+            Lançamento ágil de vendas diretas sem vínculo com mesas. O pedido entra direto em <strong>Em Preparo</strong> e imprime o cupom com todos os valores!
+          </p>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <!-- Cardápio / Busca em Sanfona (7 colunas) -->
+        <div class="lg:col-span-7 space-y-4">
+          <div class="bg-slate-900 p-4 rounded-2xl border border-slate-800 space-y-2">
+            <div class="relative">
+              <input type="text" id="quickSearchInput" class="input w-full pr-8" placeholder="🔍 Digite para pesquisar produtos em tempo real...">
+              <button id="btnClearQuickSearch" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white text-xs hidden">✕</button>
+            </div>
+            <div id="quickSearchFeedback" class="text-[11px] text-indigo-400 font-bold px-1 hidden"></div>
+          </div>
+
+          <!-- Sanfona de Categorias com Produtos -->
+          <div id="quickAccordionContainer" class="space-y-3 max-h-[560px] overflow-y-auto pr-1">
+            <!-- Renderizado dinamicamente via app.js -->
+          </div>
+        </div>
+
+        <!-- Checkout / Lançamento (5 colunas) -->
+        <div class="lg:col-span-5 bg-slate-900 p-5 rounded-2xl border border-slate-800 space-y-4 sticky top-6">
+          <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+            <h3 class="font-bold text-sm text-white flex items-center gap-2">
+              🛒 Itens Selecionados (<span id="quickCartCount">0</span>)
+            </h3>
+            <button id="btnQuickClearCart" class="text-[11px] text-red-400 hover:underline font-semibold cursor-pointer">
+              Limpar
+            </button>
+          </div>
+
+          <!-- Itens do Carrinho Rápido -->
+          <div id="quickCartList" class="space-y-2 max-h-56 overflow-y-auto pr-1">
+            <div class="text-center py-8 text-xs text-slate-500">Nenhum produto adicionado</div>
+          </div>
+
+          <!-- Dados do Cliente e Pagamento -->
+          <div class="space-y-3 pt-3 border-t border-slate-800 text-xs">
+            <div>
+              <label class="block font-semibold text-slate-300 mb-1">Nome do Cliente (Opcional)</label>
+              <input type="text" id="quickCustomerName" class="input w-full" placeholder="Ex: Balcão, Cliente 1">
+            </div>
+
+            <div>
+              <label class="block font-semibold text-slate-300 mb-1">Forma de Pagamento</label>
+              <div class="grid grid-cols-2 gap-2">
+                <button type="button" class="btn-secondary text-xs py-2 quick-payment-btn active" data-pay="dinheiro">💵 Dinheiro</button>
+                <button type="button" class="btn-secondary text-xs py-2 quick-payment-btn" data-pay="pix">📱 PIX</button>
+                <button type="button" class="btn-secondary text-xs py-2 quick-payment-btn" data-pay="cartao_debito">💳 Débito</button>
+                <button type="button" class="btn-secondary text-xs py-2 quick-payment-btn" data-pay="cartao_credito">💳 Crédito</button>
+              </div>
+            </div>
+
+            <div id="quickChangeForBox">
+              <label class="block font-semibold text-slate-300 mb-1">Troco para (R$)</label>
+              <input type="number" id="quickChangeFor" class="input w-full font-mono" placeholder="Ex: 50.00" step="any">
+              <div id="quickChangeReturnBox" class="mt-2 p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-xs flex justify-between items-center font-bold hidden">
+                <span class="text-amber-400">Troco a devolver:</span>
+                <span id="quickChangeReturnVal" class="text-sm font-black text-amber-300 font-mono">R$ 0,00</span>
+              </div>
+            </div>
+
+            <div>
+              <label class="block font-semibold text-slate-300 mb-1">Observações do Pedido</label>
+              <input type="text" id="quickObs" class="input w-full" placeholder="Ex: Bem passado, viagem">
+            </div>
+
+            <!-- Opção de Impressão Térmica -->
+            <div class="pt-2">
+              <label class="flex items-center gap-2 text-xs text-slate-200 cursor-pointer bg-slate-950 p-2.5 rounded-xl border border-slate-800">
+                <input type="checkbox" id="quickAutoPrint" class="w-4 h-4 text-indigo-600 rounded" checked>
+                <span class="font-bold">🖨️ Imprimir Cupom Térmico ao Lançar</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- Total & Botão -->
+          <div class="pt-3 border-t border-slate-800 space-y-3">
+            <div class="flex items-center justify-between font-black text-sm text-white">
+              <span>TOTAL DO PEDIDO:</span>
+              <span id="quickTotalValue" class="text-xl text-emerald-400 font-mono">R$ 0,00</span>
+            </div>
+
+            <button id="btnSubmitQuickOrder" class="btn-primary w-full py-3.5 text-sm font-extrabold flex items-center justify-center gap-2 shadow-lg shadow-indigo-600/30">
+              🚀 Lançar Pedido Rápido
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================== -->
+    <!-- TAB 4: REDE LOCAL & GARÇONS                    -->
+    <!-- ============================================== -->
+    <section id="tab-local" class="tab-pane space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <!-- Card QR Code -->
+        <div class="lg:col-span-1 bg-slate-900 p-6 rounded-2xl border border-slate-800 flex flex-col items-center text-center">
+          <h3 class="font-bold text-white text-base mb-1">Acesso Direto dos Garçons</h3>
+          <p class="text-xs text-slate-400 mb-4">Aponte a câmera do celular conectado ao Wi-Fi para abrir o sistema de comandas</p>
+          
+          <!-- Seletor de Adaptador de Rede -->
+          <div class="w-full text-left mb-4">
+            <label class="block text-[11px] font-bold text-slate-300 mb-1">
+              Adaptador de Rede (IP):
+            </label>
+            <select id="selectNetworkAdapter" class="input w-full text-xs font-mono">
+              <!-- Populado via app.js -->
+            </select>
+            <p class="text-[10px] text-slate-500 mt-1">Selecione seu adaptador Wi-Fi ou Cabo da loja.</p>
+          </div>
+
+          <div class="bg-white p-3 rounded-2xl shadow-xl border border-slate-700 mb-4">
+            <img id="localQrCodeImg" src="" alt="QR Code Local" class="w-48 h-48 block">
+          </div>
+
+          <div class="w-full bg-slate-950 p-2.5 rounded-lg border border-slate-800 flex items-center justify-between text-xs font-mono text-indigo-400 mb-3">
+            <span id="localUrlText">http://10.0.0.186:3333</span>
+            <button id="btnCopyLocalUrl" class="text-slate-400 hover:text-white px-2 py-1 bg-slate-800 rounded">Copiar</button>
+          </div>
+
+          <div class="text-[11px] text-slate-500">
+            Porta local: <span id="localPortLabel" class="text-slate-300 font-mono">3333</span> • IP: <span id="localIpLabel" class="text-slate-300 font-mono">10.0.0.186</span>
+          </div>
+        </div>
+
+        <!-- Explicações da Ponte Local -->
+        <div class="lg:col-span-2 space-y-4">
+          <div class="bg-slate-900 p-6 rounded-2xl border border-slate-800">
+            <h3 class="font-bold text-white text-base flex items-center gap-2 mb-3">
+              <span class="text-emerald-400">🛡️</span> Como Funciona a Contingência Offline
+            </h3>
+            <div class="space-y-3 text-xs text-slate-300 leading-relaxed">
+              <p>
+                Este computador está conectado ao roteador da loja. O aplicativo Electron atua como um <strong>servidor local (Hub)</strong> que escuta na porta 3333.
+              </p>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+                <div class="p-3 rounded-xl bg-slate-950 border border-slate-800/80">
+                  <div class="font-semibold text-emerald-400 mb-1 flex items-center gap-1.5">
+                    ⚡ Impressão Instantânea
+                  </div>
+                  <p class="text-slate-400 text-[11px]">
+                    Quando o garçom lança um pedido na comanda, o sinal vai direto pelo Wi-Fi local. A impressora térmica imprime <strong>em milissegundos</strong>, sem depender de internet!
+                  </p>
+                </div>
+                <div class="p-3 rounded-xl bg-slate-950 border border-slate-800/80">
+                  <div class="font-semibold text-amber-400 mb-1 flex items-center gap-1.5">
+                    📴 Proteção contra Queda de Internet
+                  </div>
+                  <p class="text-slate-400 text-[11px]">
+                    Se a internet cair, o restaurante não para! Os celulares dos garçons continuam funcionando pelo Wi-Fi local, os pedidos saem na cozinha e ficam salvos na fila local para envio assim que a conexão voltar.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Fila de Contingência -->
+          <div class="bg-slate-900 p-6 rounded-2xl border border-slate-800">
+            <div class="flex items-center justify-between mb-4">
+              <div>
+                <h4 class="font-bold text-white text-sm">Fila de Sincronização com a Nuvem</h4>
+                <p class="text-xs text-slate-400">Pedidos lançados localmente aguardando confirmação no banco da VPS</p>
+              </div>
+              <span id="queueCountIndicator" class="px-3 py-1 rounded-full text-xs font-mono font-bold bg-slate-800 text-slate-300">
+                0 pendentes
+              </span>
+            </div>
+            <div id="queueEmptyState" class="text-xs text-slate-500 py-4 text-center border border-dashed border-slate-800 rounded-xl">
+              ✓ Todos os pedidos locais estão 100% sincronizados com a nuvem!
+            </div>
+            <div id="queueList" class="space-y-2 max-h-48 overflow-y-auto hidden">
+              <!-- Itens da fila -->
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================== -->
+    <!-- TAB 5: CONFIGURAÇÃO DE CONEXÃO COM A VPS       -->
+    <!-- ============================================== -->
+    <section id="tab-config" class="tab-pane space-y-6 max-w-2xl">
+      <div class="bg-slate-900 p-6 rounded-2xl border border-slate-800 space-y-5">
+        <h3 class="font-bold text-white text-base flex items-center gap-2">
+          🌐 Conexão com o Servidor AllDelivery
+        </h3>
+
+        <div class="space-y-4 text-xs">
+          <div>
+            <label class="block font-medium text-slate-300 mb-1">URL da API de Impressão</label>
+            <input type="text" id="inputServerUrl" class="input w-full font-mono" placeholder="https://seudominio.com.br/api/print">
+            <p class="text-[11px] text-slate-500 mt-1">Copie a URL exibida no painel administrativo em Configurações > Impressão.</p>
+          </div>
+
+          <div>
+            <label class="block font-medium text-slate-300 mb-1">Senha da API de Impressão</label>
+            <input type="password" id="inputApiPassword" class="input w-full font-mono" placeholder="Senha gerada no painel admin">
+            <p class="text-[11px] text-slate-500 mt-1">Essa senha autentica o aplicativo desktop e libera o fluxo de eventos.</p>
+          </div>
+
+          <div>
+            <label class="block font-medium text-slate-300 mb-1">Porta do Servidor Local</label>
+            <input type="number" id="inputLocalPort" class="input w-36 font-mono" value="3333">
+            <p class="text-[11px] text-slate-500 mt-1">Porta liberada na rede interna para os celulares dos garçons (Padrão: 3333).</p>
+          </div>
+
+          <div class="pt-2 flex items-center gap-3">
+            <button id="btnSaveConfig" class="btn-primary text-xs px-5 py-2.5">
+              💾 Salvar Configurações
+            </button>
+            <button id="btnTestConn" class="btn-secondary text-xs px-4 py-2.5">
+              🔌 Testar Conexão
+            </button>
+          </div>
+        </div>
+
+        <div id="testConnResult" class="hidden p-3 rounded-xl text-xs"></div>
+      </div>
+    </section>
+
+    <!-- ============================================== -->
+    <!-- TAB 6: HISTÓRICO DE LOGS                       -->
+    <!-- ============================================== -->
+    <section id="tab-logs" class="tab-pane space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 class="font-bold text-white text-base">Registro de Impressões Recentes</h3>
+          <p class="text-xs text-slate-400">Histórico de cupons enviados às impressoras térmicas</p>
+        </div>
+        <button id="btnClearLogs" class="btn-secondary text-xs px-3 py-1.5">
+          🗑️ Limpar Registro
+        </button>
+      </div>
+
+      <div class="bg-slate-900 rounded-xl border border-slate-800 overflow-hidden">
+        <table class="w-full text-left text-xs border-collapse">
+          <thead>
+            <tr class="bg-slate-950/80 border-b border-slate-800 text-slate-400 font-semibold">
+              <th class="py-3 px-4">Horário</th>
+              <th class="py-3 px-4">Pedido / Mesa</th>
+              <th class="py-3 px-4">Título do Cupom</th>
+              <th class="py-3 px-4">Impressora</th>
+              <th class="py-3 px-4">Itens</th>
+              <th class="py-3 px-4">Status</th>
+            </tr>
+          </thead>
+          <tbody id="logsTableBody" class="divide-y divide-slate-800/60 font-mono">
+            <!-- Linhas de log via app.js -->
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- MODAL: TRANSFERIR ITEM DE COMANDA (MIGRATE) -->
+  <div id="modalMigrateItem" class="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4 hidden">
+    <div class="bg-slate-900 border border-slate-800 rounded-3xl max-w-sm w-full p-5 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between pb-2 border-b border-slate-800">
+        <h4 class="text-sm font-bold text-white flex items-center gap-1.5">
+          ↔️ Transferir Item de Comanda
+        </h4>
+        <button id="btnCloseMigrateModal" class="text-slate-400 hover:text-white text-lg p-1">✕</button>
+      </div>
+      <div>
+        <p class="text-[11px] text-slate-400 font-bold uppercase mb-1">Item a transferir:</p>
+        <div id="migrateItemName" class="font-bold text-sm text-indigo-300 bg-slate-950 p-2.5 rounded-xl border border-slate-800"></div>
+      </div>
+      <div>
+        <label class="text-[11px] font-bold text-slate-400 uppercase block mb-1.5">Para qual mesa / comanda transferir?</label>
+        <select id="migrateTargetComandaSelect" class="input w-full text-xs font-bold bg-slate-950 border-slate-800 text-white">
+          <!-- Opções preenchidas dinamicamente -->
+        </select>
+      </div>
+      <div class="flex items-center gap-2 pt-2">
+        <button id="btnCancelMigrate" class="btn-secondary flex-1 py-2 text-xs font-bold">Cancelar</button>
+        <button id="btnConfirmMigrate" class="btn-primary flex-1 py-2 text-xs font-bold bg-indigo-600 hover:bg-indigo-500">Confirmar</button>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- MODAL: PERSONALIZAÇÃO DO PRODUTO (SABORES, ADICIONAIS, COMPLEMENTOS, OBS) -->
+  <div id="modalProductCustomize" class="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 hidden">
+    <div class="bg-slate-900 border border-slate-800 rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4 max-h-[88vh] flex flex-col">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+        <div>
+          <h4 id="custProdName" class="text-base font-black text-white">Nome do Produto</h4>
+          <span id="custProdPrice" class="text-xs font-bold text-emerald-400 font-mono">R$ 0,00</span>
+        </div>
+        <button id="btnCloseProductCustomize" class="text-slate-400 hover:text-white text-lg p-1.5 rounded-lg hover:bg-slate-800 transition">✕</button>
+      </div>
+
+      <div class="flex-1 overflow-y-auto pr-1 space-y-4" id="custProdOptionsContainer">
+        <!-- Flavors / Extras / Complements / Obs -->
+      </div>
+
+      <div class="pt-2 border-t border-slate-800 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2 bg-slate-950 px-2 py-1 rounded-xl border border-slate-800">
+          <button id="btnCustQtyMinus" class="w-7 h-7 rounded-lg bg-slate-800 text-white font-bold hover:bg-slate-700">-</button>
+          <span id="custProdQty" class="w-6 text-center text-xs font-bold text-white">1</span>
+          <button id="btnCustQtyPlus" class="w-7 h-7 rounded-lg bg-slate-800 text-white font-bold hover:bg-slate-700">+</button>
+        </div>
+        <button id="btnConfirmProductCustomize" class="flex-1 btn-primary py-2.5 text-xs font-extrabold bg-indigo-600 hover:bg-indigo-500">
+          Adicionar (<span id="custProdTotalPrice">R$ 0,00</span>)
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: CHECKOUT / FECHAMENTO DE CONTA DA COMANDA -->
+  <div id="modalComandaCheckout" class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 hidden">
+    <div class="bg-slate-900 border border-slate-800 rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+        <div>
+          <h3 id="comandaCheckoutTitle" class="text-lg font-bold text-white flex items-center gap-2">
+            💳 Fechar Mesa #00
+          </h3>
+          <p class="text-xs text-slate-400">Selecione o pagamento e confirme o encerramento</p>
+        </div>
+        <button id="btnCloseComandaCheckout" class="text-slate-400 hover:text-white text-lg p-1">✕</button>
+      </div>
+
+      <!-- Itens e Subtotal -->
+      <div class="space-y-1.5 max-h-36 overflow-y-auto pr-1" id="comandaCheckoutItemsSummary">
+        <!-- Resumo resumido injetado via app.js -->
+      </div>
+
+      <!-- Total -->
+      <div class="bg-emerald-950/40 border border-emerald-500/30 rounded-2xl p-4 flex items-center justify-between">
+        <span class="text-xs font-bold text-emerald-300 uppercase">Total a Pagar:</span>
+        <span id="comandaCheckoutTotal" class="text-2xl font-black text-emerald-400 font-mono">R$ 0,00</span>
+      </div>
+
+      <!-- Seleção de Forma de Pagamento -->
+      <div class="space-y-2">
+        <label class="text-xs font-bold text-slate-300 block uppercase tracking-wider">Forma de Pagamento</label>
+        <div class="grid grid-cols-2 gap-2" id="comandaPaymentButtons">
+          <button type="button" class="comanda-pay-btn py-2.5 px-3 rounded-xl text-xs font-bold border transition bg-indigo-600 text-white border-indigo-500" data-method="dinheiro">
+            💵 Dinheiro
+          </button>
+          <button type="button" class="comanda-pay-btn py-2.5 px-3 rounded-xl text-xs font-bold border transition bg-slate-950 border-slate-800 text-slate-300 hover:text-white" data-method="pix">
+            📱 PIX
+          </button>
+          <button type="button" class="comanda-pay-btn py-2.5 px-3 rounded-xl text-xs font-bold border transition bg-slate-950 border-slate-800 text-slate-300 hover:text-white" data-method="cartao_debito">
+            💳 Débito
+          </button>
+          <button type="button" class="comanda-pay-btn py-2.5 px-3 rounded-xl text-xs font-bold border transition bg-slate-950 border-slate-800 text-slate-300 hover:text-white" data-method="cartao_credito">
+            💳 Crédito
+          </button>
+        </div>
+      </div>
+
+      <!-- Troco (se dinheiro) -->
+      <div id="comandaTrocoContainer" class="space-y-2 bg-slate-950 p-3.5 rounded-xl border border-slate-800">
+        <label class="text-xs font-bold text-slate-300 block">Troco para quanto? (R$)</label>
+        <input type="number" id="comandaInputTroco" class="input w-full text-sm font-mono font-bold" placeholder="Ex: 50.00" step="any">
+        <div id="comandaTrocoFeedback" class="hidden text-xs text-amber-400 font-bold pt-1 flex justify-between">
+          <span>Troco a devolver:</span>
+          <span id="comandaTrocoValue" class="font-mono text-sm font-black">R$ 0,00</span>
+        </div>
+      </div>
+
+      <!-- Ações -->
+      <div class="flex items-center gap-3 pt-2">
+        <button id="btnCancelComandaCheckout" class="flex-1 btn-secondary py-3 text-xs font-bold">
+          Cancelar
+        </button>
+        <button id="btnConfirmComandaCheckout" class="flex-1 btn-primary py-3 text-xs font-bold bg-emerald-600 hover:bg-emerald-500 flex items-center justify-center gap-1.5">
+          ✓ Confirmar e Fechar
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: CONFIRMAÇÃO DE FECHAMENTO DO DELIVERY -->
+  <div id="modalCloseDelivery" class="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4 hidden">
+    <div class="bg-slate-900 border border-slate-800 rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-full bg-red-950/50 border border-red-500/30 flex items-center justify-center flex-shrink-0 text-red-500 text-lg">
+          ⚠️
+        </div>
+        <h2 class="text-lg font-bold text-white">Fechar Delivery?</h2>
+      </div>
+
+      <p class="text-xs text-slate-300">
+        Ao fechar o delivery, o site ficará indisponível para novos pedidos.
+      </p>
+
+      <div class="bg-amber-950/30 border border-amber-500/30 rounded-2xl p-4">
+        <p class="text-xs font-bold text-amber-300 mb-2">As seguintes listas serão limpas:</p>
+        <ul class="text-xs text-amber-200/90 space-y-1 list-disc list-inside font-medium">
+          <li>Novos Pedidos</li>
+          <li>Em Preparo</li>
+          <li>Em Rota</li>
+          <li>Balcão</li>
+          <li>Entregues</li>
+        </ul>
+      </div>
+
+      <div class="flex items-center gap-3 pt-2">
+        <button id="btnCancelCloseDelivery" class="flex-1 btn-secondary py-3 text-xs font-bold">
+          Cancelar
+        </button>
+        <button id="btnConfirmCloseDelivery" class="flex-1 bg-red-600 hover:bg-red-700 text-white font-bold py-3 px-4 rounded-xl transition text-xs shadow-lg shadow-red-950/50">
+          Confirmar Fechamento
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

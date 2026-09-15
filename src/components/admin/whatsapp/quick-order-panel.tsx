@@ -794,8 +794,8 @@ export function QuickOrderPanel({ contact }: Props) {
                     </div>
                     <div className="flex-1 relative">
                       <AdminMapPicker
-                        lat={customerLat ?? -8.05}
-                        lng={customerLng ?? -34.87}
+                        lat={customerLat ?? -8.485794}
+                        lng={customerLng ?? -36.236579}
                         onChange={(la, ln) => { setCustomerLat(la); setCustomerLng(ln) }}
                       />
                     </div>

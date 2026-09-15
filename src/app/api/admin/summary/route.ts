@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
+import { getLocalDateRange } from '@/lib/date-utils'
 
 const orderInclude = {
   driver: { select: { id: true, name: true } },
@@ -15,12 +16,7 @@ const activeDeliveryStatuses = ['novo', 'em_preparo', 'em_rota'] as const
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url)
-  const date = searchParams.get('date') || new Date().toISOString().split('T')[0]
-
-  const start = new Date(date)
-  start.setHours(0, 0, 0, 0)
-  const end = new Date(date)
-  end.setHours(23, 59, 59, 999)
+  const { start, end, date } = getLocalDateRange(searchParams.get('date'))
 
   const [orders, lastClosedSetting] = await Promise.all([
     prisma.order.findMany({
@@ -31,8 +27,7 @@ export async function GET(req: NextRequest) {
     prisma.setting.findUnique({ where: { key: 'delivery_last_closed_at' } }),
   ])
 
-  const todayStart = new Date()
-  todayStart.setHours(0, 0, 0, 0)
+  const { start: todayStart } = getLocalDateRange()
 
   let stalledDeliveryAlert: { lastClosedAt: string | null; orders: typeof orders } = {
     lastClosedAt: null,
@@ -59,7 +54,7 @@ export async function GET(req: NextRequest) {
     }
   }
 
-  const total = orders.reduce((s, o) => s + o.total, 0)
+  const total = orders.filter((o) => o.status !== 'cancelado').reduce((s, o) => s + o.total, 0)
 
   return NextResponse.json({ date, orders, total, count: orders.length, stalledDeliveryAlert })
 }

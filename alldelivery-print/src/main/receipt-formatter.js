@@ -1,0 +1,798 @@
+/**
+ * Formata o cupom térmico para impressão silenciosa (HTML/CSS)
+ * Compatível com impressoras de 80mm (padrão) e 58mm (estreita)
+ * Otimizado para alto contraste térmico (letras nítidas/escuras),
+ * alinhamento à esquerda sem corte na borda direita e créditos Almeida Estúdios.
+ */
+
+function escapeHtml(str) {
+  if (!str) return ''
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;')
+}
+
+function formatPhone(phone) {
+  if (!phone) return ''
+  const cleaned = String(phone).replace(/\D/g, '')
+  if (cleaned.length === 13 && cleaned.startsWith('55')) {
+    return `+${cleaned.slice(0, 2)} (${cleaned.slice(2, 4)}) ${cleaned.slice(4, 9)}-${cleaned.slice(9)}`
+  }
+  if (cleaned.length === 12 && cleaned.startsWith('55')) {
+    return `+${cleaned.slice(0, 2)} (${cleaned.slice(2, 4)}) ${cleaned.slice(4, 8)}-${cleaned.slice(8)}`
+  }
+  if (cleaned.length === 11) {
+    return `(${cleaned.slice(0, 2)}) ${cleaned.slice(2, 7)}-${cleaned.slice(7)}`
+  }
+  if (cleaned.length === 10) {
+    return `(${cleaned.slice(0, 2)}) ${cleaned.slice(2, 6)}-${cleaned.slice(6)}`
+  }
+  return phone
+}
+
+
+function formatReceiptHTML({
+  title = 'COZINHA',
+  order = {},
+  items = [],
+  storeName = 'Delícias da Quiteira',
+  paperWidth = '80mm',
+  showPrices = false,
+  isTest = false,
+}) {
+  const is58mm = paperWidth === '58mm'
+  // 65mm para 80mm (alinhado à esquerda evita espaço excessivo na esquerda e corte na direita)
+  const maxWidth = is58mm ? '45mm' : '65mm'
+  const baseFontSize = is58mm ? '11px' : '13px'
+  const titleFontSize = is58mm ? '16px' : '19px'
+
+  const formattedDate = new Date(order.createdAt || Date.now()).toLocaleString('pt-BR', {
+    timeZone: 'America/Recife',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  })
+
+  const orderTypeLabel =
+    order.type === 'local' || order.comandaId
+      ? `MESA / COMANDA #${order.comanda?.number || order.comandaNumber || 'LOCAL'}`
+      : order.type === 'retirada' || order.type === 'rapido'
+      ? 'BALCÃO / PEDIDO RÁPIDO'
+      : 'DELIVERY'
+
+  const customerPhone = order.customerPhone || order.phone || ''
+  const customerAddress = order.customerAddress || order.address || ''
+  const addressNumber = order.addressNumber || ''
+  const reference = order.reference && !order.reference.startsWith('OFFLINE-') ? order.reference : ''
+  const isDelivery = order.type === 'delivery' || !!customerAddress
+
+
+  let itemsHtml = ''
+  let itemsTotal = 0
+
+  items.forEach((item) => {
+    const itemSubtotal = (item.unitPrice || item.price || 0) * item.quantity
+    itemsTotal += itemSubtotal
+
+    let extrasHtml = ''
+    if (item.extras && item.extras.length > 0) {
+      extrasHtml = item.extras
+        .map((e) => {
+          const name = e.nameSnapshot || e.extra?.name || e.name || 'Adicional'
+          const price = showPrices && e.price ? ` (+R$ ${Number(e.price).toFixed(2)})` : ''
+          return `<div class="extra">+ ${e.quantity || 1}x ${escapeHtml(name)}${price}</div>`
+        })
+        .join('')
+    }
+
+    let complementsHtml = ''
+    if (item.complements && item.complements.length > 0) {
+      complementsHtml = item.complements
+        .map((c) => {
+          const name = c.complement?.name || c.name || 'Complemento'
+          return `<div class="complement">+ ${escapeHtml(name)}</div>`
+        })
+        .join('')
+    }
+
+    let flavorsHtml = ''
+    if (item.flavors) {
+      try {
+        const parsed = typeof item.flavors === 'string' ? JSON.parse(item.flavors) : item.flavors
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          flavorsHtml = `<div class="flavors">Sabores: ${escapeHtml(parsed.join(', '))}</div>`
+        }
+      } catch {}
+    }
+
+    const obsHtml = item.observations
+      ? `<div class="obs-box">OBS: ${escapeHtml(item.observations)}</div>`
+      : ''
+
+    const priceColumn = showPrices
+      ? `<div class="price">R$ ${itemSubtotal.toFixed(2)}</div>`
+      : ''
+
+    itemsHtml += `
+      <div class="item-row">
+        <div class="item-main">
+          <span class="qty">${item.quantity}x</span>
+          <span class="name">${escapeHtml(item.product?.name || item.name || 'Produto')}</span>
+          ${priceColumn}
+        </div>
+        ${flavorsHtml}
+        ${extrasHtml}
+        ${complementsHtml}
+        ${obsHtml}
+      </div>
+    `
+  })
+
+  let totalsHtml = ''
+  const subtotal = order.subtotal || itemsTotal
+  const deliveryFee = order.deliveryFee || 0
+  const total = order.total || subtotal + deliveryFee
+  const changeFor = order.changeFor ? Number(order.changeFor) : null
+  const changeReturn = changeFor && changeFor > total ? changeFor - total : 0
+
+  if (showPrices) {
+    let changeRows = ''
+    if (changeFor && changeFor > total) {
+      changeRows = `
+        <div class="total-row"><span>Pago pelo Cliente:</span><span>R$ ${changeFor.toFixed(2)}</span></div>
+        <div class="total-row total-change-highlight" style="font-weight:900; font-size:${is58mm ? '12px' : '13px'}; border-top:1.5px dashed #000; padding-top:2px; margin-top:2px;">
+          <span>TROCO A DEVOLVER:</span><span>R$ ${changeReturn.toFixed(2)}</span>
+        </div>
+      `
+    } else if (changeFor) {
+      changeRows = `<div class="total-row"><span>Troco para:</span><span>R$ ${changeFor.toFixed(2)}</span></div>`
+    }
+
+    totalsHtml = `
+      <div class="divider"></div>
+      <div class="totals-table">
+        <div class="total-row"><span>Subtotal:</span><span>R$ ${subtotal.toFixed(2)}</span></div>
+        ${deliveryFee > 0 ? `<div class="total-row"><span>Taxa Entrega:</span><span>R$ ${deliveryFee.toFixed(2)}</span></div>` : ''}
+        <div class="total-row total-highlight"><span>TOTAL:</span><span>R$ ${total.toFixed(2)}</span></div>
+        <div class="total-row"><span>Pagamento:</span><span>${escapeHtml((order.paymentMethod || 'DINHEIRO').toUpperCase())}</span></div>
+        ${changeRows}
+      </div>
+    `
+  }
+
+  const generalObsHtml = order.observations
+    ? `
+      <div class="divider"></div>
+      <div class="general-obs">
+        <strong>OBS GERAL:</strong><br/>
+        ${escapeHtml(order.observations)}
+      </div>
+    `
+    : ''
+
+  const testBannerHtml = isTest
+    ? `<div class="test-banner">*** CUPOM DE TESTE DE IMPRESSÃO ***</div>`
+    : ''
+
+  const customerName = order.customerName ? String(order.customerName).trim() : ''
+
+  let orderNumberDisplay = '#00'
+  if (order.orderNumber) {
+    orderNumberDisplay = `#${order.orderNumber}`
+  } else if (order.displayId) {
+    orderNumberDisplay = `#${order.displayId}`
+  } else if (order.localSeq) {
+    orderNumberDisplay = `#OFF-${String(order.localSeq).padStart(3, '0')}`
+  } else if (order.localId) {
+    const parts = String(order.localId).split('-')
+    orderNumberDisplay = `#OFF-${parts[parts.length - 1]}`
+  } else if (order.id) {
+    orderNumberDisplay = `#${order.id.startsWith('cm') ? order.id.slice(-4) : order.id}`
+  }
+
+  return `
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <style>
+    @page {
+      margin: 0;
+      size: ${paperWidth} auto;
+    }
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    body {
+      width: ${maxWidth};
+      max-width: ${maxWidth};
+      margin: 0;
+      padding: 4px 1mm 24px 0.5mm;
+      font-size: ${baseFontSize};
+      color: #000;
+      background: #fff;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+      font-weight: 600;
+      line-height: 1.25;
+      overflow-x: hidden;
+      word-break: break-word;
+      word-wrap: break-word;
+    }
+    .text-center { text-align: center; }
+    .text-right { text-align: right; }
+    .bold { font-weight: 800; }
+    
+    .test-banner {
+      background: #000;
+      color: #fff;
+      text-align: center;
+      font-weight: 900;
+      padding: 4px 2px;
+      margin-bottom: 6px;
+      font-size: 11px;
+      letter-spacing: 0.5px;
+      border-radius: 2px;
+    }
+    
+    /* CABEÇALHO DO CARD */
+    .card-title-box {
+      border: 2px solid #000;
+      padding: 5px 3px;
+      text-align: center;
+      margin-bottom: 6px;
+      border-radius: 3px;
+    }
+    .card-title {
+      font-size: ${titleFontSize};
+      font-weight: 900;
+      letter-spacing: 0.5px;
+      text-transform: uppercase;
+      line-height: 1.15;
+    }
+    
+    .store-name {
+      font-size: ${is58mm ? '11px' : '13px'};
+      font-weight: 700;
+      margin-top: 1px;
+    }
+    
+    .divider {
+      border-top: 1px dashed #000;
+      margin: 5px 0;
+    }
+    .divider-double {
+      border-top: 2px solid #000;
+      margin: 5px 0;
+    }
+    
+    /* DADOS DO PEDIDO */
+    .order-info {
+      margin-bottom: 4px;
+    }
+    .order-header-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      font-size: ${is58mm ? '13px' : '15px'};
+      font-weight: 900;
+    }
+    .order-type {
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+    .order-number {
+      font-family: monospace;
+      font-size: ${is58mm ? '15px' : '18px'};
+    }
+    .customer-row {
+      margin-top: 2px;
+      font-size: ${is58mm ? '11px' : '13px'};
+      font-weight: 800;
+      line-height: 1.2;
+    }
+    .customer-label {
+      font-weight: 900;
+      margin-right: 2px;
+    }
+    .customer-name {
+      font-weight: 800;
+      text-transform: uppercase;
+    }
+    .order-sub-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      font-size: ${is58mm ? '10px' : '11px'};
+      font-weight: 600;
+      margin-top: 2px;
+    }
+    .order-date {
+      white-space: nowrap;
+    }
+    .order-phone {
+      white-space: nowrap;
+      font-weight: 800;
+    }
+    .delivery-address-box {
+      border: 1.5px solid #000;
+      border-radius: 3px;
+      padding: 4px 3px;
+      margin-top: 4px;
+      font-size: ${is58mm ? '11px' : '12px'};
+      line-height: 1.25;
+      background: #fff;
+    }
+    .delivery-box-title {
+      font-weight: 900;
+      font-size: ${is58mm ? '10px' : '11px'};
+      text-transform: uppercase;
+      border-bottom: 1px dashed #000;
+      padding-bottom: 2px;
+      margin-bottom: 3px;
+      letter-spacing: 0.5px;
+    }
+    .delivery-box-text {
+      font-weight: 800;
+      word-break: break-word;
+    }
+    .delivery-box-ref {
+      font-weight: 700;
+      margin-top: 2px;
+      font-size: ${is58mm ? '10px' : '11px'};
+    }
+
+    
+    /* ITENS */
+    .items-container {
+      margin-top: 6px;
+    }
+    .item-row {
+      margin-bottom: 8px;
+    }
+    .item-main {
+      display: flex;
+      align-items: baseline;
+      font-weight: 800;
+      font-size: ${is58mm ? '13px' : '15px'};
+      line-height: 1.2;
+    }
+    .qty {
+      min-width: 24px;
+      font-weight: 900;
+    }
+    .name {
+      flex: 1;
+      font-weight: 800;
+      word-break: break-word;
+    }
+    .price {
+      margin-left: 6px;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+    .flavors {
+      font-size: ${is58mm ? '11px' : '12px'};
+      font-weight: 700;
+      margin-left: 18px;
+      margin-top: 2px;
+    }
+    .extra, .complement {
+      font-size: ${is58mm ? '11px' : '12px'};
+      font-weight: 700;
+      margin-left: 18px;
+      margin-top: 1px;
+    }
+    .item-obs {
+      font-size: ${is58mm ? '10px' : '11px'};
+      font-weight: 700;
+      font-style: italic;
+      margin-left: 18px;
+      margin-top: 1px;
+    }
+    .obs-box {
+      margin-left: 14px;
+      margin-top: 3px;
+      padding: 3px 5px;
+      border: 2px solid #000;
+      border-radius: 3px;
+      font-weight: 800;
+      font-size: ${is58mm ? '11px' : '12px'};
+      background: #fff;
+      color: #000;
+      word-break: break-word;
+    }
+    
+    /* OBSERVAÇÕES GERAIS */
+    .general-obs {
+      font-size: ${is58mm ? '11px' : '12px'};
+      line-height: 1.25;
+      padding: 2px 0;
+    }
+    
+    /* TOTAIS */
+    .totals-table {
+      margin-top: 4px;
+    }
+    .total-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: ${is58mm ? '11px' : '12px'};
+      font-weight: 700;
+      margin-bottom: 2px;
+    }
+    .total-highlight {
+      font-weight: 900;
+      font-size: ${is58mm ? '13px' : '15px'};
+      border-top: 2px solid #000;
+      border-bottom: 2px solid #000;
+      padding: 3px 0;
+      margin: 4px 0;
+    }
+    
+    /* RODAPÉ E CRÉDITOS */
+    .footer-credit {
+      margin-top: 12px;
+      margin-bottom: 4px;
+      text-align: center;
+    }
+    .developed-by {
+      font-size: 9px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      text-transform: uppercase;
+      color: #000;
+    }
+    .agency-name {
+      font-size: 13px;
+      font-weight: 900;
+      letter-spacing: 0.8px;
+      text-transform: uppercase;
+      color: #000;
+      margin-top: 1px;
+    }
+    .footer-cut {
+      margin-top: 8px;
+      text-align: center;
+      font-size: ${is58mm ? '10px' : '11px'};
+      font-weight: 700;
+      letter-spacing: 0.5px;
+    }
+  </style>
+</head>
+<body>
+  ${testBannerHtml}
+  <div class="card-title-box">
+    <div class="card-title">${escapeHtml(title)}</div>
+    <div class="store-name">${escapeHtml(storeName)}</div>
+  </div>
+
+  <div class="order-info">
+    <div class="order-header-row">
+      <span class="order-type">${escapeHtml(orderTypeLabel)}</span>
+      <span class="order-number">${escapeHtml(orderNumberDisplay)}</span>
+    </div>
+    ${customerName ? `
+      <div class="customer-row">
+        <span class="customer-label">CLIENTE:</span>
+        <span class="customer-name">${escapeHtml(customerName)}</span>
+      </div>
+    ` : ''}
+    <div class="order-sub-row">
+      <span class="order-date">${formattedDate}</span>
+      ${customerPhone ? `<span class="order-phone">TEL: ${escapeHtml(formatPhone(customerPhone))}</span>` : ''}
+    </div>
+    ${(isDelivery && (customerAddress || reference)) ? `
+      <div class="delivery-address-box">
+        <div class="delivery-box-title">📍 DADOS DE ENTREGA:</div>
+        <div class="delivery-box-text">
+          <strong>END:</strong> ${escapeHtml(customerAddress || 'Endereço não informado')}${addressNumber ? `, Nº ${escapeHtml(addressNumber)}` : ''}
+        </div>
+        ${reference ? `
+          <div class="delivery-box-ref"><strong>REF:</strong> ${escapeHtml(reference)}</div>
+        ` : ''}
+      </div>
+    ` : ''}
+  </div>
+
+  <div class="divider-double"></div>
+
+  <div class="items-container">
+    ${itemsHtml}
+  </div>
+
+  ${totalsHtml}
+  ${generalObsHtml}
+
+  <div class="divider"></div>
+  <div class="footer-credit">
+    <div class="developed-by">DESENVOLVIDO POR:</div>
+    <div class="agency-name">ALMEIDA ESTÚDIOS</div>
+  </div>
+  <div class="footer-cut">--- Fim da Comanda ---</div>
+</body>
+</html>
+  `.trim()
+}
+
+function formatCurrencyBRL(val) {
+  const num = Number(val) || 0
+  return `R$ ${num.toFixed(2).replace('.', ',')}`
+}
+
+function formatComandaBillHTML({
+  comanda = {},
+  items = [],
+  total = 0,
+  subtotal = 0,
+  storeName = 'Delícias da Quiteira',
+  paperWidth = '80mm',
+}) {
+  const is58mm = paperWidth === '58mm'
+  const maxWidth = is58mm ? '45mm' : '65mm'
+  const baseFontSize = is58mm ? '11px' : '13px'
+  const titleFontSize = is58mm ? '16px' : '18px'
+
+  const formattedDate = new Date().toLocaleString('pt-BR', {
+    timeZone: 'America/Recife',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  })
+
+  let itemsHtml = ''
+  let itemsTotal = 0
+
+  items.forEach((item) => {
+    const unitPrice = Number(item.unitPrice || item.price || 0)
+    let extrasTotal = 0
+    let extrasHtml = ''
+    if (item.extras && item.extras.length > 0) {
+      extrasHtml = item.extras
+        .map((e) => {
+          const ePrice = Number(e.price || 0)
+          const eQty = Number(e.quantity || 1)
+          extrasTotal += ePrice * eQty
+          return `<div class="extra">+ ${eQty}x ${escapeHtml(e.name || e.extra?.name || 'Adicional')} (${formatCurrencyBRL(ePrice * eQty)})</div>`
+        })
+        .join('')
+    }
+
+    let complementsHtml = ''
+    if (item.complements && item.complements.length > 0) {
+      complementsHtml = item.complements
+        .map((c) => `<div class="complement">+ ${escapeHtml(c.complement?.name || c.name || '')}</div>`)
+        .join('')
+    }
+
+    let flavorsHtml = ''
+    if (item.flavors) {
+      let fl = []
+      if (Array.isArray(item.flavors)) fl = item.flavors
+      else if (typeof item.flavors === 'string') {
+        try { fl = JSON.parse(item.flavors) } catch {}
+      }
+      if (fl && fl.length > 0) {
+        flavorsHtml = `<div class="flavor">Sabores: ${escapeHtml(fl.join(', '))}</div>`
+      }
+    }
+
+    const itemTotal = (unitPrice * Number(item.quantity || 1)) + extrasTotal
+    itemsTotal += itemTotal
+
+    itemsHtml += `
+      <div class="item-row">
+        <div class="item-main">
+          <span class="item-qty">${item.quantity}x</span>
+          <span class="item-name">${escapeHtml(item.product?.name || item.name || 'Item')}</span>
+          <span class="item-price">${formatCurrencyBRL(itemTotal)}</span>
+        </div>
+        ${flavorsHtml}
+        ${extrasHtml}
+        ${complementsHtml}
+        ${item.observations ? `<div class="item-obs">Obs: ${escapeHtml(item.observations)}</div>` : ''}
+      </div>
+    `
+  })
+
+  const finalTotal = total || itemsTotal
+
+  return `
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif;
+      font-size: ${baseFontSize};
+      font-weight: 700;
+      color: #000;
+      background: #fff;
+      width: 100%;
+      max-width: ${maxWidth};
+      margin: 0;
+      padding: 0 4px 10px 0;
+      line-height: 1.25;
+      text-align: left;
+    }
+    .bill-header {
+      text-align: center;
+      border-bottom: 2px dashed #000;
+      padding-bottom: 6px;
+      margin-bottom: 6px;
+    }
+    .store-name {
+      font-size: ${titleFontSize};
+      font-weight: 900;
+      letter-spacing: -0.5px;
+    }
+    .doc-type {
+      font-size: ${is58mm ? '12px' : '14px'};
+      font-weight: 900;
+      margin-top: 2px;
+      background: #000;
+      color: #fff;
+      padding: 2px 4px;
+      display: inline-block;
+      border-radius: 3px;
+    }
+    .not-fiscal {
+      font-size: 10px;
+      font-weight: 800;
+      margin-top: 3px;
+    }
+    .meta-box {
+      margin-bottom: 6px;
+      font-size: ${baseFontSize};
+    }
+    .mesa-badge {
+      font-size: ${is58mm ? '16px' : '18px'};
+      font-weight: 900;
+    }
+    .meta-sub {
+      font-size: 11px;
+      color: #222;
+      font-weight: 700;
+    }
+    .divider-double {
+      border-bottom: 3px double #000;
+      margin: 6px 0;
+    }
+    .divider-dash {
+      border-bottom: 1px dashed #000;
+      margin: 5px 0;
+    }
+    .items-container {
+      margin-bottom: 6px;
+    }
+    .item-row {
+      margin-bottom: 4px;
+      font-size: ${baseFontSize};
+    }
+    .item-main {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      font-weight: 800;
+    }
+    .item-qty {
+      font-weight: 900;
+      margin-right: 4px;
+    }
+    .item-name {
+      flex: 1;
+      padding-right: 4px;
+    }
+    .item-price {
+      font-weight: 900;
+      white-space: nowrap;
+    }
+    .extra, .complement, .flavor, .item-obs {
+      font-size: 11px;
+      font-weight: 700;
+      padding-left: 10px;
+      color: #333;
+    }
+    .total-box {
+      border-top: 2px solid #000;
+      border-bottom: 2px solid #000;
+      padding: 6px 0;
+      margin-top: 6px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .total-label {
+      font-size: ${is58mm ? '13px' : '15px'};
+      font-weight: 900;
+    }
+    .total-value {
+      font-size: ${is58mm ? '17px' : '20px'};
+      font-weight: 900;
+      white-space: nowrap;
+    }
+    .instructions {
+      text-align: center;
+      font-size: 11px;
+      font-weight: 800;
+      margin: 8px 0 6px;
+    }
+    .footer-credit {
+      text-align: center;
+      margin-top: 8px;
+    }
+    .developed-by {
+      font-size: 8px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+    }
+    .agency-name {
+      font-size: 10px;
+      font-weight: 900;
+      letter-spacing: 0.5px;
+    }
+    .footer-cut {
+      text-align: center;
+      font-size: 9px;
+      font-weight: 700;
+      color: #555;
+      margin-top: 4px;
+    }
+  </style>
+</head>
+<body>
+  <div class="bill-header">
+    <div class="store-name">${escapeHtml(storeName)}</div>
+    <div class="doc-type">CONFERÊNCIA DE MESA</div>
+    <div class="not-fiscal">*** NÃO É DOCUMENTO FISCAL ***</div>
+  </div>
+
+  <div class="meta-box">
+    <div class="mesa-badge">MESA / COMANDA #${escapeHtml(comanda.number || comanda.comandaNumber || '00')}</div>
+    ${comanda.responsibleName ? `<div class="meta-sub">RESPONSÁVEL: ${escapeHtml(comanda.responsibleName)}</div>` : ''}
+    <div class="meta-sub">DATA: ${formattedDate}</div>
+  </div>
+
+  <div class="divider-double"></div>
+
+  <div class="items-container">
+    ${itemsHtml}
+  </div>
+
+  <div class="total-box">
+    <span class="total-label">TOTAL A PAGAR:</span>
+    <span class="total-value">${formatCurrencyBRL(finalTotal)}</span>
+  </div>
+
+  <div class="instructions">
+    Por favor, dirija-se ao caixa para efetuar o pagamento.
+  </div>
+
+  <div class="divider-dash"></div>
+
+  <div class="footer-credit">
+    <div class="developed-by">DESENVOLVIDO POR:</div>
+    <div class="agency-name">ALMEIDA ESTÚDIOS</div>
+  </div>
+  <div class="footer-cut">--- Fim da Conferência ---</div>
+</body>
+</html>
+  `.trim()
+}
+
+module.exports = { formatReceiptHTML, formatComandaBillHTML }
+

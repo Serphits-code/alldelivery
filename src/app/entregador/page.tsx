@@ -10,6 +10,7 @@ const DeliveryMap = dynamic(() => import('@/components/entregador/DeliveryMap'),
   driverLat: number | null
   driverLng: number | null
   depotLocation: [number, number] | null
+  cityCenter?: [number, number] | null
   deliveries: { id: string; lat: number; lng: number; label: string; name: string; orderNumber: number; selected: boolean }[]
   routeSteps: RouteStep[]
   routeGeometry: [number, number][] | null
@@ -123,6 +124,7 @@ export default function EntregadorPage() {
   const [routeGeometry, setRouteGeometry] = useState<[number, number][] | null>(null)
   const [routeSummary, setRouteSummary] = useState<RouteSummary | null>(null)
   const [depotLocation, setDepotLocation] = useState<[number, number] | null>(null)
+  const [cityCenter, setCityCenter] = useState<[number, number] | null>(null)
   const [driverPos, setDriverPos] = useState<{ lat: number; lng: number } | null>(null)
   const [driverHeading, setDriverHeading] = useState<number | null>(null)
   const [selectedOrder, setSelectedOrder] = useState<string | null>(null)
@@ -131,6 +133,32 @@ export default function EntregadorPage() {
   const [routeAutoFollowEnabled, setRouteAutoFollowEnabled] = useState(true)
   const [loading, setLoading] = useState(true)
   const [optimizing, setOptimizing] = useState(false)
+
+  // ── Carrega a cidade configurada e a base do estabelecimento ──────────────
+  useEffect(() => {
+    let isMounted = true
+    const loadCityLocation = async () => {
+      try {
+        const res = await fetch('/api/public/city')
+        if (res.ok) {
+          const data = await res.json()
+          if (!isMounted) return
+          if (data.lat && data.lng) {
+            setCityCenter([data.lat, data.lng])
+          }
+          if (data.depotLocation) {
+            setDepotLocation((prev) => prev || data.depotLocation)
+          }
+        }
+      } catch {
+        // ignore
+      }
+    }
+    loadCityLocation()
+    return () => {
+      isMounted = false
+    }
+  }, [])
   const watchIdRef = useRef<number | null>(null)
   const prevOrderIdsRef = useRef('')
   const lastPosSentRef = useRef<string>('')
@@ -776,6 +804,7 @@ export default function EntregadorPage() {
           driverLat={driverPos?.lat ?? null}
           driverLng={driverPos?.lng ?? null}
           depotLocation={depotLocation}
+          cityCenter={cityCenter}
           deliveries={mapDeliveries}
           routeSteps={routeSteps}
           routeGeometry={routeGeometry}

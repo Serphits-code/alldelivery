@@ -1,0 +1,2915 @@
+// AllDelivery Print — Renderer Application Logic
+
+let appConfig = {
+  cards: [],
+  serverUrl: '',
+  apiPassword: '',
+  storeName: 'Delícias da Quiteira',
+  localServerPort: 3333,
+}
+
+let installedPrinters = []
+let availableCategories = []
+let availableProducts = []
+let printLogs = []
+let currentLocalIp = '127.0.0.1'
+
+// Estado do Pedido Rápido (PDV Balcão)
+let quickCart = []
+let quickSelectedCategory = null
+let quickPaymentMethod = 'dinheiro'
+
+// Inicialização
+document.addEventListener('DOMContentLoaded', async () => {
+  initTabs()
+  await loadPrinters()
+  await loadInitialConfig()
+  await loadLocalInfo()
+  await loadNetworkAdapters()
+  setupEventListeners()
+  setupRealtimeListeners()
+  initQuickOrder()
+  initComandas()
+  await loadLiveOrders()
+  await loadComandas()
+
+  // Polling automático contínuo para atualizar painel de pedidos e comandas a cada 4s
+  setInterval(() => {
+    loadLiveOrders()
+    const tabComandas = document.getElementById('tab-comandas')
+    if (tabComandas && tabComandas.classList.contains('active')) {
+      loadComandas()
+    }
+  }, 4000)
+})
+
+// ==========================================
+// TABS
+// ==========================================
+function initTabs() {
+  const tabs = document.querySelectorAll('.nav-tab')
+  tabs.forEach((tab) => {
+    tab.addEventListener('click', () => {
+      tabs.forEach((t) => t.classList.remove('active'))
+      document.querySelectorAll('.tab-pane').forEach((p) => p.classList.remove('active'))
+
+      tab.classList.add('active')
+      const targetId = tab.getAttribute('data-tab')
+      const pane = document.getElementById(targetId)
+      if (pane) pane.classList.add('active')
+
+      if (targetId === 'tab-pedidos') {
+        loadLiveOrders()
+      } else if (targetId === 'tab-comandas') {
+        loadComandas()
+      }
+    })
+  })
+}
+
+// ==========================================
+// CARREGAMENTO DE DADOS
+// ==========================================
+async function loadPrinters() {
+  try {
+    if (window.api && window.api.getPrinters) {
+      installedPrinters = await window.api.getPrinters()
+    }
+  } catch (e) {
+    console.warn('Erro ao carregar impressoras:', e)
+  }
+}
+
+async function loadInitialConfig() {
+  try {
+    if (!window.api) return
+    const cfg = await window.api.getConfig()
+    appConfig = cfg || appConfig
+
+    document.getElementById('inputServerUrl').value = appConfig.serverUrl || ''
+    document.getElementById('inputApiPassword').value = appConfig.apiPassword || ''
+    document.getElementById('inputLocalPort').value = appConfig.localServerPort || 3333
+
+    if (appConfig.storeName) {
+      document.getElementById('appStoreName').textContent = appConfig.storeName
+    }
+
+    if (cfg.cachedCatalog) {
+      availableCategories = cfg.cachedCatalog.categories || []
+      availableProducts = cfg.cachedCatalog.products || []
+    }
+
+    printLogs = cfg.printLogs || []
+    renderLogsTable()
+    renderCards()
+    updateQueueBadge(cfg.offlineQueue?.length || 0)
+    renderQuickCatalog()
+  } catch (e) {
+    console.error('Erro ao carregar configurações:', e)
+  }
+}
+
+async function loadLocalInfo() {
+  try {
+    if (!window.api) return
+    const info = await window.api.getLocalInfo()
+    if (info) {
+      updateLocalInfoUI(info)
+    }
+  } catch (e) {
+    console.warn('Erro ao carregar info local:', e)
+  }
+}
+
+function updateLocalInfoUI(info) {
+  currentLocalIp = info.localIp
+  document.getElementById('localIpBadge').textContent = `Rede Local: ${info.localIp}:${info.port}`
+  document.getElementById('localUrlText').textContent = info.url
+  document.getElementById('localIpLabel').textContent = info.localIp
+  document.getElementById('localPortLabel').textContent = info.port
+
+  if (info.qrCodeDataUrl) {
+    document.getElementById('localQrCodeImg').src = info.qrCodeDataUrl
+  }
+}
+
+async function loadNetworkAdapters() {
+  try {
+    if (!window.api || !window.api.getNetworkAdapters) return
+    const adapters = await window.api.getNetworkAdapters()
+    const select = document.getElementById('selectNetworkAdapter')
+    if (!select) return
+    select.innerHTML = ''
+
+    if (adapters.length === 0) {
+      select.innerHTML = `<option value="127.0.0.1">Loopback (127.0.0.1)</option>`
+      return
+    }
+
+    adapters.forEach((ad) => {
+      const opt = document.createElement('option')
+      opt.value = ad.address
+      opt.textContent = ad.label
+      if (ad.address === currentLocalIp) {
+        opt.selected = true
+      }
+      select.appendChild(opt)
+    })
+
+    select.addEventListener('change', async (e) => {
+      const newIp = e.target.value
+      if (window.api.selectNetworkAdapter) {
+        const res = await window.api.selectNetworkAdapter(newIp)
+        if (res) {
+          updateLocalInfoUI(res)
+        }
+      }
+    })
+  } catch (e) {
+    console.warn('Erro ao carregar adaptadores de rede:', e)
+  }
+}
+
+const STATUS_OPTIONS = [
+  { id: 'em_preparo', label: '👨‍🍳 Em Preparo' },
+  { id: 'novo', label: '🆕 Novo' },
+  { id: 'pronto_retirada', label: '📦 Balcão (Retirada)' },
+  { id: 'em_rota', label: '🛵 Em Rota' },
+  { id: 'entregue', label: '✅ Entregue' },
+]
+
+// ==========================================
+// RENDERIZAÇÃO DOS CARDS DE IMPRESSÃO
+// ==========================================
+function renderCards() {
+  const container = document.getElementById('cardsList')
+  const countBadge = document.getElementById('cardsCountBadge')
+  const cards = appConfig.cards || []
+
+  countBadge.textContent = cards.length
+  container.innerHTML = ''
+
+  if (cards.length === 0) {
+    container.innerHTML = `
+      <div class="col-span-2 text-center py-12 bg-slate-900/40 rounded-2xl border border-dashed border-slate-800 p-6">
+        <div class="text-4xl mb-3">🖨️</div>
+        <h3 class="font-bold text-white text-base">Nenhum card de impressão configurado</h3>
+        <p class="text-xs text-slate-400 max-w-md mx-auto mt-1 mb-4">
+          Clique no botão abaixo para adicionar seu primeiro card. Você pode criar regras separadas para cozinha, bar, lanches e balcão!
+        </p>
+        <button id="btnEmptyAddCard" class="btn-primary text-xs px-4 py-2">
+          ➕ Criar Primeira Regra de Impressão
+        </button>
+      </div>
+    `
+    document.getElementById('btnEmptyAddCard')?.addEventListener('click', addNewCard)
+    return
+  }
+
+  cards.forEach((card, index) => {
+    const cardEl = document.createElement('div')
+    cardEl.className = `print-card ${!card.enabled ? 'disabled' : ''}`
+    cardEl.setAttribute('data-card-id', card.id)
+
+    // Opções do Select de Impressoras
+    let printerOptions = `<option value="">-- Selecione uma Impressora --</option>`
+    installedPrinters.forEach((p) => {
+      const selected = card.printerName === p.name ? 'selected' : ''
+      const defaultTag = p.isDefault ? ' (Padrão)' : ''
+      printerOptions += `<option value="${escapeHtml(p.name)}" ${selected}>${escapeHtml(p.displayName || p.name)}${defaultTag}</option>`
+    })
+
+    // Badges de Categorias
+    let categoryChipsHtml = ''
+    if (availableCategories.length === 0) {
+      categoryChipsHtml = `<div class="text-[11px] text-slate-500 italic">Nenhuma categoria carregada. Conecte à nuvem para sincronizar o catálogo.</div>`
+    } else {
+      categoryChipsHtml = availableCategories
+        .map((cat) => {
+          const isSelected = (card.categoryIds || []).includes(cat.id)
+          return `
+            <div class="cat-chip ${isSelected ? 'selected' : ''}" data-cat-id="${cat.id}">
+              ${isSelected ? '✓ ' : '+ '}${escapeHtml(cat.name)}
+            </div>
+          `
+        })
+        .join('')
+    }
+
+    // Chips de Status do Pedido para Disparo
+    const cardTargetStatuses = Array.isArray(card.targetStatuses) && card.targetStatuses.length > 0
+      ? card.targetStatuses
+      : ['em_preparo']
+
+    const statusChipsHtml = STATUS_OPTIONS.map((st) => {
+      const isSelected = cardTargetStatuses.includes(st.id)
+      return `
+        <div class="status-chip ${isSelected ? 'selected' : ''}" data-status-id="${st.id}">
+          ${isSelected ? '✓ ' : '+ '}${st.label}
+        </div>
+      `
+    }).join('')
+
+    cardEl.innerHTML = `
+      <!-- Cabeçalho do Card -->
+      <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+        <div class="flex items-center gap-2">
+          <span class="text-base">🖨️</span>
+          <span class="font-bold text-white text-sm">Regra #${index + 1}</span>
+        </div>
+        <div class="flex items-center gap-3">
+          <label class="flex items-center gap-2 text-xs text-slate-300 font-medium cursor-pointer">
+            <span>Ativo</span>
+            <div class="switch">
+              <input type="checkbox" class="card-toggle-active" ${card.enabled ? 'checked' : ''}>
+              <span class="slider"></span>
+            </div>
+          </label>
+        </div>
+      </div>
+
+      <!-- Corpo do Card -->
+      <div class="space-y-4 pt-4 text-xs">
+        <div>
+          <label class="block font-semibold text-slate-200 mb-1">
+            Título no Cabeçalho do Cupom <span class="text-indigo-400 font-bold">*</span>
+          </label>
+          <input type="text" class="input w-full card-input-title font-bold tracking-wide uppercase" 
+            placeholder="Ex: COZINHA - HAMBÚRGUERES" 
+            value="${escapeHtml(card.title || '')}">
+          <p class="text-[10px] text-slate-500 mt-0.5">Esse título será impresso em letras grandes no topo do cupom térmico.</p>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div class="sm:col-span-2">
+            <label class="block font-semibold text-slate-200 mb-1">Impressora do Computador</label>
+            <select class="input w-full card-select-printer">
+              ${printerOptions}
+            </select>
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-200 mb-1">Largura</label>
+            <select class="input w-full card-select-width">
+              <option value="80mm" ${card.paperWidth === '80mm' ? 'selected' : ''}>80mm (Padrão)</option>
+              <option value="58mm" ${card.paperWidth === '58mm' ? 'selected' : ''}>58mm (Estreita)</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <label class="font-semibold text-slate-200">Categorias desta Impressora</label>
+            <div class="flex items-center gap-1 bg-slate-950 p-0.5 rounded-lg border border-slate-800">
+              <button class="px-2 py-0.5 rounded text-[10px] font-medium transition ${card.allCategories ? 'bg-indigo-600 text-white font-bold' : 'text-slate-400'} btn-cat-mode-all">
+                Todas
+              </button>
+              <button class="px-2 py-0.5 rounded text-[10px] font-medium transition ${!card.allCategories ? 'bg-indigo-600 text-white font-bold' : 'text-slate-400'} btn-cat-mode-custom">
+                Específicas
+              </button>
+            </div>
+          </div>
+
+          <div class="categories-box p-2.5 bg-slate-950/80 rounded-xl border border-slate-800/80 min-h-[50px] ${card.allCategories ? 'opacity-40 pointer-events-none' : ''}">
+            <div class="flex flex-wrap gap-1.5 chips-container">
+              ${categoryChipsHtml}
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <label class="font-semibold text-slate-200">Imprimir nos seguintes Status do Pedido:</label>
+            <span class="text-[10px] text-slate-400">1 ou mais status</span>
+          </div>
+          <div class="flex flex-wrap gap-1.5 status-chips-container">
+            ${statusChipsHtml}
+          </div>
+          <p class="text-[10px] text-slate-500 mt-1">Este card só imprimirá quando o pedido estiver em um dos status selecionados acima.</p>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2 pt-2 border-t border-slate-800/60 text-[11px]">
+          <label class="flex items-center gap-1.5 text-slate-300 cursor-pointer">
+            <input type="checkbox" class="card-opt-cut" ${card.autoCut ? 'checked' : ''}>
+            <span>Cortar Papel</span>
+          </label>
+          <label class="flex items-center gap-1.5 text-slate-300 cursor-pointer">
+            <input type="checkbox" class="card-opt-prices" ${card.showPrices ? 'checked' : ''}>
+            <span>Exibir Preços</span>
+          </label>
+          <div class="flex items-center gap-1">
+            <span class="text-slate-400">Vias:</span>
+            <select class="input py-0.5 px-1.5 text-[11px] card-select-copies">
+              <option value="1" ${card.copies === 1 ? 'selected' : ''}>1 via</option>
+              <option value="2" ${card.copies === 2 ? 'selected' : ''}>2 vias</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex items-center justify-between pt-4 mt-4 border-t border-slate-800">
+        <button class="btn-secondary text-[11px] px-3 py-1.5 flex items-center gap-1 btn-test-card">
+          🖨️ Testar Impressão
+        </button>
+        <div class="flex items-center gap-2">
+          <button class="btn-secondary text-[11px] px-2.5 py-1.5 btn-clone-card" title="Duplicar regra">
+            📋 Duplicar
+          </button>
+          <button class="btn-danger text-[11px] px-2.5 py-1.5 btn-delete-card" title="Excluir regra">
+            🗑️
+          </button>
+        </div>
+      </div>
+    `
+
+    attachCardEvents(cardEl, card)
+    container.appendChild(cardEl)
+  })
+}
+
+function attachCardEvents(el, card) {
+  el.querySelector('.card-input-title').addEventListener('input', (e) => {
+    card.title = e.target.value.toUpperCase()
+    saveCardsDebounced()
+  })
+
+  el.querySelector('.card-select-printer').addEventListener('change', (e) => {
+    card.printerName = e.target.value
+    saveCardsDebounced()
+  })
+
+  el.querySelector('.card-select-width').addEventListener('change', (e) => {
+    card.paperWidth = e.target.value
+    saveCardsDebounced()
+  })
+
+  el.querySelector('.card-toggle-active').addEventListener('change', (e) => {
+    card.enabled = e.target.checked
+    el.classList.toggle('disabled', !card.enabled)
+    saveCardsDebounced()
+  })
+
+  const btnAll = el.querySelector('.btn-cat-mode-all')
+  const btnCustom = el.querySelector('.btn-cat-mode-custom')
+  const catBox = el.querySelector('.categories-box')
+
+  btnAll.addEventListener('click', () => {
+    card.allCategories = true
+    btnAll.className = 'px-2 py-0.5 rounded text-[10px] font-medium transition bg-indigo-600 text-white font-bold btn-cat-mode-all'
+    btnCustom.className = 'px-2 py-0.5 rounded text-[10px] font-medium transition text-slate-400 btn-cat-mode-custom'
+    catBox.classList.add('opacity-40', 'pointer-events-none')
+    saveCardsDebounced()
+  })
+
+  btnCustom.addEventListener('click', () => {
+    card.allCategories = false
+    btnCustom.className = 'px-2 py-0.5 rounded text-[10px] font-medium transition bg-indigo-600 text-white font-bold btn-cat-mode-custom'
+    btnAll.className = 'px-2 py-0.5 rounded text-[10px] font-medium transition text-slate-400 btn-cat-mode-all'
+    catBox.classList.remove('opacity-40', 'pointer-events-none')
+    saveCardsDebounced()
+  })
+
+  el.querySelectorAll('.cat-chip').forEach((chip) => {
+    chip.addEventListener('click', () => {
+      const catId = chip.getAttribute('data-cat-id')
+      if (!card.categoryIds) card.categoryIds = []
+
+      if (card.categoryIds.includes(catId)) {
+        card.categoryIds = card.categoryIds.filter((id) => id !== catId)
+        chip.classList.remove('selected')
+        chip.textContent = '+ ' + chip.textContent.replace(/^([✓+]\s*)/, '')
+      } else {
+        card.categoryIds.push(catId)
+        chip.classList.add('selected')
+        chip.textContent = '✓ ' + chip.textContent.replace(/^([✓+]\s*)/, '')
+      }
+      saveCardsDebounced()
+    })
+  })
+
+  el.querySelectorAll('.status-chip').forEach((chip) => {
+    chip.addEventListener('click', () => {
+      const statusId = chip.getAttribute('data-status-id')
+      if (!Array.isArray(card.targetStatuses) || card.targetStatuses.length === 0) {
+        card.targetStatuses = ['em_preparo']
+      }
+
+      if (card.targetStatuses.includes(statusId)) {
+        if (card.targetStatuses.length <= 1) {
+          alert('A regra precisa ter pelo menos 1 status selecionado para disparar a impressão.')
+          return
+        }
+        card.targetStatuses = card.targetStatuses.filter((s) => s !== statusId)
+        chip.classList.remove('selected')
+        chip.textContent = '+ ' + chip.textContent.replace(/^([✓+]\s*)/, '')
+      } else {
+        card.targetStatuses.push(statusId)
+        chip.classList.add('selected')
+        chip.textContent = '✓ ' + chip.textContent.replace(/^([✓+]\s*)/, '')
+      }
+      saveCardsDebounced()
+    })
+  })
+
+  el.querySelector('.card-opt-cut').addEventListener('change', (e) => {
+    card.autoCut = e.target.checked
+    saveCardsDebounced()
+  })
+
+  el.querySelector('.card-opt-prices').addEventListener('change', (e) => {
+    card.showPrices = e.target.checked
+    saveCardsDebounced()
+  })
+
+  el.querySelector('.card-select-copies').addEventListener('change', (e) => {
+    card.copies = parseInt(e.target.value) || 1
+    saveCardsDebounced()
+  })
+
+  el.querySelector('.btn-test-card').addEventListener('click', async () => {
+    try {
+      const res = await window.api.testPrintCard(card)
+      if (res && res.ok) {
+        alert('Cupom de teste enviado à impressora!')
+      } else {
+        alert(`Erro na impressão: ${res?.error || 'Verifique se a impressora está ligada.'}`)
+      }
+    } catch (e) {
+      alert(`Erro: ${e.message}`)
+    }
+  })
+
+  el.querySelector('.btn-clone-card').addEventListener('click', () => {
+    const clone = JSON.parse(JSON.stringify(card))
+    clone.id = `card-${Date.now()}`
+    clone.title = `${card.title} (CÓPIA)`
+    appConfig.cards.push(clone)
+    saveCardsImmediate()
+    renderCards()
+  })
+
+  el.querySelector('.btn-delete-card').addEventListener('click', () => {
+    if (confirm('Tem certeza que deseja excluir esta regra de impressão?')) {
+      appConfig.cards = appConfig.cards.filter((c) => c.id !== card.id)
+      saveCardsImmediate()
+      renderCards()
+    }
+  })
+}
+
+function addNewCard() {
+  const newId = `card-${Date.now()}`
+  appConfig.cards.push({
+    id: newId,
+    name: 'Nova Regra',
+    title: 'COZINHA',
+    printerName: installedPrinters[0]?.name || '',
+    paperWidth: '80mm',
+    allCategories: true,
+    categoryIds: [],
+    targetStatuses: ['em_preparo'],
+    showPrices: false,
+    autoCut: true,
+    copies: 1,
+    enabled: true,
+  })
+  saveCardsImmediate()
+  renderCards()
+}
+
+let saveCardsTimer = null
+function saveCardsDebounced() {
+  clearTimeout(saveCardsTimer)
+  saveCardsTimer = setTimeout(saveCardsImmediate, 400)
+}
+
+async function saveCardsImmediate() {
+  if (window.api && window.api.saveCards) {
+    await window.api.saveCards(appConfig.cards)
+  }
+}
+
+// ==========================================
+// HELPERS PARA FORMATAÇÃO E TEMPORIZADORES (PARIDADE COM VPS)
+// ==========================================
+function formatPhone(phone) {
+  if (!phone) return ''
+  const cleaned = String(phone).replace(/\D/g, '')
+  if (cleaned.length === 13 && cleaned.startsWith('55')) {
+    return `+${cleaned.slice(0, 2)} (${cleaned.slice(2, 4)}) ${cleaned.slice(4, 9)}-${cleaned.slice(9)}`
+  }
+  if (cleaned.length === 12 && cleaned.startsWith('55')) {
+    return `+${cleaned.slice(0, 2)} (${cleaned.slice(2, 4)}) ${cleaned.slice(4, 8)}-${cleaned.slice(8)}`
+  }
+  if (cleaned.length === 11) {
+    return `(${cleaned.slice(0, 2)}) ${cleaned.slice(2, 7)}-${cleaned.slice(7)}`
+  }
+  if (cleaned.length === 10) {
+    return `(${cleaned.slice(0, 2)}) ${cleaned.slice(2, 6)}-${cleaned.slice(6)}`
+  }
+  return phone
+}
+
+function formatDate(date) {
+  if (!date) return ''
+  const d = new Date(date)
+  if (isNaN(d.getTime())) return ''
+  return d.toLocaleDateString('pt-BR', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+}
+
+function formatElapsed(start, end) {
+  if (!start) return null
+  const startTime = new Date(start).getTime()
+  if (isNaN(startTime)) return null
+  const endTime = end ? new Date(end).getTime() : Date.now()
+  const diffMs = Math.max(0, endTime - startTime)
+  const minutes = Math.floor(diffMs / 60000)
+
+  if (minutes < 1) return '<1min'
+  if (minutes < 60) return `${minutes}min`
+
+  const hours = Math.floor(minutes / 60)
+  const rest = minutes % 60
+  return rest > 0 ? `${hours}h ${rest}min` : `${hours}h`
+}
+
+function getStageTimer(order) {
+  if (order.status === 'novo') return `Novo há ${formatElapsed(order.createdAt)}`
+  if (order.status === 'em_preparo') return `Preparo há ${formatElapsed(order.preparedAt || order.createdAt)}`
+  if (order.status === 'em_rota') return `Em rota há ${formatElapsed(order.sentAt || order.preparedAt || order.createdAt)}`
+  if (order.status === 'pronto_retirada') return `No balcão há ${formatElapsed(order.readyForPickupAt || order.preparedAt || order.createdAt)}`
+  if (order.status === 'entregue') {
+    const total = formatElapsed(order.createdAt, order.deliveredAt)
+    const route = formatElapsed(order.sentAt, order.deliveredAt)
+    return route ? `Rota ${route} | total ${total}` : `Entregue em ${total}`
+  }
+  return `Atualizado há ${formatElapsed(order.updatedAt || order.createdAt)}`
+}
+
+function getStageChips(order) {
+  const chips = []
+  const newEnd = order.preparedAt || order.sentAt || order.readyForPickupAt || order.deliveredAt || null
+  const newElapsed = formatElapsed(order.createdAt, newEnd)
+  if (newElapsed) chips.push({ label: 'Novo', value: newElapsed })
+
+  const prepEnd = order.readyForPickupAt || order.sentAt || order.deliveredAt || null
+  const prepElapsed = formatElapsed(order.preparedAt, prepEnd)
+  if (prepElapsed) chips.push({ label: 'Preparo', value: prepElapsed })
+
+  const routeElapsed = formatElapsed(order.sentAt, order.deliveredAt || null)
+  if (routeElapsed) chips.push({ label: 'Rota', value: routeElapsed })
+
+  const pickupElapsed = formatElapsed(order.readyForPickupAt, null)
+  if (pickupElapsed) chips.push({ label: 'Balcão', value: pickupElapsed })
+
+  return chips
+}
+
+// ==========================================
+// PAINEL DE PEDIDOS EM TEMPO REAL (KANBAN)
+// ==========================================
+async function loadLiveOrders() {
+  try {
+    if (!window.api || !window.api.getLiveOrders) return
+    const res = await window.api.getLiveOrders()
+    const orders = res?.orders || []
+    renderKanbanOrders(orders)
+  } catch (e) {
+    console.warn('Erro ao carregar pedidos em tempo real:', e)
+  }
+}
+
+function sortByStatusTimestamp(list, status) {
+  return [...list].sort((a, b) => {
+    const getTs = (o) => {
+      if (status === 'novo') return new Date(o.createdAt || 0).getTime()
+      if (status === 'em_preparo') return new Date(o.preparedAt || o.updatedAt || o.createdAt || 0).getTime()
+      if (status === 'em_rota') return new Date(o.sentAt || o.updatedAt || o.preparedAt || o.createdAt || 0).getTime()
+      if (status === 'pronto_retirada') return new Date(o.readyForPickupAt || o.updatedAt || o.preparedAt || o.createdAt || 0).getTime()
+      if (status === 'entregue') return new Date(o.deliveredAt || o.sentAt || o.readyForPickupAt || o.updatedAt || o.createdAt || 0).getTime()
+      return new Date(o.updatedAt || o.createdAt || 0).getTime()
+    }
+    const diff = getTs(b) - getTs(a)
+    if (diff !== 0) return diff
+    return new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
+  })
+}
+
+function renderKanbanOrders(orders) {
+  const colNovo = document.getElementById('colOrdersNovo')
+  const colPreparo = document.getElementById('colOrdersPreparo')
+  const colRota = document.getElementById('colOrdersRota')
+  const colEntregue = document.getElementById('colOrdersEntregue')
+  const colBalcao = document.getElementById('colOrdersBalcao')
+  const colComanda = document.getElementById('colOrdersComanda')
+
+  colNovo.innerHTML = ''
+  colPreparo.innerHTML = ''
+  colRota.innerHTML = ''
+  colEntregue.innerHTML = ''
+  colBalcao.innerHTML = ''
+  colComanda.innerHTML = ''
+
+  // Filtragem e ordenação cronológica: MAIS RECENTE EM CIMA, MAIS ANTIGO EM BAIXO
+  const ordersBalcao = sortByStatusTimestamp(
+    orders.filter((o) => o.status === 'pronto_retirada'),
+    'pronto_retirada'
+  )
+  const ordersComanda = sortByStatusTimestamp(
+    orders.filter((o) => (!!o.comandaId || o.type === 'local') && o.status !== 'entregue' && o.status !== 'cancelado' && o.status !== 'pronto_retirada'),
+    'em_preparo'
+  )
+  const ordersNovo = sortByStatusTimestamp(
+    orders.filter((o) => (o.status || 'novo') === 'novo'),
+    'novo'
+  )
+  const ordersPreparo = sortByStatusTimestamp(
+    orders.filter((o) => o.status === 'em_preparo'),
+    'em_preparo'
+  )
+  const ordersRota = sortByStatusTimestamp(
+    orders.filter((o) => o.status === 'em_rota'),
+    'em_rota'
+  )
+  const ordersEntregue = sortByStatusTimestamp(
+    orders.filter((o) => o.status === 'entregue'),
+    'entregue'
+  )
+
+  // Renderizar cada coluna com o mais recente no topo
+  ordersNovo.forEach((o) => colNovo.appendChild(createKanbanOrderCard(o)))
+  ordersPreparo.forEach((o) => colPreparo.appendChild(createKanbanOrderCard(o)))
+  ordersRota.forEach((o) => colRota.appendChild(createKanbanOrderCard(o)))
+  ordersEntregue.forEach((o) => colEntregue.appendChild(createKanbanOrderCard(o)))
+  ordersBalcao.forEach((o) => colBalcao.appendChild(createKanbanOrderCard(o)))
+  ordersComanda.forEach((o) => colComanda.appendChild(createKanbanOrderCard(o)))
+
+  // Mensagens vazias
+  if (ordersNovo.length === 0) colNovo.innerHTML = '<div class="text-center py-10 text-xs text-slate-500">Nenhum pedido</div>'
+  if (ordersPreparo.length === 0) colPreparo.innerHTML = '<div class="text-center py-10 text-xs text-slate-500">Nenhum pedido</div>'
+  if (ordersRota.length === 0) colRota.innerHTML = '<div class="text-center py-10 text-xs text-slate-500">Nenhum pedido</div>'
+  if (ordersEntregue.length === 0) colEntregue.innerHTML = '<div class="text-center py-10 text-xs text-slate-500">Nenhum pedido</div>'
+  if (ordersBalcao.length === 0) colBalcao.innerHTML = '<div class="col-span-3 text-center py-6 text-xs text-slate-500 border border-dashed border-slate-800/80 rounded-xl">Nenhum pedido pronto para retirada</div>'
+  if (ordersComanda.length === 0) colComanda.innerHTML = '<div class="col-span-3 text-center py-6 text-xs text-slate-500 border border-dashed border-slate-800/80 rounded-xl">Nenhum pedido na comanda local</div>'
+
+  document.getElementById('colCountNovo').textContent = ordersNovo.length
+  document.getElementById('colCountPreparo').textContent = ordersPreparo.length
+  document.getElementById('colCountRota').textContent = ordersRota.length
+  document.getElementById('colCountEntregue').textContent = ordersEntregue.length
+  document.getElementById('colCountBalcao').textContent = ordersBalcao.length
+  document.getElementById('colCountComanda').textContent = ordersComanda.length
+
+  const totalActive = ordersNovo.length + ordersPreparo.length + ordersRota.length + ordersBalcao.length + ordersComanda.length
+  document.getElementById('liveOrdersBadge').textContent = totalActive
+}
+
+function createKanbanOrderCard(order) {
+  const el = document.createElement('div')
+  el.className = 'bg-slate-950 p-3.5 rounded-xl border border-slate-800 text-xs space-y-3 shadow-md hover:border-slate-700 transition-all'
+
+  const orderNum = order.orderNumber
+    ? `#${order.orderNumber}`
+    : order.displayId
+      ? `#${order.displayId}`
+      : order.localSeq
+        ? `#OFF-${String(order.localSeq).padStart(3, '0')}`
+        : order.localId
+          ? `#OFF-${String(order.localId).split('-').pop()}`
+          : '#00'
+
+  // Badges de Pagamento
+  let payBadgeHtml = ''
+  if (order.type !== 'local') {
+    if (order.paymentMethod === 'pix') {
+      payBadgeHtml = order.pixConfirmed
+        ? `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-green-500/20 text-green-400">PIX</span>`
+        : `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-yellow-500/20 text-yellow-400 animate-pulse">PIX ⏳</span>`
+    } else if (order.paymentMethod === 'dinheiro') {
+      payBadgeHtml = `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/20 text-amber-400">💵 Dinheiro</span>`
+    } else if (order.paymentMethod === 'cartao_credito') {
+      payBadgeHtml = `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-500/20 text-blue-400">💳 Crédito</span>`
+    } else if (order.paymentMethod === 'cartao_debito') {
+      payBadgeHtml = `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-500/20 text-blue-400">💳 Débito</span>`
+    } else if (order.paymentMethod) {
+      payBadgeHtml = `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-800 text-slate-300 uppercase">${escapeHtml(order.paymentMethod)}</span>`
+    }
+  }
+
+  // Badges de Tipo
+  let typeBadgeHtml = ''
+  if (order.type === 'delivery') {
+    typeBadgeHtml = `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-indigo-500/20 text-indigo-400">🛵 Delivery</span>`
+  } else if (order.type === 'retirada') {
+    typeBadgeHtml = `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-orange-500/20 text-orange-400">📦 Retirada</span>`
+  } else if (order.comanda || order.comandaId) {
+    const comNum = order.comanda?.number || order.comandaNumber || 'Mesa'
+    typeBadgeHtml = `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-purple-500/20 text-purple-400">🍽️ Mesa #${comNum}</span>`
+  } else if (order.type === 'local') {
+    typeBadgeHtml = `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-800 text-slate-300">Local</span>`
+  } else {
+    typeBadgeHtml = `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-800 text-slate-300">⚡ Pedido Rápido</span>`
+  }
+
+  // Telefone do Cliente
+  const rawPhone = order.customerPhone || order.phone
+  const phoneHtml = rawPhone ? `
+    <div class="text-xs text-emerald-400 font-semibold flex items-center gap-1 mt-0.5">
+      <span>📞</span>
+      <span>${escapeHtml(formatPhone(rawPhone))}</span>
+    </div>
+  ` : ''
+
+  // Endereço e Referência
+  const rawAddress = order.customerAddress || order.address
+  const addressNumber = order.addressNumber
+  const reference = order.reference && !order.reference.startsWith('OFFLINE-') ? order.reference : null
+  const formattedAddress = rawAddress ? (addressNumber ? `${rawAddress}, Nº ${addressNumber}` : rawAddress) : ''
+  const addressHtml = (formattedAddress || reference) ? `
+    <div class="text-xs text-slate-300 mt-1 flex items-start gap-1.5">
+      <span class="text-slate-400 text-sm leading-none mt-0.5">📍</span>
+      <div>
+        <div class="font-medium text-slate-200">${escapeHtml(formattedAddress)}</div>
+        ${reference ? `<div class="text-slate-400 text-[11px]">Ref: ${escapeHtml(reference)}</div>` : ''}
+      </div>
+    </div>
+  ` : ''
+
+  // Observações (limpas de [LOCAL-ID:...])
+  const rawObs = order.observations || ''
+  const cleanObs = rawObs.replace(/\[LOCAL-ID:[^\]]+\]/g, '').trim()
+  const obsHtml = cleanObs ? `
+    <div class="text-[11px] text-amber-200/90 italic bg-amber-500/10 border border-amber-500/20 px-2.5 py-1 rounded-lg mt-1">
+      Obs: ${escapeHtml(cleanObs)}
+    </div>
+  ` : ''
+
+  // Lista detalhada de itens com adicionais, sabores, complementos e valores
+  let itemsHtml = ''
+  let itemsTotal = 0
+  ;(order.items || []).forEach((it) => {
+    const itQty = it.quantity || 1
+    const pName = it.product?.name || it.name || 'Item'
+    const unitPrice = Number(it.unitPrice || it.price || 0)
+    const itTotalPrice = Number(it.totalPrice || unitPrice * itQty || 0)
+    itemsTotal += itTotalPrice
+
+    let flavorsHtml = ''
+    if (it.flavors) {
+      try {
+        const fl = typeof it.flavors === 'string' ? JSON.parse(it.flavors) : it.flavors
+        if (Array.isArray(fl) && fl.length > 0) {
+          flavorsHtml = `<div class="text-purple-400 text-[11px] ml-3 font-medium">Sabores: ${escapeHtml(fl.join(', '))}</div>`
+        }
+      } catch {}
+    }
+
+    let extrasHtml = ''
+    if (it.extras && it.extras.length > 0) {
+      extrasHtml = it.extras.map((ex) => {
+        const exName = ex.nameSnapshot || ex.extra?.name || ex.name || 'Adicional'
+        const exQty = ex.quantity || 1
+        return `<div class="text-slate-400 text-[11px] ml-3 font-medium">+ ${exQty}x ${escapeHtml(exName)}</div>`
+      }).join('')
+    }
+
+    let complementsHtml = ''
+    if (it.complements && it.complements.length > 0) {
+      complementsHtml = `<div class="text-teal-400 text-[11px] ml-3 font-medium">🧩 ${it.complements.map((c) => escapeHtml(c.complement?.name || c.name || '')).join(', ')}</div>`
+    }
+
+    let itemObsHtml = ''
+    if (it.observations) {
+      itemObsHtml = `<div class="text-slate-400 text-[10px] ml-3 italic">${escapeHtml(it.observations)}</div>`
+    }
+
+    itemsHtml += `
+      <div class="text-xs">
+        <div class="flex justify-between items-baseline gap-2">
+          <span class="font-bold text-slate-100">${itQty}x ${escapeHtml(pName)}</span>
+          <span class="text-slate-300 font-mono font-semibold whitespace-nowrap">R$ ${itTotalPrice.toFixed(2).replace('.', ',')}</span>
+        </div>
+        ${flavorsHtml}
+        ${extrasHtml}
+        ${complementsHtml}
+        ${itemObsHtml}
+      </div>
+    `
+  })
+
+  // Financeiro
+  const subtotal = Number(order.subtotal || itemsTotal || 0)
+  const deliveryFee = Number(order.deliveryFee || 0)
+  const total = Number(order.total || (subtotal + deliveryFee) || 0)
+
+  // Troco
+  let changeInfoHtml = ''
+  if (order.paymentMethod === 'dinheiro' && order.changeFor && Number(order.changeFor) > total) {
+    const troco = Number(order.changeFor) - total
+    changeInfoHtml = `
+      <div class="bg-amber-500/10 border border-amber-500/20 text-amber-300 px-2.5 py-1.5 rounded-lg text-xs flex justify-between items-center font-bold">
+        <span>Troco p/ R$ ${Number(order.changeFor).toFixed(2).replace('.', ',')}</span>
+        <span class="text-amber-200 font-mono">→ Dar R$ ${troco.toFixed(2).replace('.', ',')} de troco</span>
+      </div>
+    `
+  }
+
+  // Temporizadores
+  const stageTimer = getStageTimer(order)
+  const createdAtFormatted = order.createdAt ? formatDate(order.createdAt) : ''
+  const stageChips = getStageChips(order)
+
+  // Regras de botões de status estritas por tipo de pedido:
+  // 1. Delivery: em_preparo -> vai exclusivamente para ROTA (NUNCA Balcão). Em rota -> Concluir e Entregar
+  // 2. Retirada: em_preparo -> vai exclusivamente para Balcão (NUNCA Rota). Balcão -> Concluir e Entregar
+  // 3. Pedido Rápido & Comanda: em_preparo -> vai DIRETO para Entregue (sem rota nem balcão)
+  let advanceBtnHtml = ''
+  if (order.status === 'novo') {
+    advanceBtnHtml = `
+      <button class="px-3 py-1.5 rounded-lg bg-amber-500/20 text-amber-300 hover:bg-amber-500/30 font-extrabold btn-order-advance flex items-center gap-1 text-xs" data-next="em_preparo">
+        ▶️ Iniciar Preparo
+      </button>
+    `
+  } else if (order.status === 'em_preparo') {
+    if (order.type === 'delivery') {
+      advanceBtnHtml = `
+        <button class="px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white font-extrabold btn-order-advance flex items-center gap-1 text-xs shadow-sm" data-next="em_rota">
+          🛵 Despachar p/ Rota
+        </button>
+      `
+    } else if (order.type === 'retirada') {
+      advanceBtnHtml = `
+        <button class="px-3 py-1.5 rounded-lg bg-orange-600 hover:bg-orange-500 text-white font-extrabold btn-order-advance flex items-center gap-1 text-xs shadow-sm" data-next="pronto_retirada">
+          📦 Pronto p/ Retirada
+        </button>
+      `
+    } else {
+      // Pedido rápido / comanda / local -> direto entregue
+      advanceBtnHtml = `
+        <button class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold btn-order-advance flex items-center gap-1 text-xs shadow-sm" data-next="entregue">
+          ✅ Concluir e Entregar
+        </button>
+      `
+    }
+  } else if (order.status === 'pronto_retirada' || order.status === 'em_rota') {
+    advanceBtnHtml = `
+      <button class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold btn-order-advance flex items-center gap-1 text-xs shadow-sm" data-next="entregue">
+        ✅ Concluir e Entregar
+      </button>
+    `
+  }
+
+  el.innerHTML = `
+    <!-- Top Header: ID e Badges -->
+    <div class="flex items-center justify-between pb-2 border-b border-slate-800/80">
+      <span class="font-black text-white text-base font-mono">${orderNum}</span>
+      <div class="flex items-center gap-1 flex-wrap justify-end">
+        ${payBadgeHtml}
+        ${typeBadgeHtml}
+      </div>
+    </div>
+
+    <!-- Troco se aplicável -->
+    ${changeInfoHtml}
+
+    <!-- Dados do Cliente -->
+    <div>
+      <div class="font-bold text-white text-sm">${escapeHtml(order.customerName || 'Cliente Balcão')}</div>
+      ${phoneHtml}
+      ${addressHtml}
+      ${obsHtml}
+    </div>
+
+    <!-- Lista de Itens -->
+    <div class="space-y-1.5 pt-2 border-t border-slate-800/80">
+      ${itemsHtml}
+    </div>
+
+    <!-- Financeiro -->
+    <div class="pt-2 border-t border-slate-800/80 text-xs space-y-1">
+      <div class="flex justify-between text-slate-400">
+        <span>Subtotal</span>
+        <span class="font-mono font-medium">R$ ${subtotal.toFixed(2).replace('.', ',')}</span>
+      </div>
+      ${deliveryFee > 0 ? `
+      <div class="flex justify-between text-slate-400">
+        <span>Entrega</span>
+        <span class="font-mono font-medium">R$ ${deliveryFee.toFixed(2).replace('.', ',')}</span>
+      </div>
+      ` : ''}
+      <div class="flex justify-between font-extrabold text-white text-sm pt-0.5">
+        <span>Total</span>
+        <span class="font-mono text-emerald-400 font-black text-base">R$ ${total.toFixed(2).replace('.', ',')}</span>
+      </div>
+    </div>
+
+    <!-- Temporizadores e Data de Criação -->
+    <div class="pt-1.5 border-t border-slate-800/60 text-[11px] text-slate-400 space-y-0.5">
+      <div class="flex items-center gap-1 text-slate-300 font-medium">
+        <span>⏱️</span>
+        <span>${escapeHtml(stageTimer)}</span>
+      </div>
+      <div>Criado ${createdAtFormatted}</div>
+      ${stageChips.length > 0 ? `
+        <div class="flex flex-wrap gap-1 mt-1">
+          ${stageChips.map(c => `<span class="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-800 text-[10px] text-slate-400 font-mono">${escapeHtml(c.label)}: ${escapeHtml(c.value)}</span>`).join('')}
+        </div>
+      ` : ''}
+    </div>
+
+    <!-- Ações: Imprimir & Mudar Status -->
+    <div class="flex items-center justify-between pt-2 border-t border-slate-800/80 gap-2">
+      <button class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold btn-reprint-order flex items-center gap-1 text-xs transition-colors">
+        🖨️ Imprimir
+      </button>
+      <div class="flex items-center gap-1.5">
+        ${advanceBtnHtml}
+      </div>
+    </div>
+  `
+
+  // Botão Reimprimir
+  el.querySelector('.btn-reprint-order')?.addEventListener('click', async () => {
+    if (window.api && window.api.reprintReceipt) {
+      await window.api.reprintReceipt(order)
+      alert('Cupom enviado à impressora!')
+    }
+  })
+
+  // Botões Avançar Status
+  el.querySelectorAll('.btn-order-advance').forEach((btn) => {
+    btn.addEventListener('click', async (e) => {
+      const targetBtn = e.target.closest('.btn-order-advance')
+      const nextSt = targetBtn?.getAttribute('data-next')
+      const targetId = order.id || order.localId
+      if (nextSt && targetId && window.api && window.api.updateOrderStatus) {
+        await window.api.updateOrderStatus(targetId, nextSt)
+        await loadLiveOrders()
+      }
+    })
+  })
+
+  return el
+}
+
+
+// ==========================================
+// PEDIDO RÁPIDO (BALCÃO EXPRESS NO ELECTRON)
+// ==========================================
+let quickAccordionOpenMap = {}
+
+function initQuickOrder() {
+  const btnSubmit = document.getElementById('btnSubmitQuickOrder')
+  const searchInput = document.getElementById('quickSearchInput')
+  const btnClearSearch = document.getElementById('btnClearQuickSearch')
+  const btnClear = document.getElementById('btnQuickClearCart')
+  const inputChangeFor = document.getElementById('quickChangeFor')
+
+  searchInput?.addEventListener('input', () => {
+    const hasText = !!searchInput.value.trim()
+    if (btnClearSearch) btnClearSearch.classList.toggle('hidden', !hasText)
+    renderQuickCatalog()
+  })
+
+  btnClearSearch?.addEventListener('click', () => {
+    if (searchInput) searchInput.value = ''
+    btnClearSearch.classList.add('hidden')
+    renderQuickCatalog()
+  })
+
+  inputChangeFor?.addEventListener('input', updateQuickChangeReturn)
+
+  btnClear?.addEventListener('click', () => {
+    quickCart = []
+    renderQuickCart()
+  })
+
+  // Formas de pagamento
+  document.querySelectorAll('.quick-payment-btn').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      document.querySelectorAll('.quick-payment-btn').forEach((b) => b.classList.remove('active', 'border-indigo-500', 'bg-indigo-600/20', 'text-indigo-400'))
+      btn.classList.add('active', 'border-indigo-500', 'bg-indigo-600/20', 'text-indigo-400')
+      quickPaymentMethod = btn.getAttribute('data-pay')
+
+      const changeBox = document.getElementById('quickChangeForBox')
+      if (changeBox) {
+        changeBox.style.display = quickPaymentMethod === 'dinheiro' ? 'block' : 'none'
+      }
+      updateQuickChangeReturn()
+    })
+  })
+
+  btnSubmit?.addEventListener('click', submitQuickOrderAction)
+}
+
+function updateQuickChangeReturn() {
+  const total = quickCart.reduce((s, c) => s + c.unitPrice * c.quantity, 0)
+  const inputChangeFor = document.getElementById('quickChangeFor')
+  const returnBox = document.getElementById('quickChangeReturnBox')
+  const returnVal = document.getElementById('quickChangeReturnVal')
+
+  if (!inputChangeFor || !returnBox || !returnVal) return
+
+  const changeVal = parseFloat(inputChangeFor.value || '0')
+  if (quickPaymentMethod === 'dinheiro' && changeVal > total) {
+    returnBox.classList.remove('hidden')
+    returnVal.textContent = `R$ ${(changeVal - total).toFixed(2)}`
+  } else {
+    returnBox.classList.add('hidden')
+  }
+}
+
+function getCategoryEmoji(name = '') {
+  const n = (name || '').toLowerCase()
+  if (n.includes('hamb')) return '🍔'
+  if (n.includes('pizz')) return '🍕'
+  if (n.includes('doce') || n.includes('sobrem')) return '🍰'
+  if (n.includes('bebid') || n.includes('refrig') || n.includes('suco')) return '🥤'
+  if (n.includes('lanch')) return '🥪'
+  if (n.includes('pastel') || n.includes('salgad')) return '🥟'
+  if (n.includes('acai') || n.includes('açaí')) return '🍧'
+  return '🍽️'
+}
+
+function resolveProductImageUrl(imgPath) {
+  if (!imgPath) return null
+  if (imgPath.startsWith('http://') || imgPath.startsWith('https://') || imgPath.startsWith('data:')) {
+    return imgPath
+  }
+  const rootUrl = (appConfig.serverUrl || '').replace(/\/api\/print.*$/i, '').replace(/\/+$/, '')
+  if (!rootUrl) return imgPath
+  const cleanPath = imgPath.startsWith('/') ? imgPath : '/' + imgPath
+  return `${rootUrl}${cleanPath}`
+}
+
+function renderQuickCatalog() {
+  const container = document.getElementById('quickAccordionContainer')
+  const searchInput = document.getElementById('quickSearchInput')
+  const feedback = document.getElementById('quickSearchFeedback')
+  if (!container) return
+
+  const query = (searchInput?.value || '').toLowerCase().trim()
+  const isSearching = query.length > 0
+
+  if (feedback) {
+    if (isSearching) {
+      feedback.classList.remove('hidden')
+      feedback.textContent = `Resultados para: "${query}"`
+    } else {
+      feedback.classList.add('hidden')
+    }
+  }
+
+  container.innerHTML = ''
+
+  if (availableCategories.length === 0 && availableProducts.length === 0) {
+    container.innerHTML = '<div class="text-center py-10 text-xs text-slate-500">Nenhum produto carregado. Verifique a conexão com o servidor.</div>'
+    return
+  }
+
+  let totalRenderedCats = 0
+
+  availableCategories.forEach((cat) => {
+    const catProducts = availableProducts.filter((p) => {
+      if (p.categoryId !== cat.id) return false
+      if (isSearching) {
+        const nameMatch = (p.name || '').toLowerCase().includes(query)
+        const descMatch = (p.description || '').toLowerCase().includes(query)
+        return nameMatch || descMatch
+      }
+      return true
+    })
+
+    if (isSearching && catProducts.length === 0) return
+
+    totalRenderedCats++
+    const isOpen = isSearching ? catProducts.length > 0 : !!quickAccordionOpenMap[cat.id]
+    const emoji = getCategoryEmoji(cat.name)
+
+    const card = document.createElement('div')
+    card.className = 'bg-slate-950 rounded-xl border border-slate-800/80 overflow-hidden transition'
+
+    let productsHtml = ''
+    if (catProducts.length === 0) {
+      productsHtml = '<div class="text-center py-4 text-xs text-slate-500">Nenhum produto nesta categoria</div>'
+    } else {
+      catProducts.forEach((p) => {
+        const inCartCount = quickCart.filter((c) => c.productId === p.id).reduce((s, c) => s + c.quantity, 0)
+        const resolvedImg = resolveProductImageUrl(p.image)
+        const imgTag = resolvedImg
+          ? `<img src="${escapeHtml(resolvedImg)}" class="w-12 h-12 rounded-lg object-cover bg-slate-900 flex-shrink-0" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
+             <div class="w-12 h-12 rounded-lg bg-slate-900 flex items-center justify-center text-lg flex-shrink-0" style="display:none;">${emoji}</div>`
+          : `<div class="w-12 h-12 rounded-lg bg-slate-900 flex items-center justify-center text-lg flex-shrink-0">${emoji}</div>`
+
+        productsHtml += `
+          <div class="bg-slate-900/80 p-2.5 rounded-xl border border-slate-800/80 hover:border-indigo-500/50 flex items-center justify-between cursor-pointer transition relative group" data-prod-id="${p.id}">
+            <div class="flex items-center gap-2.5 min-w-0 flex-1 pr-2">
+              ${imgTag}
+              <div class="min-w-0 flex-1">
+                <div class="font-bold text-xs text-white truncate group-hover:text-indigo-400 transition">${escapeHtml(p.name)}</div>
+                ${p.description ? `<div class="text-[10px] text-slate-400 truncate mt-0.5">${escapeHtml(p.description)}</div>` : ''}
+                <div class="font-mono font-bold text-xs text-emerald-400 mt-1">R$ ${Number(p.price).toFixed(2)}</div>
+              </div>
+            </div>
+            <button class="w-7 h-7 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-bold flex items-center justify-center text-sm flex-shrink-0">
+              +
+            </button>
+            ${inCartCount > 0 ? `<span class="absolute top-1 right-1 px-1.5 py-0.2 rounded-full text-[9px] font-extrabold bg-indigo-600 text-white">${inCartCount}</span>` : ''}
+          </div>
+        `
+      })
+    }
+
+    card.innerHTML = `
+      <button type="button" class="w-full p-2.5 px-3 flex items-center justify-between hover:bg-slate-900/60 transition text-left cursor-pointer accordion-cat-header">
+        <div class="flex items-center gap-2">
+          <div class="w-6 h-6 rounded-lg bg-slate-900 flex items-center justify-center text-xs flex-shrink-0">${emoji}</div>
+          <div>
+            <h3 class="font-bold text-xs text-white leading-tight">${escapeHtml(cat.name)}</h3>
+            <span class="text-[10px] text-slate-400 font-medium">${catProducts.length} ${catProducts.length === 1 ? 'produto' : 'produtos'}</span>
+          </div>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <span class="text-[10px] px-2 py-0.5 rounded-full bg-slate-900 text-slate-300 font-bold border border-slate-800">${catProducts.length}</span>
+          <span class="text-[10px] text-slate-400 transition transform ${isOpen ? 'rotate-180' : ''}">▼</span>
+        </div>
+      </button>
+
+      <div class="p-2.5 pt-0 border-t border-slate-900 ${isOpen ? 'block' : 'hidden'}">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2">
+          ${productsHtml}
+        </div>
+      </div>
+    `
+
+    // Header click
+    card.querySelector('.accordion-cat-header').onclick = () => {
+      quickAccordionOpenMap[cat.id] = !quickAccordionOpenMap[cat.id]
+      renderQuickCatalog()
+    }
+
+    // Product click
+    card.querySelectorAll('[data-prod-id]').forEach((pEl) => {
+      const pId = pEl.getAttribute('data-prod-id')
+      const prod = availableProducts.find((p) => p.id === pId)
+      if (prod) {
+        pEl.onclick = () => addProductToQuickCart(prod)
+      }
+    })
+
+    container.appendChild(card)
+  })
+
+  if (totalRenderedCats === 0 && isSearching) {
+    container.innerHTML = '<div class="text-center py-10 text-xs text-slate-500">Nenhum produto corresponde à busca.</div>'
+  }
+}
+
+function addProductToQuickCart(p) {
+  const existing = quickCart.find((c) => c.productId === p.id)
+  if (existing) {
+    existing.quantity++
+  } else {
+    quickCart.push({
+      productId: p.id,
+      name: p.name,
+      categoryId: p.categoryId,
+      unitPrice: Number(p.price),
+      quantity: 1,
+    })
+  }
+  renderQuickCart()
+  renderQuickCatalog()
+}
+
+function renderQuickCart() {
+  const list = document.getElementById('quickCartList')
+  const countBadge = document.getElementById('quickCartCount')
+  const totalVal = document.getElementById('quickTotalValue')
+  if (!list || !countBadge || !totalVal) return
+
+  const count = quickCart.reduce((s, c) => s + c.quantity, 0)
+  const total = quickCart.reduce((s, c) => s + c.unitPrice * c.quantity, 0)
+
+  countBadge.textContent = count
+  totalVal.textContent = `R$ ${total.toFixed(2)}`
+
+  updateQuickChangeReturn()
+
+  if (quickCart.length === 0) {
+    list.innerHTML = '<div class="text-center py-8 text-xs text-slate-500">Nenhum produto adicionado</div>'
+    return
+  }
+
+  list.innerHTML = ''
+  quickCart.forEach((item, index) => {
+    const row = document.createElement('div')
+    row.className = 'flex items-center justify-between bg-slate-950 p-2.5 rounded-lg border border-slate-800/80 text-xs'
+    row.innerHTML = `
+      <div class="flex-1 truncate pr-2">
+        <div class="font-bold text-white truncate">${escapeHtml(item.name)}</div>
+        <div class="text-slate-400 text-[11px]">R$ ${(item.unitPrice * item.quantity).toFixed(2)}</div>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <button class="w-6 h-6 rounded bg-slate-800 text-slate-200 font-bold hover:bg-slate-700" onclick="changeQuickQty(${index}, -1)">-</button>
+        <span class="w-5 text-center font-bold text-white">${item.quantity}</span>
+        <button class="w-6 h-6 rounded bg-slate-800 text-slate-200 font-bold hover:bg-slate-700" onclick="changeQuickQty(${index}, 1)">+</button>
+        <button class="text-red-400 hover:text-red-300 ml-1" onclick="removeQuickItem(${index})">🗑️</button>
+      </div>
+    `
+    list.appendChild(row)
+  })
+}
+
+window.changeQuickQty = function (idx, delta) {
+  quickCart[idx].quantity += delta
+  if (quickCart[idx].quantity <= 0) {
+    quickCart.splice(idx, 1)
+  }
+  renderQuickCart()
+  renderQuickCatalog()
+}
+
+window.removeQuickItem = function (idx) {
+  quickCart.splice(idx, 1)
+  renderQuickCart()
+  renderQuickCatalog()
+}
+
+async function submitQuickOrderAction() {
+  if (quickCart.length === 0) {
+    alert('Adicione produtos ao pedido rápido.')
+    return
+  }
+
+  const customerName = (document.getElementById('quickCustomerName')?.value || '').trim() || 'Balcão'
+  const autoPrint = document.getElementById('quickAutoPrint')?.checked ?? true
+  const observations = (document.getElementById('quickObs')?.value || '').trim()
+  const changeForInput = document.getElementById('quickChangeFor')
+  const total = quickCart.reduce((s, c) => s + c.unitPrice * c.quantity, 0)
+  const changeFor = quickPaymentMethod === 'dinheiro' && changeForInput?.value ? parseFloat(changeForInput.value) : null
+
+  const orderData = {
+    customerName,
+    paymentMethod: quickPaymentMethod,
+    changeFor: changeFor && changeFor > total ? changeFor : null,
+    observations: observations || 'Pedido Rápido (Balcão)',
+    autoPrint,
+    items: quickCart.map((it) => ({
+      productId: it.productId,
+      name: it.name,
+      categoryId: it.categoryId,
+      unitPrice: it.unitPrice,
+      quantity: it.quantity,
+    })),
+  }
+
+  const btn = document.getElementById('btnSubmitQuickOrder')
+  btn.disabled = true
+  btn.innerHTML = '⏳ Lançando e Imprimindo...'
+
+  try {
+    const res = await window.api.submitQuickOrder(orderData)
+    if (res.ok) {
+      alert('⚡ Pedido Rápido lançado e impresso com sucesso!')
+      quickCart = []
+      const nameInput = document.getElementById('quickCustomerName')
+      if (nameInput) nameInput.value = ''
+      const obsInput = document.getElementById('quickObs')
+      if (obsInput) obsInput.value = ''
+      if (changeForInput) changeForInput.value = ''
+      renderQuickCart()
+      renderQuickCatalog()
+      await loadLiveOrders()
+    } else {
+      alert(`Erro ao lançar pedido: ${res.error || 'Falha ao processar'}`)
+    }
+  } catch (e) {
+    alert(`Erro ao lançar pedido: ${e.message}`)
+  } finally {
+    btn.disabled = false
+    btn.innerHTML = '⚡ Finalizar Pedido Rápido'
+  }
+}
+
+// ==========================================
+// EVENTOS EM TEMPO REAL VIA IPC
+// ==========================================
+function setupRealtimeListeners() {
+  if (!window.api) return
+
+  // Status da Nuvem VPS
+  window.api.onVpsStatusChanged((data) => {
+    const badge = document.getElementById('vpsStatusBadge')
+    const text = document.getElementById('vpsStatusText')
+
+    if (data.online) {
+      badge.className = 'flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
+      badge.querySelector('span').className = 'w-2 h-2 rounded-full bg-emerald-400'
+      text.textContent = 'Nuvem Conectada'
+    } else {
+      badge.className = 'flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium bg-amber-500/10 text-amber-400 border border-amber-500/20'
+      badge.querySelector('span').className = 'w-2 h-2 rounded-full bg-amber-400'
+      text.textContent = 'Modo Local (Offline)'
+    }
+
+    updateQueueBadge(data.queueCount || 0)
+  })
+
+  // Novo Log de Impressão
+  window.api.onPrintLogAdded((entry) => {
+    printLogs.unshift(entry)
+    if (printLogs.length > 150) printLogs.pop()
+    renderLogsTable()
+  })
+
+  // Catálogo Atualizado
+  window.api.onCatalogUpdated((data) => {
+    if (data.categories) availableCategories = data.categories
+    if (data.products) availableProducts = data.products
+    renderCards()
+    renderQuickCatalog()
+  })
+
+  // Fila esvaziada
+  window.api.onQueueFlushed(() => {
+    updateQueueBadge(0)
+  })
+
+  // Pedido Local Criado
+  window.api.onLocalOrderCreated?.(() => {
+    loadLiveOrders()
+  })
+
+  // Pedido Atualizado em Tempo Real (SSE ou Nuvem)
+  window.api.onLiveOrdersUpdated?.(() => {
+    loadLiveOrders()
+  })
+
+  // Adaptador Local Atualizado
+  window.api.onLocalInfoUpdated?.((info) => {
+    updateLocalInfoUI(info)
+  })
+
+  // Comandas Atualizadas em Tempo Real
+  window.api.onComandasUpdated?.(() => {
+    loadComandas()
+  })
+}
+
+function setupEventListeners() {
+  document.getElementById('btnRefreshPrinters')?.addEventListener('click', async () => {
+    await loadPrinters()
+    renderCards()
+    alert('Lista de impressoras atualizada!')
+  })
+
+  document.getElementById('btnAddCard')?.addEventListener('click', addNewCard)
+  document.getElementById('btnRefreshLiveOrders')?.addEventListener('click', loadLiveOrders)
+
+  document.getElementById('btnSaveConfig')?.addEventListener('click', async () => {
+    const serverUrl = document.getElementById('inputServerUrl').value.trim()
+    const apiPassword = document.getElementById('inputApiPassword').value.trim()
+    const localPort = parseInt(document.getElementById('inputLocalPort').value) || 3333
+
+    await window.api.saveConfig({ serverUrl, apiPassword, localServerPort: localPort })
+    alert('Configurações salvas!')
+  })
+
+  document.getElementById('btnTestConn')?.addEventListener('click', async () => {
+    const url = document.getElementById('inputServerUrl').value.trim()
+    const pwd = document.getElementById('inputApiPassword').value.trim()
+    const resBox = document.getElementById('testConnResult')
+
+    resBox.className = 'p-3 rounded-xl text-xs bg-slate-950 border border-slate-800'
+    resBox.textContent = 'Testando conexão com a VPS...'
+    resBox.classList.remove('hidden')
+
+    const res = await window.api.testConnection(url, pwd)
+    if (res.ok) {
+      resBox.className = 'p-3 rounded-xl text-xs bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
+      resBox.textContent = `✓ Conexão OK! Loja: ${res.storeName} (${res.categories.length} categorias carregadas)`
+    } else {
+      resBox.className = 'p-3 rounded-xl text-xs bg-red-500/10 text-red-400 border border-red-500/20'
+      resBox.textContent = `✗ Falha: ${res.error}`
+    }
+  })
+
+  document.getElementById('btnSyncNow')?.addEventListener('click', async () => {
+    const btn = document.getElementById('btnSyncNow')
+    btn.textContent = '⏳ Sincronizando...'
+    const res = await window.api.syncNow()
+    if (res.ok) {
+      updateQueueBadge(res.queueCount || 0)
+    }
+    btn.textContent = '🔄 Sincronizar'
+  })
+
+  document.getElementById('btnCopyLocalUrl')?.addEventListener('click', () => {
+    const text = document.getElementById('localUrlText').textContent
+    navigator.clipboard.writeText(text)
+    alert('URL copiada!')
+  })
+
+  document.getElementById('btnOpenLocalQr')?.addEventListener('click', () => {
+    document.querySelector('.nav-tab[data-tab="tab-local"]')?.click()
+  })
+
+  document.getElementById('btnClearLogs')?.addEventListener('click', async () => {
+    await window.api.clearLogs()
+    printLogs = []
+    renderLogsTable()
+  })
+}
+
+// ==========================================
+// HELPERS
+// ==========================================
+function updateQueueBadge(count) {
+  const badge = document.getElementById('queueBadge')
+  const indicator = document.getElementById('queueCountIndicator')
+  const emptyState = document.getElementById('queueEmptyState')
+
+  if (badge) badge.textContent = `${count} na fila`
+  if (indicator) indicator.textContent = `${count} pendentes`
+
+  if (count > 0) {
+    if (badge) badge.className = 'badge-amber'
+    if (emptyState) emptyState.classList.add('hidden')
+  } else {
+    if (badge) badge.className = 'badge'
+    if (emptyState) emptyState.classList.remove('hidden')
+  }
+}
+
+function renderLogsTable() {
+  const tbody = document.getElementById('logsTableBody')
+  if (!tbody) return
+  tbody.innerHTML = ''
+
+  if (printLogs.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="6" class="py-6 text-center text-slate-500">Nenhuma impressão registrada nesta sessão.</td></tr>`
+    return
+  }
+
+  printLogs.forEach((log) => {
+    const tr = document.createElement('tr')
+    tr.className = 'hover:bg-slate-800/40'
+
+    const time = new Date(log.timestamp).toLocaleTimeString('pt-BR')
+    const statusHtml =
+      log.status === 'success'
+        ? `<span class="text-emerald-400 font-bold">✓ Impresso</span>`
+        : `<span class="text-red-400 font-bold" title="${escapeHtml(log.error || '')}">✗ Falha</span>`
+
+    tr.innerHTML = `
+      <td class="py-2.5 px-4 text-slate-400">${time}</td>
+      <td class="py-2.5 px-4 font-bold text-white">#${log.orderNumber || '00'}</td>
+      <td class="py-2.5 px-4 text-indigo-300 font-semibold">${escapeHtml(log.cardTitle || '-')}</td>
+      <td class="py-2.5 px-4 text-slate-300">${escapeHtml(log.printerName || '-')}</td>
+      <td class="py-2.5 px-4 text-slate-400">${log.itemsCount} itens</td>
+      <td class="py-2.5 px-4">${statusHtml}</td>
+    `
+    tbody.appendChild(tr)
+  })
+}
+
+function escapeHtml(str) {
+  if (!str) return ''
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;')
+}
+
+// ==========================================
+// GESTÃO DE MESAS E COMANDAS
+// ==========================================
+let comandasData = []
+let comandaFilter = 'todas'
+let comandaSearchTerm = ''
+
+async function loadComandas() {
+  if (!window.api?.getComandas) return
+  try {
+    const res = await window.api.getComandas()
+    if (res && res.ok && Array.isArray(res.comandas)) {
+      comandasData = res.comandas
+      renderComandasStats()
+      renderComandasGrid()
+
+      // Se estiver na tela dedicada de uma comanda, atualiza o conteúdo
+      if (selectedDedicatedComandaId) {
+        const refreshed = comandasData.find((c) => c.id === selectedDedicatedComandaId)
+        if (refreshed) {
+          renderComandaDedicatedView(refreshed)
+        }
+      }
+    }
+  } catch (err) {
+    console.warn('Erro ao carregar comandas:', err.message)
+  }
+}
+
+function renderComandasStats() {
+  const total = comandasData.length
+  const ocupadas = comandasData.filter((c) => c.status === 'ocupada')
+  const livres = comandasData.filter((c) => c.status === 'livre')
+  const totalConsumo = ocupadas.reduce((sum, c) => {
+    const comandaTotal = (c.orders || []).reduce((s, o) => s + Number(o.total || 0), 0)
+    return sum + comandaTotal
+  }, 0)
+
+  const statTotal = document.getElementById('statTotalMesas')
+  const statOcupadas = document.getElementById('statOcupadasMesas')
+  const statLivres = document.getElementById('statLivresMesas')
+  const statConsumo = document.getElementById('statTotalConsumo')
+  const badge = document.getElementById('comandasActiveBadge')
+
+  if (statTotal) statTotal.textContent = total
+  if (statOcupadas) statOcupadas.textContent = ocupadas.length
+  if (statLivres) statLivres.textContent = livres.length
+  if (statConsumo) statConsumo.textContent = `R$ ${totalConsumo.toFixed(2).replace('.', ',')}`
+  if (badge) badge.textContent = ocupadas.length
+}
+
+function renderComandasGrid() {
+  const grid = document.getElementById('comandasGrid')
+  if (!grid) return
+
+  let filtered = [...comandasData]
+
+  if (comandaFilter === 'ocupada') {
+    filtered = filtered.filter((c) => c.status === 'ocupada')
+  } else if (comandaFilter === 'livre') {
+    filtered = filtered.filter((c) => c.status === 'livre')
+  }
+
+  if (comandaSearchTerm.trim()) {
+    const term = comandaSearchTerm.trim().toLowerCase()
+    filtered = filtered.filter(
+      (c) =>
+        String(c.number).includes(term) ||
+        (c.responsibleName && c.responsibleName.toLowerCase().includes(term))
+    )
+  }
+
+  if (filtered.length === 0) {
+    grid.innerHTML = `
+      <div class="col-span-full text-center py-12 text-slate-500 text-xs border border-dashed border-slate-800 rounded-2xl">
+        Nenhuma mesa encontrada com os filtros selecionados
+      </div>
+    `
+    return
+  }
+
+  grid.innerHTML = filtered
+    .map((c) => {
+      const isOcupada = c.status === 'ocupada'
+      const activeOrders = c.orders || []
+      const comandaTotal = activeOrders.reduce((s, o) => s + Number(o.total || 0), 0)
+      const totalItemsCount = activeOrders.reduce(
+        (cnt, o) => cnt + (o.items || []).reduce((ic, it) => ic + Number(it.quantity || 1), 0),
+        0
+      )
+
+      return `
+        <div class="bg-slate-900/90 rounded-2xl border ${
+          isOcupada ? 'border-orange-500/40 shadow-lg shadow-orange-950/20' : 'border-slate-800 opacity-80 hover:opacity-100'
+        } p-4 flex flex-col justify-between transition-all hover:scale-[1.02] cursor-pointer" onclick="handleComandaCardClick('${c.id}')">
+          <div>
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-base font-black text-white font-mono flex items-center gap-1.5">
+                🍽️ Mesa #${c.number}
+              </span>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
+                isOcupada ? 'bg-orange-500/20 text-orange-400 border border-orange-500/30' : 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
+              }">
+                ${isOcupada ? 'Ocupada' : 'Livre'}
+              </span>
+            </div>
+
+            <div class="text-xs text-slate-400 truncate mb-3" title="${escapeHtml(c.responsibleName || 'Sem responsável')}">
+              👤 ${escapeHtml(c.responsibleName || (isOcupada ? 'Mesa Ocupada' : 'Disponível'))}
+            </div>
+
+            ${
+              isOcupada
+                ? `
+              <div class="bg-slate-950/70 rounded-xl p-2.5 border border-slate-800/80 mb-3">
+                <div class="text-[10px] text-slate-500 font-medium">Consumo acumulado:</div>
+                <div class="text-lg font-black text-emerald-400 font-mono">
+                  R$ ${comandaTotal.toFixed(2).replace('.', ',')}
+                </div>
+                <div class="text-[10px] text-slate-400 mt-0.5">${totalItemsCount} iten(s) em ${activeOrders.length} pedido(s)</div>
+              </div>
+            `
+                : `
+              <div class="bg-slate-950/30 rounded-xl p-4 border border-dashed border-slate-800/60 mb-3 text-center text-slate-600 text-[11px]">
+                Mesa livre
+              </div>
+            `
+            }
+          </div>
+
+          ${
+            isOcupada
+              ? `
+            <div class="grid grid-cols-2 gap-1.5 pt-1 border-t border-slate-800/60" onclick="event.stopPropagation()">
+              <button onclick="handlePrintComandaBill('${c.id}')" class="btn-secondary py-2 px-2 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 hover:bg-slate-800" title="Imprimir pré-conta térmica para o cliente">
+                🖨️ Conta
+              </button>
+              <button onclick="openComandaCheckout('${c.id}')" class="btn-primary py-2 px-2 rounded-lg text-[11px] font-bold bg-emerald-600 hover:bg-emerald-500 flex items-center justify-center gap-1" title="Fechar comanda e realizar checkout">
+                💳 Fechar
+              </button>
+            </div>
+          `
+              : ''
+          }
+        </div>
+      `
+    })
+    .join('')
+}
+
+// ==========================================
+// CONTROLE DE DELIVERY (ABERTO / FECHADO)
+// ==========================================
+let isDeliveryOpen = true
+
+async function loadDeliveryStatus() {
+  try {
+    if (!window.api?.getDeliveryStatus) return
+    const res = await window.api.getDeliveryStatus()
+    if (res && res.ok) {
+      updateDeliveryUI(res.enabled)
+    }
+  } catch (err) {
+    console.warn('Erro ao carregar status do delivery:', err)
+  }
+}
+
+function updateDeliveryUI(enabled) {
+  isDeliveryOpen = Boolean(enabled)
+  const btn = document.getElementById('btnToggleDelivery')
+  const dot = document.getElementById('dotToggleDelivery')
+  const txt = document.getElementById('txtToggleDelivery')
+  if (!btn || !txt) return
+
+  if (isDeliveryOpen) {
+    btn.className = 'px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all shadow-md bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/30'
+    if (dot) dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse'
+    txt.textContent = '🟢 Delivery Aberto'
+  } else {
+    btn.className = 'px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all shadow-md bg-red-500/20 text-red-400 border border-red-500/30 hover:bg-red-500/30'
+    if (dot) dot.className = 'w-2.5 h-2.5 rounded-full bg-red-400'
+    txt.textContent = '🔴 Delivery Fechado'
+  }
+}
+
+function openCloseDeliveryModal() {
+  const modal = document.getElementById('modalCloseDelivery')
+  if (modal) modal.classList.remove('hidden')
+}
+
+function closeCloseDeliveryModal() {
+  const modal = document.getElementById('modalCloseDelivery')
+  if (modal) modal.classList.add('hidden')
+}
+
+async function confirmCloseDeliveryFromModal() {
+  const btn = document.getElementById('btnConfirmCloseDelivery')
+  if (btn) {
+    btn.disabled = true
+    btn.textContent = 'Fechando...'
+  }
+  try {
+    const res = await window.api.setDeliveryStatus(false)
+    if (res && res.ok) {
+      updateDeliveryUI(false)
+      closeCloseDeliveryModal()
+      await loadLiveOrders()
+    } else {
+      alert(`⚠️ Erro ao fechar delivery: ${res?.error || 'Falha no servidor'}`)
+    }
+  } catch (err) {
+    alert('Erro: ' + err.message)
+  } finally {
+    if (btn) {
+      btn.disabled = false
+      btn.textContent = 'Confirmar Fechamento'
+    }
+  }
+}
+
+async function handleToggleDelivery() {
+  if (isDeliveryOpen) {
+    openCloseDeliveryModal()
+  } else {
+    const btn = document.getElementById('btnToggleDelivery')
+    if (btn) btn.disabled = true
+    try {
+      const res = await window.api.setDeliveryStatus(true)
+      if (res && res.ok) {
+        updateDeliveryUI(true)
+        await loadLiveOrders()
+      } else {
+        alert(`⚠️ Erro ao abrir delivery: ${res?.error || 'Falha no servidor'}`)
+      }
+    } catch (err) {
+      alert('Erro: ' + err.message)
+    } finally {
+      if (btn) btn.disabled = false
+    }
+  }
+}
+
+// ==========================================
+// GESTÃO DE MESAS E COMANDAS (TELAS DEDICADAS)
+// ==========================================
+let selectedDedicatedComandaId = null
+let migratingItemId = null
+let comandaDraftCart = []
+let comandaCatalogActiveCategoryId = null
+let comandaCatalogSearchTerm = ''
+let selectedComandaForCheckout = null
+let checkoutComandaPaymentMethod = 'dinheiro'
+
+function handleComandaCardClick(comandaId) {
+  showComandaDedicatedView(comandaId)
+}
+
+function showComandasGrid() {
+  selectedDedicatedComandaId = null
+  const gridView = document.getElementById('comandasGridView')
+  const dedicatedView = document.getElementById('comandaDedicatedView')
+  const catalogView = document.getElementById('comandaCatalogView')
+
+  if (gridView) gridView.classList.remove('hidden')
+  if (dedicatedView) dedicatedView.classList.add('hidden')
+  if (catalogView) catalogView.classList.add('hidden')
+
+  renderComandasStats()
+  renderComandasGrid()
+}
+
+function showComandaDedicatedView(comandaId) {
+  selectedDedicatedComandaId = comandaId
+  const comanda = comandasData.find((c) => c.id === comandaId)
+  if (!comanda) {
+    showComandasGrid()
+    return
+  }
+
+  const gridView = document.getElementById('comandasGridView')
+  const dedicatedView = document.getElementById('comandaDedicatedView')
+  const catalogView = document.getElementById('comandaCatalogView')
+
+  if (gridView) gridView.classList.add('hidden')
+  if (catalogView) catalogView.classList.add('hidden')
+  if (dedicatedView) dedicatedView.classList.remove('hidden')
+
+  renderComandaDedicatedView(comanda)
+}
+
+function renderComandaDedicatedView(comanda) {
+  const statusBadge = document.getElementById('comandaDedicatedStatusBadge')
+  const respInput = document.getElementById('comandaDedicatedRespInput')
+  const totalEl = document.getElementById('comandaDedicatedTotal')
+  const itemsContainer = document.getElementById('comandaDedicatedItemsList')
+  const toggleActiveBtn = document.getElementById('btnDedicatedToggleActive')
+
+  const isOcupada = comanda.status === 'ocupada'
+
+  if (statusBadge) {
+    if (isOcupada) {
+      statusBadge.className = 'px-3.5 py-1 rounded-full text-xs font-black uppercase tracking-wider bg-orange-500/20 text-orange-400 border border-orange-500/30'
+      statusBadge.textContent = `COMANDA #${comanda.number} — OCUPADA`
+    } else {
+      statusBadge.className = 'px-3.5 py-1 rounded-full text-xs font-black uppercase tracking-wider bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
+      statusBadge.textContent = `COMANDA #${comanda.number} — LIVRE`
+    }
+  }
+
+  if (respInput) {
+    const isEditing = document.activeElement === respInput
+    if (!isEditing) {
+      respInput.value = comanda.responsibleName || ''
+    }
+  }
+
+  const activeOrders = comanda.orders || []
+  const comandaTotal = activeOrders.reduce((s, o) => s + Number(o.total || 0), 0)
+
+  if (totalEl) totalEl.textContent = `R$ ${comandaTotal.toFixed(2).replace('.', ',')}`
+  if (toggleActiveBtn) {
+    toggleActiveBtn.textContent = comanda.active ? 'Inativar Mesa' : 'Ativar Mesa'
+  }
+
+  if (!itemsContainer) return
+
+  if (activeOrders.length === 0) {
+    itemsContainer.innerHTML = `
+      <div class="bg-slate-900/60 rounded-2xl p-8 text-center border border-dashed border-slate-800 text-slate-500 text-xs">
+        Nenhum produto lançado nesta comanda ainda.<br>
+        <span class="text-slate-400">Clique em <b>➕ Adicionar Produtos</b> abaixo para lançar itens na mesa.</span>
+      </div>
+    `
+    return
+  }
+
+  itemsContainer.innerHTML = activeOrders
+    .map((order, oIdx) => {
+      const orderItems = order.items || []
+      const orderTime = order.createdAt ? formatDate(order.createdAt) : ''
+
+      const statusLabels = {
+        novo: 'Novo',
+        em_preparo: 'Em Preparo',
+        pronto_retirada: 'Pronto Retirada',
+        em_rota: 'Em Rota',
+        entregue: 'Entregue',
+      }
+      const stLabel = statusLabels[order.status] || order.status || 'Entregue'
+      const stBadgeColor = order.status === 'entregue'
+        ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
+        : order.status === 'em_preparo'
+        ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30'
+        : 'bg-slate-800 text-slate-300'
+
+      return `
+        <div class="bg-slate-900 rounded-2xl border border-slate-800 p-4 space-y-3 shadow-sm">
+          <div class="flex items-center justify-between text-xs font-bold text-slate-400 pb-2 border-b border-slate-800/80">
+            <span class="flex items-center gap-2">
+              <span>LANÇADO NO PEDIDO #${order.orderNumber || (oIdx + 1)}</span>
+              ${orderTime ? `<span class="text-[10px] text-slate-500">(${orderTime})</span>` : ''}
+            </span>
+            <div class="flex items-center gap-2">
+              <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase ${stBadgeColor}">
+                ${stLabel}
+              </span>
+              <span class="font-mono text-emerald-400 font-black">R$ ${Number(order.total || 0).toFixed(2).replace('.', ',')}</span>
+            </div>
+          </div>
+
+          <div class="divide-y divide-slate-800/50">
+            ${orderItems
+              .map((it) => {
+                const extrasPrice = (it.extras || []).reduce(
+                  (sum, ex) => sum + Number(ex.price || ex.extra?.price || 0) * Number(ex.quantity || 1),
+                  0
+                )
+                const itTotal = (Number(it.unitPrice || 0) + extrasPrice) * Number(it.quantity || 1)
+
+                let flavorsList = ''
+                if (it.flavors) {
+                  try {
+                    const fl = typeof it.flavors === 'string' ? JSON.parse(it.flavors) : it.flavors
+                    if (Array.isArray(fl) && fl.length > 0) {
+                      flavorsList = `<div class="text-[11px] text-purple-400 pl-4 font-medium">Sabores: ${escapeHtml(fl.join(', '))}</div>`
+                    }
+                  } catch {}
+                }
+
+                let extrasList = ''
+                if (it.extras && it.extras.length > 0) {
+                  extrasList = it.extras
+                    .map(
+                      (e) =>
+                        `<div class="text-[11px] text-slate-400 pl-4">+ ${e.quantity || 1}x ${escapeHtml(
+                          e.name || e.extra?.name || 'Adicional'
+                        )}</div>`
+                    )
+                    .join('')
+                }
+
+                let compList = ''
+                if (it.complements && it.complements.length > 0) {
+                  compList = it.complements
+                    .map((c) => `<div class="text-[11px] text-teal-400 pl-4 font-medium">🧩 ${escapeHtml(c.complement?.name || c.name || '')}</div>`)
+                    .join('')
+                }
+
+                return `
+                  <div class="py-3 flex justify-between items-start gap-4">
+                    <div class="flex-1 space-y-0.5">
+                      <div class="flex items-center gap-1.5">
+                        <span class="font-extrabold text-indigo-400 text-sm">${it.quantity}x</span>
+                        <span class="font-bold text-white text-sm">${escapeHtml(it.product?.name || it.name || 'Produto')}</span>
+                      </div>
+                      ${flavorsList}
+                      ${extrasList}
+                      ${compList}
+                      ${it.observations ? `<div class="text-xs text-slate-400 italic pl-4">Obs: ${escapeHtml(it.observations)}</div>` : ''}
+                    </div>
+
+                    <div class="flex flex-col items-end gap-2">
+                      <span class="font-extrabold text-sm text-slate-200 font-mono">R$ ${itTotal.toFixed(2).replace('.', ',')}</span>
+                      <div class="flex items-center gap-1.5">
+                        <button onclick="openMigrateItemModal('${it.id}', '${escapeHtml(it.product?.name || it.name)}')" class="p-1.5 text-slate-400 hover:text-indigo-400 bg-slate-950 hover:bg-indigo-950/40 rounded-lg transition border border-slate-800" title="Transferir este item para outra mesa">
+                          ↔️
+                        </button>
+                        <button onclick="handleDeleteComandaItem('${it.id}')" class="p-1.5 text-slate-400 hover:text-red-400 bg-slate-950 hover:bg-red-950/40 rounded-lg transition border border-slate-800" title="Excluir item da comanda">
+                          🗑️
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                `
+              })
+              .join('')}
+          </div>
+        </div>
+      `
+    })
+    .join('')
+}
+
+async function handleDeleteComandaItem(itemId) {
+  if (!confirm('Deseja realmente remover este item da comanda?')) return
+  try {
+    const res = await window.api.deleteComandaItem(itemId)
+    if (res && res.ok) {
+      await loadComandas()
+      if (selectedDedicatedComandaId) {
+        showComandaDedicatedView(selectedDedicatedComandaId)
+      }
+    } else {
+      alert(`⚠️ Erro ao excluir item: ${res?.error || 'Falha no servidor'}`)
+    }
+  } catch (err) {
+    alert(`Erro: ${err.message}`)
+  }
+}
+
+async function handleSaveDedicatedResponsible() {
+  if (!selectedDedicatedComandaId) return
+  const input = document.getElementById('comandaDedicatedRespInput')
+  const name = input ? input.value.trim() : ''
+  try {
+    const res = await window.api.updateComandaResponsible({
+      comandaId: selectedDedicatedComandaId,
+      responsibleName: name,
+    })
+    if (res && res.ok) {
+      await loadComandas()
+      alert('Responsável da mesa salvo com sucesso!')
+    } else {
+      alert(`⚠️ Erro ao salvar responsável: ${res?.error || 'Falha'}`)
+    }
+  } catch (err) {
+    alert(`Erro: ${err.message}`)
+  }
+}
+
+async function handleReleaseDedicatedComanda(comandaId) {
+  const targetId = comandaId || selectedDedicatedComandaId
+  if (!targetId) return
+  const comanda = comandasData.find((c) => c.id === targetId)
+  if (!confirm(`Deseja realmente liberar a Mesa #${comanda?.number || ''}? Todos os pedidos ativos serão finalizados e desvinculados.`)) return
+
+  try {
+    const res = await window.api.releaseComanda(targetId)
+    if (res && res.ok) {
+      await loadComandas()
+      if (selectedDedicatedComandaId) {
+        showComandaDedicatedView(selectedDedicatedComandaId)
+      }
+      alert(`Mesa #${comanda?.number || ''} liberada com sucesso!`)
+    } else {
+      alert(`⚠️ Erro ao liberar mesa: ${res?.error || 'Falha'}`)
+    }
+  } catch (err) {
+    alert(`Erro: ${err.message}`)
+  }
+}
+
+async function handleToggleActiveComanda(comandaId) {
+  const targetId = comandaId || selectedDedicatedComandaId
+  if (!targetId) return
+  try {
+    const res = await window.api.toggleComandaActive(targetId)
+    if (res && res.ok) {
+      await loadComandas()
+      if (selectedDedicatedComandaId) {
+        showComandaDedicatedView(selectedDedicatedComandaId)
+      }
+    } else {
+      alert(`⚠️ Erro ao alterar status da mesa: ${res?.error || 'Falha'}`)
+    }
+  } catch (err) {
+    alert(`Erro: ${err.message}`)
+  }
+}
+
+async function handleDeleteComanda(comandaId) {
+  const targetId = comandaId || selectedDedicatedComandaId
+  if (!targetId) return
+  const comanda = comandasData.find((c) => c.id === targetId)
+  if (!confirm(`Deseja realmente EXCLUIR a Mesa #${comanda?.number || ''}? Esta ação não pode ser desfeita.`)) return
+
+  try {
+    const res = await window.api.deleteComanda(targetId)
+    if (res && res.ok) {
+      alert('Mesa excluída com sucesso!')
+      await loadComandas()
+      showComandasGrid()
+    } else {
+      alert(`⚠️ Erro ao excluir comanda: ${res?.error || 'Falha'}`)
+    }
+  } catch (err) {
+    alert(`Erro: ${err.message}`)
+  }
+}
+
+// ----------------------------------------------------
+// TELA DEDICADA DE CATÁLOGO (ADICIONAR PRODUTOS)
+// ----------------------------------------------------
+function showComandaCatalogView() {
+  if (!selectedDedicatedComandaId) {
+    showComandasGrid()
+    return
+  }
+  const comanda = comandasData.find((c) => c.id === selectedDedicatedComandaId)
+  if (!comanda) {
+    showComandasGrid()
+    return
+  }
+
+  const gridView = document.getElementById('comandasGridView')
+  const dedicatedView = document.getElementById('comandaDedicatedView')
+  const catalogView = document.getElementById('comandaCatalogView')
+
+  if (gridView) gridView.classList.add('hidden')
+  if (dedicatedView) dedicatedView.classList.add('hidden')
+  if (catalogView) catalogView.classList.remove('hidden')
+
+  const headerNum = document.getElementById('catalogViewComandaNumber')
+  if (headerNum) headerNum.textContent = `#${comanda.number}`
+
+  const searchInput = document.getElementById('comandaCatalogSearchInput')
+  if (searchInput) searchInput.value = ''
+  comandaCatalogSearchTerm = ''
+  comandaCatalogActiveCategoryId = null
+  comandaDraftCart = []
+
+  renderComandaCatalogCategoryTabs()
+  renderComandaCatalogProductsGrid()
+  updateComandaCatalogCartSummary()
+}
+
+function renderComandaCatalogCategoryTabs() {
+  const tabsContainer = document.getElementById('comandaCatalogCategoryTabs')
+  if (!tabsContainer) return
+
+  let html = `
+    <button class="catalog-cat-btn px-4 py-2 rounded-full text-xs font-black whitespace-nowrap transition ${
+      !comandaCatalogActiveCategoryId
+        ? 'bg-indigo-600 text-white shadow-md'
+        : 'bg-slate-900 border border-slate-800 text-slate-400 hover:text-white'
+    }" data-cat-id="">
+      Todos
+    </button>
+  `
+
+  availableCategories.forEach((cat) => {
+    const isSel = comandaCatalogActiveCategoryId === cat.id
+    html += `
+      <button class="catalog-cat-btn px-4 py-2 rounded-full text-xs font-black whitespace-nowrap transition ${
+        isSel ? 'bg-indigo-600 text-white shadow-md' : 'bg-slate-900 border border-slate-800 text-slate-400 hover:text-white'
+      }" data-cat-id="${cat.id}">
+        ${escapeHtml(cat.name)}
+      </button>
+    `
+  })
+
+  tabsContainer.innerHTML = html
+
+  tabsContainer.querySelectorAll('.catalog-cat-btn').forEach((btn) => {
+    btn.onclick = () => {
+      comandaCatalogActiveCategoryId = btn.getAttribute('data-cat-id') || null
+      renderComandaCatalogCategoryTabs()
+      renderComandaCatalogProductsGrid()
+    }
+  })
+}
+
+function renderComandaCatalogProductsGrid() {
+  const grid = document.getElementById('comandaCatalogProductsGrid')
+  if (!grid) return
+
+  const term = (comandaCatalogSearchTerm || '').toLowerCase().trim()
+
+  const filtered = availableProducts.filter((p) => {
+    if (comandaCatalogActiveCategoryId && p.categoryId !== comandaCatalogActiveCategoryId) return false
+    if (term) {
+      const nameMatch = (p.name || '').toLowerCase().includes(term)
+      const descMatch = (p.description || '').toLowerCase().includes(term)
+      return nameMatch || descMatch
+    }
+    return true
+  })
+
+  if (filtered.length === 0) {
+    grid.innerHTML = `
+      <div class="col-span-full text-center py-12 text-slate-500 text-xs border border-dashed border-slate-800 rounded-2xl">
+        Nenhum produto cadastrado nesta categoria.
+      </div>
+    `
+    return
+  }
+
+  grid.innerHTML = filtered
+    .map((p) => {
+      const cat = availableCategories.find((c) => c.id === p.categoryId)
+      const emoji = getCategoryEmoji(cat?.name || '')
+      const inDraftCount = comandaDraftCart
+        .filter((c) => c.productId === p.id)
+        .reduce((sum, c) => sum + c.quantity, 0)
+
+      const resolvedImg = resolveProductImageUrl(p.image)
+      const imgTag = resolvedImg
+        ? `<img src="${escapeHtml(resolvedImg)}" alt="${escapeHtml(p.name)}" class="w-full h-24 object-cover rounded-xl mb-3 bg-slate-900" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
+           <div class="w-full h-24 rounded-xl mb-3 bg-gradient-to-br from-amber-500/20 via-orange-500/10 to-indigo-500/20 border border-amber-500/20 flex items-center justify-center text-3xl" style="display:none;">${emoji}</div>`
+        : `<div class="w-full h-24 rounded-xl mb-3 bg-gradient-to-br from-amber-500/20 via-orange-500/10 to-indigo-500/20 border border-amber-500/20 flex items-center justify-center text-3xl">${emoji}</div>`
+
+      return `
+        <div class="bg-slate-900 rounded-2xl border border-slate-800 hover:border-indigo-500/50 p-3.5 flex flex-col justify-between cursor-pointer transition shadow-sm hover:shadow-md relative group" onclick="handleProductClickForCatalog('${p.id}')">
+          <div>
+            ${imgTag}
+            <h4 class="font-black text-sm text-white line-clamp-2 leading-tight group-hover:text-indigo-300 transition">${escapeHtml(p.name)}</h4>
+          </div>
+          <div class="flex items-center justify-between mt-3 pt-2 border-t border-slate-800/60">
+            <span class="text-emerald-400 font-mono font-black text-sm">
+              R$ ${Number(p.price || 0).toFixed(2).replace('.', ',')}
+            </span>
+            <span class="w-8 h-8 bg-indigo-600/20 group-hover:bg-indigo-600 rounded-xl flex items-center justify-center text-indigo-400 group-hover:text-white transition font-bold text-base shadow-inner">
+              +
+            </span>
+          </div>
+          ${
+            inDraftCount > 0
+              ? `<span class="absolute top-2 right-2 px-2.5 py-0.5 rounded-full text-[11px] font-black bg-indigo-600 text-white shadow-md">${inDraftCount}</span>`
+              : ''
+          }
+        </div>
+      `
+    })
+    .join('')
+}
+
+function handleProductClickForCatalog(productId) {
+  const p = availableProducts.find((prod) => prod.id === productId)
+  if (!p) return
+
+  const hasFlavors = p.type === 'variavel' || (p.flavors && p.flavors.length > 0)
+  const hasExtras = p.extras && p.extras.length > 0
+  const hasComplements = p.complements && p.complements.length > 0
+
+  if (hasFlavors || hasExtras || hasComplements) {
+    openProductCustomizeModal(p)
+  } else {
+    const existing = comandaDraftCart.find((it) => it.productId === p.id && !it.observations)
+    if (existing) {
+      existing.quantity++
+    } else {
+      comandaDraftCart.push({
+        productId: p.id,
+        name: p.name,
+        price: Number(p.price || 0),
+        quantity: 1,
+        flavors: [],
+        extras: [],
+        complements: [],
+        observations: '',
+      })
+    }
+    updateComandaCatalogCartSummary()
+    renderComandaCatalogProductsGrid()
+  }
+}
+
+function updateComandaCatalogCartSummary() {
+  const summaryEl = document.getElementById('catalogCartSummary')
+  const btnClear = document.getElementById('btnClearCatalogCart')
+  const totalCount = comandaDraftCart.reduce((s, c) => s + c.quantity, 0)
+  const totalSum = comandaDraftCart.reduce((s, c) => s + (c.price || 0) * c.quantity, 0)
+
+  if (summaryEl) {
+    summaryEl.textContent = `${totalCount} item(s) • R$ ${totalSum.toFixed(2).replace('.', ',')}`
+  }
+
+  if (btnClear) {
+    if (totalCount > 0) btnClear.classList.remove('hidden')
+    else btnClear.classList.add('hidden')
+  }
+}
+
+async function submitCatalogOrder() {
+  if (!selectedDedicatedComandaId) return
+  if (comandaDraftCart.length === 0) {
+    alert('Adicione pelo menos um produto antes de lançar na comanda.')
+    return
+  }
+
+  const btnSubmit = document.getElementById('btnSubmitCatalogOrder')
+  if (btnSubmit) {
+    btnSubmit.disabled = true
+    btnSubmit.textContent = 'Enviando...'
+  }
+
+  try {
+    const items = comandaDraftCart.map((it) => ({
+      productId: it.productId,
+      quantity: it.quantity,
+      observations: it.observations || '',
+      flavors: it.flavors || [],
+      complements: it.complements || [],
+      extras: (it.extras || []).map((e) => ({
+        extraId: e.extraId,
+        quantity: e.quantity || 1,
+      })),
+    }))
+
+    const res = await window.api.addComandaOrder({
+      comandaId: selectedDedicatedComandaId,
+      items,
+    })
+
+    if (res && res.ok) {
+      alert('🚀 Pedido lançado com sucesso na comanda!')
+      comandaDraftCart = []
+      await loadComandas()
+      showComandaDedicatedView(selectedDedicatedComandaId)
+    } else {
+      alert(`⚠️ Erro ao lançar na comanda: ${res?.error || 'Falha no servidor'}`)
+    }
+  } catch (err) {
+    alert(`Erro: ${err.message}`)
+  } finally {
+    if (btnSubmit) {
+      btnSubmit.disabled = false
+      btnSubmit.textContent = '🚀 Lançar na Comanda'
+    }
+  }
+}
+
+// ----------------------------------------------------
+// MODAL DE MIGRAÇÃO DE ITEM ENTRE COMANDAS
+// ----------------------------------------------------
+function openMigrateItemModal(itemId, itemName) {
+  migratingItemId = itemId
+  const nameEl = document.getElementById('migrateItemName')
+  const selectEl = document.getElementById('migrateTargetComandaSelect')
+  const modal = document.getElementById('modalMigrateItem')
+
+  if (nameEl) nameEl.textContent = itemName || 'Produto'
+  if (selectEl) {
+    const otherComandas = comandasData.filter((c) => c.id !== selectedDedicatedComandaId)
+    if (otherComandas.length === 0) {
+      alert('Não há outras mesas cadastradas para onde transferir.')
+      return
+    }
+    selectEl.innerHTML = otherComandas
+      .map(
+        (c) => `
+      <option value="${c.id}">
+        Mesa #${c.number} (${c.status === 'ocupada' ? 'Ocupada' : 'Livre'}${c.responsibleName ? ' - ' + escapeHtml(c.responsibleName) : ''})
+      </option>
+    `
+      )
+      .join('')
+  }
+
+  if (modal) modal.classList.remove('hidden')
+}
+
+function closeMigrateItemModal() {
+  migratingItemId = null
+  const modal = document.getElementById('modalMigrateItem')
+  if (modal) modal.classList.add('hidden')
+}
+
+async function confirmMigrateItem() {
+  if (!migratingItemId) return
+  const selectEl = document.getElementById('migrateTargetComandaSelect')
+  const targetComandaId = selectEl?.value
+  if (!targetComandaId) {
+    alert('Selecione uma mesa de destino')
+    return
+  }
+
+  try {
+    const res = await window.api.migrateComandaItem({
+      orderItemId: migratingItemId,
+      targetComandaId,
+    })
+
+    if (res && res.ok) {
+      alert('↔️ Item transferido com sucesso!')
+      closeMigrateItemModal()
+      await loadComandas()
+      if (selectedDedicatedComandaId) {
+        showComandaDedicatedView(selectedDedicatedComandaId)
+      }
+    } else {
+      alert(`⚠️ Erro ao transferir item: ${res?.error || 'Falha no servidor'}`)
+    }
+  } catch (err) {
+    alert(`Erro: ${err.message}`)
+  }
+}
+
+// ----------------------------------------------------
+// MODAL DE CUSTOMIZAÇÃO DO PRODUTO (SABORES/ADICIONAIS)
+// ----------------------------------------------------
+let currentCustProduct = null
+let custSelectedFlavors = []
+let custQuantity = 1
+
+function openProductCustomizeModal(product) {
+  currentCustProduct = product
+  custSelectedFlavors = []
+  custQuantity = 1
+
+  const nameEl = document.getElementById('custProdName')
+  const priceEl = document.getElementById('custProdPrice')
+  const qtyEl = document.getElementById('custProdQty')
+  const container = document.getElementById('custProdOptionsContainer')
+
+  if (nameEl) nameEl.textContent = product.name
+  if (priceEl) priceEl.textContent = `R$ ${Number(product.price).toFixed(2).replace('.', ',')}`
+  if (qtyEl) qtyEl.textContent = '1'
+
+  if (container) {
+    let html = ''
+
+    if (product.type === 'variavel' && product.flavors && product.flavors.length > 0) {
+      const maxF = product.maxFlavors || 1
+      html += `
+        <div class="space-y-2">
+          <div class="text-[10px] font-extrabold text-purple-400 uppercase tracking-wider">
+            Selecione até ${maxF} sabor(es)
+          </div>
+          <div class="grid grid-cols-2 gap-2" id="custFlavorsList">
+            ${product.flavors
+              .map(
+                (f) => `
+              <button type="button" class="cust-flavor-btn p-2 rounded-xl text-xs font-bold text-left border border-slate-800 bg-slate-950 text-slate-300 hover:border-slate-700 transition" data-flavor-name="${escapeHtml(
+                f.name
+              )}">
+                ${escapeHtml(f.name)}
+              </button>
+            `
+              )
+              .join('')}
+          </div>
+        </div>
+      `
+    }
+
+    if (product.extras && product.extras.length > 0) {
+      html += `
+        <div class="space-y-2">
+          <div class="text-[10px] font-extrabold text-amber-400 uppercase tracking-wider">
+            Adicionais
+          </div>
+          <div class="space-y-1.5" id="custExtrasList">
+            ${product.extras
+              .map((pe) => {
+                const ex = pe.extra || pe
+                return `
+                <div class="flex items-center justify-between p-2 rounded-xl border border-slate-800 bg-slate-950 text-xs">
+                  <div>
+                    <span class="font-bold text-slate-200 block">${escapeHtml(ex.name)}</span>
+                    <span class="text-[11px] text-emerald-400 font-mono">+ R$ ${Number(ex.price || 0).toFixed(2).replace('.', ',')}</span>
+                  </div>
+                  <input type="checkbox" class="cust-extra-chk w-4 h-4 rounded text-indigo-600 bg-slate-900 border-slate-700 cursor-pointer" data-extra-id="${ex.id}" data-extra-name="${escapeHtml(ex.name)}" data-extra-price="${ex.price}">
+                </div>
+              `
+              })
+              .join('')}
+          </div>
+        </div>
+      `
+    }
+
+    if (product.complements && product.complements.length > 0) {
+      html += `
+        <div class="space-y-2">
+          <div class="text-[10px] font-extrabold text-teal-400 uppercase tracking-wider">
+            Complementos
+          </div>
+          <div class="space-y-1.5" id="custComplementsList">
+            ${product.complements
+              .map((pc) => {
+                const comp = pc.complement || pc
+                return `
+                <label class="flex items-center justify-between p-2 rounded-xl border border-slate-800 bg-slate-950 text-xs cursor-pointer">
+                  <span class="font-bold text-slate-200">🧩 ${escapeHtml(comp.name)}</span>
+                  <input type="checkbox" class="cust-comp-chk w-4 h-4 rounded text-indigo-600 bg-slate-900 border-slate-700" data-comp-name="${escapeHtml(comp.name)}">
+                </label>
+              `
+              })
+              .join('')}
+          </div>
+        </div>
+      `
+    }
+
+    html += `
+      <div class="space-y-1.5">
+        <label class="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider block">Observações do Item</label>
+        <input type="text" id="custObsInput" placeholder="Ex: Sem cebola, bem passado..." class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 font-medium">
+      </div>
+    `
+
+    container.innerHTML = html
+
+    const maxF = product.maxFlavors || 1
+    container.querySelectorAll('.cust-flavor-btn').forEach((btn) => {
+      btn.onclick = () => {
+        const fname = btn.getAttribute('data-flavor-name')
+        if (custSelectedFlavors.includes(fname)) {
+          custSelectedFlavors = custSelectedFlavors.filter((f) => f !== fname)
+          btn.className = 'cust-flavor-btn p-2 rounded-xl text-xs font-bold text-left border border-slate-800 bg-slate-950 text-slate-300 hover:border-slate-700 transition'
+        } else {
+          if (custSelectedFlavors.length >= maxF) {
+            alert(`Você pode selecionar no máximo ${maxF} sabor(es)`)
+            return
+          }
+          custSelectedFlavors.push(fname)
+          btn.className = 'cust-flavor-btn p-2 rounded-xl text-xs font-bold text-left border border-purple-500 bg-purple-950/40 text-purple-300 transition'
+        }
+      }
+    })
+
+    container.querySelectorAll('.cust-extra-chk').forEach((chk) => {
+      chk.onchange = () => {
+        updateProductCustomizePrice()
+      }
+    })
+  }
+
+  updateProductCustomizePrice()
+  const modal = document.getElementById('modalProductCustomize')
+  if (modal) modal.classList.remove('hidden')
+}
+
+function updateProductCustomizePrice() {
+  if (!currentCustProduct) return
+  let extrasTotal = 0
+  const container = document.getElementById('custProdOptionsContainer')
+  if (container) {
+    container.querySelectorAll('.cust-extra-chk:checked').forEach((chk) => {
+      extrasTotal += Number(chk.getAttribute('data-extra-price') || 0)
+    })
+  }
+  const itemTotal = (Number(currentCustProduct.price || 0) + extrasTotal) * custQuantity
+  const totalEl = document.getElementById('custProdTotalPrice')
+  if (totalEl) totalEl.textContent = `R$ ${itemTotal.toFixed(2).replace('.', ',')}`
+}
+
+function confirmProductCustomize() {
+  if (!currentCustProduct) return
+
+  const container = document.getElementById('custProdOptionsContainer')
+  const obsInput = document.getElementById('custObsInput')
+
+  const extras = []
+  if (container) {
+    container.querySelectorAll('.cust-extra-chk:checked').forEach((chk) => {
+      extras.push({
+        extraId: chk.getAttribute('data-extra-id'),
+        name: chk.getAttribute('data-extra-name'),
+        price: Number(chk.getAttribute('data-extra-price') || 0),
+        quantity: 1,
+      })
+    })
+  }
+
+  const complements = []
+  if (container) {
+    container.querySelectorAll('.cust-comp-chk:checked').forEach((chk) => {
+      complements.push(chk.getAttribute('data-comp-name'))
+    })
+  }
+
+  const obs = obsInput ? obsInput.value.trim() : ''
+  const extrasTotal = extras.reduce((sum, e) => sum + e.price, 0)
+  const unitPriceWithExtras = Number(currentCustProduct.price || 0) + extrasTotal
+
+  comandaDraftCart.push({
+    productId: currentCustProduct.id,
+    name: currentCustProduct.name,
+    price: unitPriceWithExtras,
+    quantity: custQuantity,
+    flavors: [...custSelectedFlavors],
+    extras,
+    complements,
+    observations: obs,
+  })
+
+  closeProductCustomizeModal()
+  updateComandaCatalogCartSummary()
+  renderComandaCatalogProductsGrid()
+}
+
+function closeProductCustomizeModal() {
+  currentCustProduct = null
+  const modal = document.getElementById('modalProductCustomize')
+  if (modal) modal.classList.add('hidden')
+}
+
+// ----------------------------------------------------
+// IMPRESSÃO DE PRÉ-CONTA E CHECKOUT
+// ----------------------------------------------------
+async function handlePrintComandaBill(comandaId) {
+  const comanda = comandasData.find((c) => c.id === comandaId)
+  if (!comanda) return
+
+  const activeOrders = comanda.orders || []
+  if (activeOrders.length === 0) {
+    alert('Esta comanda não possui consumo registrado para impressão.')
+    return
+  }
+
+  const allItems = activeOrders.flatMap((o) =>
+    (o.items || []).map((it) => ({
+      name: it.product?.name || it.name || 'Produto',
+      quantity: it.quantity,
+      unitPrice: it.unitPrice,
+      flavors: it.flavors,
+      extras: (it.extras || []).map((e) => ({
+        name: e.extra?.name || e.name || 'Adicional',
+        price: e.extra?.price || e.price || 0,
+        quantity: e.quantity || 1,
+      })),
+      complements: (it.complements || []).map((c) => ({
+        name: c.complement?.name || c.name || '',
+      })),
+      observations: it.observations,
+    }))
+  )
+
+  const total = activeOrders.reduce((s, o) => s + Number(o.total || 0), 0)
+
+  const billPayload = {
+    comandaId: comanda.id,
+    comandaNumber: comanda.number,
+    responsibleName: comanda.responsibleName,
+    items: allItems,
+    subtotal: total,
+    total: total,
+  }
+
+  try {
+    const res = await window.api.printComandaBill(billPayload)
+    if (res && res.ok) {
+      alert(`🖨️ Pré-conta da Mesa #${comanda.number} enviada para impressão!`)
+    } else {
+      alert(`⚠️ Erro ao imprimir: ${res?.error || 'Impressora indisponível'}`)
+    }
+  } catch (err) {
+    alert(`Erro: ${err.message}`)
+  }
+}
+
+function openComandaCheckout(comandaId) {
+  const comanda = comandasData.find((c) => c.id === comandaId)
+  if (!comanda) return
+  selectedComandaForCheckout = comanda
+  checkoutComandaPaymentMethod = 'dinheiro'
+
+  const title = document.getElementById('comandaCheckoutTitle')
+  const totalEl = document.getElementById('comandaCheckoutTotal')
+  const summaryEl = document.getElementById('comandaCheckoutItemsSummary')
+  const trocoInput = document.getElementById('comandaInputTroco')
+  const trocoFeedback = document.getElementById('comandaTrocoFeedback')
+  const trocoContainer = document.getElementById('comandaTrocoContainer')
+
+  if (title) title.textContent = `💳 Fechar Mesa #${comanda.number}`
+
+  const activeOrders = comanda.orders || []
+  const comandaTotal = activeOrders.reduce((s, o) => s + Number(o.total || 0), 0)
+  if (totalEl) totalEl.textContent = `R$ ${comandaTotal.toFixed(2).replace('.', ',')}`
+
+  if (trocoInput) trocoInput.value = ''
+  if (trocoFeedback) trocoFeedback.classList.add('hidden')
+  if (trocoContainer) trocoContainer.classList.remove('hidden')
+
+  const payBtns = document.querySelectorAll('.comanda-pay-btn')
+  payBtns.forEach((btn) => {
+    if (btn.getAttribute('data-method') === 'dinheiro') {
+      btn.className = 'comanda-pay-btn py-2.5 px-3 rounded-xl text-xs font-bold border transition bg-indigo-600 text-white border-indigo-500'
+    } else {
+      btn.className = 'comanda-pay-btn py-2.5 px-3 rounded-xl text-xs font-bold border transition bg-slate-950 border-slate-800 text-slate-300 hover:text-white'
+    }
+  })
+
+  if (summaryEl) {
+    const allItems = activeOrders.flatMap((o) => o.items || [])
+    summaryEl.innerHTML = allItems
+      .map((it) => {
+        const itemSubtotal = Number(it.unitPrice || 0) * Number(it.quantity || 1)
+        return `
+          <div class="flex justify-between text-xs py-1 border-b border-slate-800/50">
+            <span class="text-slate-300">${it.quantity}x ${escapeHtml(it.product?.name || it.name || 'Item')}</span>
+            <span class="font-mono text-slate-300 font-bold">R$ ${itemSubtotal.toFixed(2).replace('.', ',')}</span>
+          </div>
+        `
+      })
+      .join('')
+  }
+
+  const modal = document.getElementById('modalComandaCheckout')
+  if (modal) modal.classList.remove('hidden')
+}
+
+function closeComandaCheckoutModal() {
+  selectedComandaForCheckout = null
+  const modal = document.getElementById('modalComandaCheckout')
+  if (modal) modal.classList.add('hidden')
+}
+
+async function handleConfirmComandaCheckout() {
+  if (!selectedComandaForCheckout) return
+
+  const activeOrders = selectedComandaForCheckout.orders || []
+  const comandaTotal = activeOrders.reduce((s, o) => s + Number(o.total || 0), 0)
+
+  let changeFor = null
+  if (checkoutComandaPaymentMethod === 'dinheiro') {
+    const trocoInput = document.getElementById('comandaInputTroco')
+    const changeVal = parseFloat(trocoInput?.value || '0')
+    if (trocoInput?.value && changeVal < comandaTotal) {
+      alert('⚠️ O valor para troco deve ser maior que o total da mesa')
+      return
+    }
+    if (changeVal > comandaTotal) {
+      changeFor = changeVal
+    }
+  }
+
+  const wantPrint = confirm('Deseja imprimir a conferência / cupom da comanda?')
+  if (wantPrint) {
+    try {
+      await handlePrintComandaBill(selectedComandaForCheckout.id)
+    } catch (pe) {
+      console.warn('Erro ao imprimir conferência no checkout:', pe)
+    }
+  }
+
+  const btnConfirm = document.getElementById('btnConfirmComandaCheckout')
+  if (btnConfirm) {
+    btnConfirm.disabled = true
+    btnConfirm.textContent = 'Encerrando...'
+  }
+
+  try {
+    const res = await window.api.closeComanda({
+      comandaId: selectedComandaForCheckout.id,
+      paymentMethod: checkoutComandaPaymentMethod,
+      changeFor,
+    })
+
+    if (res && res.ok) {
+      alert(`✅ Mesa #${selectedComandaForCheckout.number} finalizada com sucesso!`)
+      closeComandaCheckoutModal()
+      await loadComandas()
+      if (selectedDedicatedComandaId) {
+        showComandaDedicatedView(selectedDedicatedComandaId)
+      } else {
+        showComandasGrid()
+      }
+    } else {
+      alert(`⚠️ Erro ao finalizar: ${res?.error || 'Falha no servidor'}`)
+    }
+  } catch (err) {
+    alert(`Erro: ${err.message}`)
+  } finally {
+    if (btnConfirm) {
+      btnConfirm.disabled = false
+      btnConfirm.textContent = '✓ Confirmar e Fechar'
+    }
+  }
+}
+
+// ----------------------------------------------------
+// INICIALIZAÇÃO DE LISTENERS DE COMANDAS & DELIVERY
+// ----------------------------------------------------
+function initComandas() {
+  const filterBtns = document.querySelectorAll('.comanda-filter-btn')
+  filterBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      filterBtns.forEach((b) => {
+        b.className = 'comanda-filter-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-800 text-slate-300 hover:text-white'
+      })
+      btn.className = 'comanda-filter-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 text-white shadow-sm'
+      comandaFilter = btn.getAttribute('data-filter')
+      renderComandasGrid()
+    })
+  })
+
+  const searchInput = document.getElementById('comandasSearchInput')
+  if (searchInput) {
+    searchInput.addEventListener('input', (e) => {
+      comandaSearchTerm = e.target.value
+      renderComandasGrid()
+    })
+  }
+
+  const btnRefresh = document.getElementById('btnRefreshComandas')
+  if (btnRefresh) {
+    btnRefresh.addEventListener('click', () => {
+      loadComandas()
+      alert('Mesas atualizadas!')
+    })
+  }
+
+  document.getElementById('btnBackToComandasGrid')?.addEventListener('click', showComandasGrid)
+  document.getElementById('btnSaveDedicatedResp')?.addEventListener('click', handleSaveDedicatedResponsible)
+
+  document.getElementById('btnDedicatedCloseComanda')?.addEventListener('click', () => {
+    if (selectedDedicatedComandaId) openComandaCheckout(selectedDedicatedComandaId)
+  })
+  document.getElementById('btnDedicatedPrintBill')?.addEventListener('click', () => {
+    if (selectedDedicatedComandaId) handlePrintComandaBill(selectedDedicatedComandaId)
+  })
+  document.getElementById('btnDedicatedPrintBillBottom')?.addEventListener('click', () => {
+    if (selectedDedicatedComandaId) handlePrintComandaBill(selectedDedicatedComandaId)
+  })
+  document.getElementById('btnDedicatedReleaseComanda')?.addEventListener('click', () => {
+    if (selectedDedicatedComandaId) handleReleaseDedicatedComanda(selectedDedicatedComandaId)
+  })
+  document.getElementById('btnDedicatedToggleActive')?.addEventListener('click', () => {
+    if (selectedDedicatedComandaId) handleToggleActiveComanda(selectedDedicatedComandaId)
+  })
+  document.getElementById('btnDedicatedDeleteComanda')?.addEventListener('click', () => {
+    if (selectedDedicatedComandaId) handleDeleteComanda(selectedDedicatedComandaId)
+  })
+  document.getElementById('btnDedicatedAddProducts')?.addEventListener('click', showComandaCatalogView)
+
+  document.getElementById('btnBackFromCatalogToDedicated')?.addEventListener('click', () => {
+    if (selectedDedicatedComandaId) showComandaDedicatedView(selectedDedicatedComandaId)
+    else showComandasGrid()
+  })
+
+  const catalogSearchInput = document.getElementById('comandaCatalogSearchInput')
+  const btnClearCatalogSearch = document.getElementById('btnClearCatalogSearch')
+  if (catalogSearchInput) {
+    catalogSearchInput.addEventListener('input', (e) => {
+      comandaCatalogSearchTerm = e.target.value
+      if (btnClearCatalogSearch) {
+        if (comandaCatalogSearchTerm) btnClearCatalogSearch.classList.remove('hidden')
+        else btnClearCatalogSearch.classList.add('hidden')
+      }
+      renderComandaCatalogProductsGrid()
+    })
+  }
+  if (btnClearCatalogSearch) {
+    btnClearCatalogSearch.addEventListener('click', () => {
+      comandaCatalogSearchTerm = ''
+      if (catalogSearchInput) catalogSearchInput.value = ''
+      btnClearCatalogSearch.classList.add('hidden')
+      renderComandaCatalogProductsGrid()
+    })
+  }
+
+  document.getElementById('btnClearCatalogCart')?.addEventListener('click', () => {
+    comandaDraftCart = []
+    updateComandaCatalogCartSummary()
+    renderComandaCatalogProductsGrid()
+  })
+
+  document.getElementById('btnSubmitCatalogOrder')?.addEventListener('click', submitCatalogOrder)
+
+  document.getElementById('btnCloseMigrateModal')?.addEventListener('click', closeMigrateItemModal)
+  document.getElementById('btnCancelMigrate')?.addEventListener('click', closeMigrateItemModal)
+  document.getElementById('btnConfirmMigrate')?.addEventListener('click', confirmMigrateItem)
+
+  document.getElementById('btnCloseProductCustomize')?.addEventListener('click', closeProductCustomizeModal)
+  document.getElementById('btnCustQtyMinus')?.addEventListener('click', () => {
+    if (custQuantity > 1) {
+      custQuantity--
+      const qtyEl = document.getElementById('custProdQty')
+      if (qtyEl) qtyEl.textContent = custQuantity
+      updateProductCustomizePrice()
+    }
+  })
+  document.getElementById('btnCustQtyPlus')?.addEventListener('click', () => {
+    custQuantity++
+    const qtyEl = document.getElementById('custProdQty')
+    if (qtyEl) qtyEl.textContent = custQuantity
+    updateProductCustomizePrice()
+  })
+  document.getElementById('btnConfirmProductCustomize')?.addEventListener('click', confirmProductCustomize)
+
+  document.getElementById('btnCloseComandaCheckout')?.addEventListener('click', closeComandaCheckoutModal)
+  document.getElementById('btnCancelComandaCheckout')?.addEventListener('click', closeComandaCheckoutModal)
+  document.getElementById('btnConfirmComandaCheckout')?.addEventListener('click', handleConfirmComandaCheckout)
+
+  const payBtns = document.querySelectorAll('.comanda-pay-btn')
+  const trocoContainer = document.getElementById('comandaTrocoContainer')
+  payBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      checkoutComandaPaymentMethod = btn.getAttribute('data-method')
+      payBtns.forEach((b) => {
+        b.className = 'comanda-pay-btn py-2.5 px-3 rounded-xl text-xs font-bold border transition bg-slate-950 border-slate-800 text-slate-300 hover:text-white'
+      })
+      btn.className = 'comanda-pay-btn py-2.5 px-3 rounded-xl text-xs font-bold border transition bg-indigo-600 text-white border-indigo-500'
+
+      if (checkoutComandaPaymentMethod === 'dinheiro') {
+        if (trocoContainer) trocoContainer.classList.remove('hidden')
+      } else {
+        if (trocoContainer) trocoContainer.classList.add('hidden')
+      }
+    })
+  })
+
+  const trocoInput = document.getElementById('comandaInputTroco')
+  const trocoFeedback = document.getElementById('comandaTrocoFeedback')
+  const trocoValue = document.getElementById('comandaTrocoValue')
+  if (trocoInput) {
+    trocoInput.addEventListener('input', (e) => {
+      if (!selectedComandaForCheckout) return
+      const total = (selectedComandaForCheckout.orders || []).reduce((s, o) => s + Number(o.total || 0), 0)
+      const changeVal = parseFloat(e.target.value || '0')
+
+      if (changeVal > total) {
+        if (trocoFeedback) trocoFeedback.classList.remove('hidden')
+        if (trocoValue) trocoValue.textContent = `R$ ${(changeVal - total).toFixed(2).replace('.', ',')}`
+      } else {
+        if (trocoFeedback) trocoFeedback.classList.add('hidden')
+      }
+    })
+  }
+
+  document.getElementById('btnToggleDelivery')?.addEventListener('click', handleToggleDelivery)
+  document.getElementById('btnCancelCloseDelivery')?.addEventListener('click', closeCloseDeliveryModal)
+  document.getElementById('btnConfirmCloseDelivery')?.addEventListener('click', confirmCloseDeliveryFromModal)
+  loadDeliveryStatus()
+
+  if (window.api?.onDeliveryStatusChanged) {
+    window.api.onDeliveryStatusChanged((data) => {
+      if (data && typeof data.enabled !== 'undefined') {
+        updateDeliveryUI(data.enabled)
+        loadLiveOrders()
+      }
+    })
+  }
+}
+
+window.handleComandaCardClick = handleComandaCardClick
+window.handlePrintComandaBill = handlePrintComandaBill
+window.openComandaCheckout = openComandaCheckout
+window.handleDeleteComandaItem = handleDeleteComandaItem
+window.openMigrateItemModal = openMigrateItemModal
+window.handleProductClickForCatalog = handleProductClickForCatalog
+

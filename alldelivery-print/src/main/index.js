@@ -1,0 +1,969 @@
+const { app, BrowserWindow, ipcMain } = require('electron')
+const path = require('path')
+const store = require('./store')
+const printerManager = require('./printer-manager')
+const router = require('./router')
+const localServer = require('./local-server')
+const syncWorker = require('./sync-worker')
+const sseClient = require('./sse-client')
+const trayManager = require('./tray')
+
+let mainWindow = null
+app.isQuitting = false
+
+// Configurar auto-iniciar no login do Windows se configurado
+if (process.platform === 'win32') {
+  app.setLoginItemSettings({
+    openAtLogin: store.get('autoStartWithSystem', true),
+    path: app.getPath('exe'),
+  })
+}
+
+function createWindow() {
+  mainWindow = new BrowserWindow({
+    width: 1100,
+    height: 800,
+    minWidth: 920,
+    minHeight: 640,
+    title: 'AllDelivery Print — Sistema de Impressão e Ponte Local',
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      nodeIntegration: false,
+      contextIsolation: true,
+    },
+    icon: path.join(__dirname, '..', '..', 'assets', 'icon.png'),
+    backgroundColor: '#0f172a',
+  })
+
+  mainWindow.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'))
+
+  mainWindow.on('close', (e) => {
+    if (!app.isQuitting) {
+      e.preventDefault()
+      mainWindow.hide()
+    }
+    return false
+  })
+
+  trayManager.init(mainWindow)
+}
+
+app.whenReady().then(async () => {
+  createWindow()
+
+  const broadcastToRenderer = (channel, data) => {
+    if (channel === 'delivery-status-changed' && data) {
+      if (typeof data.enabled !== 'undefined') {
+        store.set('isDeliveryOpen', Boolean(data.enabled))
+      }
+      if (!data.enabled) {
+        store.set('localOrders', [])
+      }
+      if (data.lastClosedAt) {
+        store.set('delivery_last_closed_at', data.lastClosedAt)
+      }
+    }
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send(channel, data)
+    }
+  }
+
+  router.setEventEmitter(broadcastToRenderer)
+  localServer.setEventEmitter(broadcastToRenderer)
+  syncWorker.setEventEmitter((channel, data) => {
+    broadcastToRenderer(channel, data)
+    if (channel === 'vps-status-changed') {
+      trayManager.updateStatus(data.online ? '🟢 Conectado à Nuvem' : '🟡 Modo Local / Offline')
+    }
+  })
+  sseClient.setEventEmitter(broadcastToRenderer)
+
+  // Iniciar servidor ponte local
+  localServer.setSyncWorker(syncWorker)
+  const port = store.get('localServerPort', 3333)
+  await localServer.start(port)
+
+  // Iniciar sincronizador de catálogo e fila offline
+  syncWorker.start()
+
+  // Conectar stream de eventos SSE se houver credenciais salvas
+  if (store.get('serverUrl') && store.get('apiPassword')) {
+    sseClient.connect()
+  }
+
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) {
+      createWindow()
+    } else {
+      mainWindow.show()
+    }
+  })
+})
+
+app.on('before-quit', () => {
+  app.isQuitting = true
+  localServer.stop()
+  syncWorker.stop()
+  sseClient.disconnect()
+})
+
+// ==========================================
+// IPC HANDLERS
+// ==========================================
+
+ipcMain.handle('get-config', async () => {
+  return {
+    serverUrl: store.get('serverUrl', ''),
+    apiPassword: store.get('apiPassword', ''),
+    storeName: store.get('storeName', 'Delícias da Quiteira'),
+    localServerPort: store.get('localServerPort', 3333),
+    autoStartWithSystem: store.get('autoStartWithSystem', true),
+    cards: store.get('cards', []),
+    cachedCatalog: store.get('cachedCatalog', { categories: [], products: [], comandas: [] }),
+    offlineQueue: store.get('offlineQueue', []),
+    printLogs: store.get('printLogs', []),
+    preferredAdapterIp: store.get('preferredAdapterIp', ''),
+  }
+})
+
+ipcMain.handle('save-config', async (event, newConfig) => {
+  if (newConfig.serverUrl !== undefined) store.set('serverUrl', newConfig.serverUrl)
+  if (newConfig.apiPassword !== undefined) store.set('apiPassword', newConfig.apiPassword)
+  if (newConfig.storeName !== undefined) store.set('storeName', newConfig.storeName)
+  if (newConfig.localServerPort !== undefined) store.set('localServerPort', newConfig.localServerPort)
+  if (newConfig.autoStartWithSystem !== undefined) {
+    store.set('autoStartWithSystem', newConfig.autoStartWithSystem)
+    if (process.platform === 'win32') {
+      app.setLoginItemSettings({ openAtLogin: !!newConfig.autoStartWithSystem })
+    }
+  }
+
+  // Se URL ou senha mudaram, reconectar
+  if (newConfig.serverUrl !== undefined || newConfig.apiPassword !== undefined) {
+    sseClient.connect()
+    syncWorker.runCycle()
+  }
+
+  return { ok: true }
+})
+
+ipcMain.handle('save-cards', async (event, cards) => {
+  store.set('cards', cards || [])
+  return { ok: true }
+})
+
+ipcMain.handle('get-printers', async () => {
+  return printerManager.getPrinters(mainWindow)
+})
+
+ipcMain.handle('test-print-card', async (event, card) => {
+  try {
+    const storeName = store.get('storeName', 'Delícias da Quiteira')
+    await printerManager.testPrintCard(card, storeName)
+    return { ok: true }
+  } catch (err) {
+    return { ok: false, error: err.message }
+  }
+})
+
+ipcMain.handle('sync-now', async () => {
+  try {
+    await syncWorker.runCycle()
+    return {
+      ok: true,
+      online: syncWorker.isVpsOnline,
+      queueCount: (store.get('offlineQueue') || []).length,
+      cachedCatalog: store.get('cachedCatalog'),
+    }
+  } catch (err) {
+    return { ok: false, error: err.message }
+  }
+})
+
+ipcMain.handle('get-local-info', async () => {
+  return localServer.getInfo()
+})
+
+ipcMain.handle('get-network-adapters', async () => {
+  return localServer.getAvailableAdapters()
+})
+
+ipcMain.handle('select-network-adapter', async (event, ip) => {
+  return localServer.switchAdapter(ip)
+})
+
+// ==========================================
+// PEDIDOS EM TEMPO REAL & REIMPRESSÃO
+// ==========================================
+
+ipcMain.handle('get-live-orders', async () => {
+  try {
+    let vpsOrders = []
+    let lastClosedAt = store.get('delivery_last_closed_at') || null
+    let isDeliveryOpen = store.get('isDeliveryOpen')
+    const serverUrl = store.get('serverUrl')
+    const apiPassword = store.get('apiPassword')
+
+    if (serverUrl && apiPassword) {
+      try {
+        const rootUrl = serverUrl.replace(/\/api\/print.*$/i, '')
+        
+        // Consultar status real do delivery e timestamp de fechamento
+        try {
+          const dRes = await fetch(`${rootUrl}/api/print/delivery?password=${encodeURIComponent(apiPassword)}`, {
+            headers: { 'x-api-password': apiPassword, 'Accept': 'application/json' },
+          })
+          if (dRes.ok) {
+            const dData = await dRes.json()
+            if (typeof dData.enabled !== 'undefined') {
+              isDeliveryOpen = dData.enabled
+              store.set('isDeliveryOpen', isDeliveryOpen)
+            }
+            if (dData.lastClosedAt) {
+              lastClosedAt = dData.lastClosedAt
+              store.set('delivery_last_closed_at', lastClosedAt)
+            }
+          }
+        } catch (de) {
+          console.warn('Erro ao consultar status do delivery:', de.message)
+        }
+
+        const baseUrl = serverUrl.replace(/\/+$/, '')
+        const ordersUrl = `${baseUrl}/orders?password=${encodeURIComponent(apiPassword)}`
+        const controller = new AbortController()
+        const timeout = setTimeout(() => controller.abort(), 6000)
+        
+        const res = await fetch(ordersUrl, {
+          headers: {
+            'x-api-password': apiPassword,
+            'Accept': 'application/json',
+          },
+          signal: controller.signal,
+        })
+        clearTimeout(timeout)
+
+        if (res.ok) {
+          vpsOrders = await res.json()
+        } else {
+          // Fallback se a serverUrl não tiver /api/print
+          const fallbackUrl = `${rootUrl}/api/print/orders?password=${encodeURIComponent(apiPassword)}`
+          const fRes = await fetch(fallbackUrl, {
+            headers: { 'x-api-password': apiPassword, 'Accept': 'application/json' },
+          })
+          if (fRes.ok) {
+            vpsOrders = await fRes.json()
+          }
+        }
+      } catch (ve) {
+        console.warn('Erro ao buscar pedidos na VPS:', ve.message)
+      }
+    }
+
+    // Se o delivery estiver fechado, limpa pedidos locais da sessão e retorna vazio (igual ao site!)
+    if (isDeliveryOpen === false) {
+      store.set('localOrders', [])
+      return {
+        ok: true,
+        orders: [],
+      }
+    }
+
+    // Pedidos locais e fila de contingência
+    const queue = store.get('offlineQueue') || []
+    let storedLocals = store.get('localOrders') || []
+
+    // Filtrar pedidos locais que foram criados antes do último fechamento de delivery
+    if (lastClosedAt) {
+      const closedTime = new Date(lastClosedAt).getTime()
+      storedLocals = storedLocals.filter((lo) => {
+        const orderTime = new Date(lo.createdAt || lo.created_at || 0).getTime()
+        return orderTime >= closedTime
+      })
+      store.set('localOrders', storedLocals)
+    }
+
+    const localOrders = [
+      ...storedLocals,
+      ...queue
+        .filter((q) => {
+          if (!lastClosedAt) return true
+          const qTime = new Date(q.order?.createdAt || q.addedAt || 0).getTime()
+          return qTime >= new Date(lastClosedAt).getTime()
+        })
+        .map((q) => ({ ...q.order, isLocalOffline: true })),
+    ]
+
+    // Mesclar sem duplicatas
+    const vpsIds = new Set(vpsOrders.map((o) => o.id))
+    const uniqueLocals = localOrders.filter((lo) => !vpsIds.has(lo.id) && !vpsIds.has(lo.localId))
+
+    const allOrders = [...uniqueLocals, ...vpsOrders]
+    // Ordenar sempre o mais recente em cima, o mais antigo em baixo
+    allOrders.sort((a, b) => {
+      const timeA = new Date(a.createdAt || a.created_at || 0).getTime()
+      const timeB = new Date(b.createdAt || b.created_at || 0).getTime()
+      return timeB - timeA
+    })
+
+    return {
+      ok: true,
+      orders: allOrders,
+    }
+
+  } catch (e) {
+    return { ok: false, error: e.message, orders: [] }
+  }
+})
+
+ipcMain.handle('update-order-status', async (event, orderId, newStatus) => {
+  try {
+    const serverUrl = store.get('serverUrl')
+    const apiPassword = store.get('apiPassword')
+
+    if (serverUrl && apiPassword) {
+      const baseUrl = serverUrl.replace(/\/+$/, '')
+      try {
+        const res = await fetch(`${baseUrl}/orders/${orderId}/status?password=${encodeURIComponent(apiPassword)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-api-password': apiPassword },
+          body: JSON.stringify({ status: newStatus }),
+        })
+        if (res.ok) {
+          return { ok: true }
+        }
+      } catch (e) {
+        console.warn('Falha no update-order-status via print API:', e.message)
+      }
+
+      // Fallback
+      try {
+        const rootUrl = serverUrl.replace(/\/api\/print.*$/i, '')
+        const fRes = await fetch(`${rootUrl}/api/print/orders/${orderId}/status?password=${encodeURIComponent(apiPassword)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-api-password': apiPassword },
+          body: JSON.stringify({ status: newStatus }),
+        })
+        if (fRes.ok) {
+          return { ok: true }
+        }
+      } catch (e) {
+        console.warn('Falha no update-order-status fallback:', e.message)
+      }
+    }
+
+    // Atualizar localmente se for offline
+    const localOrders = store.get('localOrders') || []
+    const target = localOrders.find((o) => o.id === orderId || o.localId === orderId)
+    if (target) {
+      const now = new Date().toISOString()
+      target.status = newStatus
+      target.updatedAt = now
+      if (newStatus === 'em_preparo') target.preparedAt = now
+      if (newStatus === 'em_rota') target.sentAt = now
+      if (newStatus === 'pronto_retirada') target.readyForPickupAt = now
+      if (newStatus === 'entregue') target.deliveredAt = now
+      store.set('localOrders', localOrders)
+    }
+
+
+    return { ok: true }
+  } catch (e) {
+    return { ok: false, error: e.message }
+  }
+})
+
+ipcMain.handle('reprint-receipt', async (event, order) => {
+  try {
+    await router.routeAndPrintOrder(order, { forceReprint: true })
+    return { ok: true }
+  } catch (e) {
+    return { ok: false, error: e.message }
+  }
+})
+
+// ==========================================
+// PEDIDO RÁPIDO (LANÇAMENTO NO ELECTRON)
+// ==========================================
+
+ipcMain.handle('submit-quick-order', async (event, orderData) => {
+  try {
+    const offlineSeq = (store.get('offlineCounter') || 0) + 1
+    store.set('offlineCounter', offlineSeq)
+    const localId = `OFFLINE-${Date.now()}-${String(offlineSeq).padStart(3, '0')}`
+
+    let subtotal = 0
+    orderData.items.forEach((it) => {
+      let unit = Number(it.unitPrice || it.price || 0)
+      let extras = 0
+      if (it.extras && it.extras.length > 0) {
+        it.extras.forEach((ex) => {
+          extras += Number(ex.price || 0) * Number(ex.quantity || 1)
+        })
+      }
+      subtotal += (unit + extras) * Number(it.quantity || 1)
+    })
+
+    const total = subtotal + Number(orderData.deliveryFee || 0)
+
+    const cachedCatalog = store.get('cachedCatalog') || {}
+    const enrichedItems = (orderData.items || []).map((it) => {
+      const pId = it.productId || it.product?.id
+      const foundProd = (cachedCatalog.products || []).find((p) => p.id === pId)
+      return {
+        ...it,
+        productId: pId,
+        categoryId: it.categoryId || foundProd?.categoryId,
+        product: {
+          id: pId,
+          name: it.product?.name || it.name || foundProd?.name || 'Item',
+          categoryId: it.categoryId || foundProd?.categoryId,
+          category: it.product?.category || foundProd?.category,
+        },
+      }
+    })
+
+    const fullOrder = {
+      ...orderData,
+      localId,
+      id: localId,
+      localSeq: offlineSeq,
+      displayId: `OFF-${String(offlineSeq).padStart(3, '0')}`,
+      orderNumber: null,
+      customerName: orderData.customerName || 'Balcão',
+      type: 'retirada',
+      status: 'em_preparo',
+      items: enrichedItems,
+      changeFor: orderData.changeFor ? Number(orderData.changeFor) : null,
+      subtotal,
+      total,
+      createdAt: new Date().toISOString(),
+    }
+
+    // Tentar sincronização rápida com a VPS para obter o orderNumber oficial do banco antes de imprimir
+    let isAlreadySynced = false
+    const serverUrl = store.get('serverUrl')
+    const apiPassword = store.get('apiPassword')
+
+    if (serverUrl && apiPassword) {
+      try {
+        const rootUrl = serverUrl.replace(/\/api\/print.*$/i, '')
+        const controller = new AbortController()
+        const timeout = setTimeout(() => controller.abort(), 2500)
+        const syncRes = await fetch(`${rootUrl}/api/print/sync?password=${encodeURIComponent(apiPassword)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-api-password': apiPassword },
+          body: JSON.stringify({ password: apiPassword, order: fullOrder }),
+          signal: controller.signal,
+        })
+        clearTimeout(timeout)
+        if (syncRes.ok) {
+          const syncData = await syncRes.json()
+          if (syncData.orders && syncData.orders.length > 0) {
+            const officialOrder = syncData.orders[0]
+            fullOrder.id = officialOrder.id
+            fullOrder.orderNumber = officialOrder.orderNumber
+            isAlreadySynced = true
+          }
+        }
+      } catch (err) {
+        console.log('VPS não respondeu imediatamente, seguindo como pedido offline:', err.message)
+      }
+    }
+
+    // 1. Imprimir respeitando as regras de status dos cards
+    if (orderData.autoPrint !== false) {
+      try {
+        await router.routeAndPrintOrder(fullOrder, { forceReprint: false })
+      } catch (pe) {
+        console.warn('Erro ao imprimir pedido rápido:', pe.message)
+      }
+    }
+
+    // 2. Salvar na fila offline apenas se ainda não foi sincronizado
+    if (!isAlreadySynced) {
+      const queue = store.get('offlineQueue') || []
+      queue.push({
+        localId,
+        order: fullOrder,
+        addedAt: new Date().toISOString(),
+        synced: false,
+      })
+      store.set('offlineQueue', queue)
+    }
+
+    // 3. Salvar no histórico de pedidos locais
+    const localOrders = store.get('localOrders') || []
+    localOrders.unshift(fullOrder)
+    if (localOrders.length > 200) localOrders.pop()
+    store.set('localOrders', localOrders)
+
+    // Notificar o renderer para atualizar a tela de pedidos na hora
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('live-orders-updated', { order: fullOrder })
+    }
+
+    // 4. Se não sincronizou ainda, pedir ao syncWorker para tentar
+    if (!isAlreadySynced && syncWorker) {
+      syncWorker.flushQueue().catch(() => {})
+    }
+
+    return { ok: true, order: fullOrder }
+  } catch (e) {
+    return { ok: false, error: e.message }
+  }
+})
+
+// ==========================================
+// GESTÃO DE COMANDAS / MESAS NO ELECTRON
+// ==========================================
+
+ipcMain.handle('get-comandas', async () => {
+  try {
+    const serverUrl = store.get('serverUrl')
+    const apiPassword = store.get('apiPassword')
+
+    if (!serverUrl || !apiPassword) {
+      return { ok: false, error: 'Configurações de conexão incompletas' }
+    }
+
+    const baseUrl = serverUrl.replace(/\/+$/, '')
+    let fetchUrl = `${baseUrl}/comandas?password=${encodeURIComponent(apiPassword)}`
+    
+    let res
+    try {
+      res = await fetch(fetchUrl, {
+        headers: { 'x-api-password': apiPassword, 'Accept': 'application/json' },
+      })
+    } catch (e) {
+      const rootUrl = serverUrl.replace(/\/api\/print.*$/i, '')
+      fetchUrl = `${rootUrl}/api/print/comandas?password=${encodeURIComponent(apiPassword)}`
+      res = await fetch(fetchUrl, {
+        headers: { 'x-api-password': apiPassword, 'Accept': 'application/json' },
+      })
+    }
+
+    if (!res || !res.ok) {
+      const rootUrl = serverUrl.replace(/\/api\/print.*$/i, '')
+      const fallbackUrl = `${rootUrl}/api/print/comandas?password=${encodeURIComponent(apiPassword)}`
+      res = await fetch(fallbackUrl, {
+        headers: { 'x-api-password': apiPassword, 'Accept': 'application/json' },
+      })
+    }
+
+    if (!res.ok) {
+      return { ok: false, error: `Erro na resposta do servidor: status ${res.status}` }
+    }
+
+    const comandas = await res.json()
+    return { ok: true, comandas }
+  } catch (err) {
+    return { ok: false, error: err.message }
+  }
+})
+
+ipcMain.handle('print-comanda-bill', async (event, comandaData) => {
+  try {
+    let billData = comandaData
+
+    if (typeof comandaData === 'string' || !comandaData.items) {
+      const comandaId = typeof comandaData === 'string' ? comandaData : comandaData.id
+      const serverUrl = store.get('serverUrl')
+      const apiPassword = store.get('apiPassword')
+      if (serverUrl && apiPassword) {
+        const rootUrl = serverUrl.replace(/\/api\/print.*$/i, '')
+        try {
+          await fetch(`${rootUrl}/api/admin/comandas/${comandaId}/print-bill`, {
+            method: 'POST',
+            headers: { 'Accept': 'application/json' },
+          })
+        } catch (e) {
+          console.warn('Falha ao chamar print-bill na VPS:', e.message)
+        }
+      }
+      return { ok: true }
+    }
+
+    await router.routeAndPrintComandaBill(billData)
+    return { ok: true }
+  } catch (err) {
+    return { ok: false, error: err.message }
+  }
+})
+
+ipcMain.handle('close-comanda', async (event, payload) => {
+  try {
+    const { comandaId, paymentMethod = 'dinheiro', changeFor } = payload
+    const serverUrl = store.get('serverUrl')
+    const apiPassword = store.get('apiPassword')
+
+    if (!serverUrl || !apiPassword) {
+      return { ok: false, error: 'Configurações incompletas' }
+    }
+
+    const baseUrl = serverUrl.replace(/\/+$/, '')
+    let postUrl = `${baseUrl}/comandas?password=${encodeURIComponent(apiPassword)}`
+
+    let res
+    try {
+      res = await fetch(postUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-api-password': apiPassword },
+        body: JSON.stringify({ comandaId, paymentMethod, changeFor }),
+      })
+    } catch (e) {
+      const rootUrl = serverUrl.replace(/\/api\/print.*$/i, '')
+      postUrl = `${rootUrl}/api/print/comandas?password=${encodeURIComponent(apiPassword)}`
+      res = await fetch(postUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-api-password': apiPassword },
+        body: JSON.stringify({ comandaId, paymentMethod, changeFor }),
+      })
+    }
+
+    if (!res || !res.ok) {
+      const rootUrl = serverUrl.replace(/\/api\/print.*$/i, '')
+      const fallbackUrl = `${rootUrl}/api/print/comandas?password=${encodeURIComponent(apiPassword)}`
+      res = await fetch(fallbackUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-api-password': apiPassword },
+        body: JSON.stringify({ comandaId, paymentMethod, changeFor }),
+      })
+    }
+
+    if (!res.ok) {
+      return { ok: false, error: `Erro ao fechar comanda: status ${res.status}` }
+    }
+
+    const data = await res.json()
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('comandas-updated', { comandaId })
+    }
+    return { ok: true, data }
+  } catch (err) {
+    return { ok: false, error: err.message }
+  }
+})
+
+ipcMain.handle('delete-comanda-item', async (event, orderItemId) => {
+  try {
+    const serverUrl = store.get('serverUrl')
+    const apiPassword = store.get('apiPassword')
+    if (!serverUrl || !apiPassword) return { ok: false, error: 'Configurações incompletas' }
+
+    const rootUrl = serverUrl.replace(/\/api\/print.*$/i, '')
+    const url = `${rootUrl}/api/print/comandas?password=${encodeURIComponent(apiPassword)}`
+
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-api-password': apiPassword },
+      body: JSON.stringify({ action: 'delete-item', orderItemId }),
+    })
+
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}))
+      return { ok: false, error: errData.error || `Erro status ${res.status}` }
+    }
+
+    const data = await res.json()
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('comandas-updated', {})
+    }
+    return { ok: true, data }
+  } catch (err) {
+    return { ok: false, error: err.message }
+  }
+})
+
+ipcMain.handle('add-comanda-order', async (event, payload) => {
+  try {
+    const { comandaId, items } = payload
+    const serverUrl = store.get('serverUrl')
+    const apiPassword = store.get('apiPassword')
+    if (!serverUrl || !apiPassword) return { ok: false, error: 'Configurações incompletas' }
+
+    const rootUrl = serverUrl.replace(/\/api\/print.*$/i, '')
+    const url = `${rootUrl}/api/print/comandas?password=${encodeURIComponent(apiPassword)}`
+
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-api-password': apiPassword },
+      body: JSON.stringify({ action: 'add-order', comandaId, items }),
+    })
+
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}))
+      return { ok: false, error: errData.error || `Erro status ${res.status}` }
+    }
+
+    const data = await res.json()
+
+    if (data.order && router) {
+      try {
+        await router.routeAndPrintOrder(data.order, { forceReprint: false })
+      } catch (pe) {
+        console.warn('Erro ao imprimir pedido na comanda:', pe.message)
+      }
+    }
+
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('comandas-updated', { comandaId })
+    }
+    return { ok: true, data }
+  } catch (err) {
+    return { ok: false, error: err.message }
+  }
+})
+
+ipcMain.handle('update-comanda-responsible', async (event, payload) => {
+  try {
+    const { comandaId, responsibleName } = payload
+    const serverUrl = store.get('serverUrl')
+    const apiPassword = store.get('apiPassword')
+    if (!serverUrl || !apiPassword) return { ok: false, error: 'Configurações incompletas' }
+
+    const rootUrl = serverUrl.replace(/\/api\/print.*$/i, '')
+    const url = `${rootUrl}/api/print/comandas?password=${encodeURIComponent(apiPassword)}`
+
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-api-password': apiPassword },
+      body: JSON.stringify({ action: 'update-responsible', comandaId, responsibleName }),
+    })
+
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}))
+      return { ok: false, error: errData.error || `Erro status ${res.status}` }
+    }
+
+    const data = await res.json()
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('comandas-updated', { comandaId })
+    }
+    return { ok: true, data }
+  } catch (err) {
+    return { ok: false, error: err.message }
+  }
+})
+
+ipcMain.handle('release-comanda', async (event, comandaId) => {
+  try {
+    const serverUrl = store.get('serverUrl')
+    const apiPassword = store.get('apiPassword')
+    if (!serverUrl || !apiPassword) return { ok: false, error: 'Configurações incompletas' }
+
+    const rootUrl = serverUrl.replace(/\/api\/print.*$/i, '')
+    const url = `${rootUrl}/api/print/comandas?password=${encodeURIComponent(apiPassword)}`
+
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-api-password': apiPassword },
+      body: JSON.stringify({ action: 'release', comandaId }),
+    })
+
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}))
+      return { ok: false, error: errData.error || `Erro status ${res.status}` }
+    }
+
+    const data = await res.json()
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('comandas-updated', { comandaId })
+    }
+    return { ok: true, data }
+  } catch (err) {
+    return { ok: false, error: err.message }
+  }
+})
+
+ipcMain.handle('migrate-comanda-item', async (event, payload) => {
+  const { orderItemId, targetComandaId } = payload
+  try {
+    const serverUrl = store.get('serverUrl')
+    const apiPassword = store.get('apiPassword')
+    if (!serverUrl || !apiPassword) return { ok: false, error: 'Configurações incompletas' }
+
+    const rootUrl = serverUrl.replace(/\/api\/print.*$/i, '')
+    const url = `${rootUrl}/api/print/comandas?password=${encodeURIComponent(apiPassword)}`
+
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-api-password': apiPassword },
+      body: JSON.stringify({ action: 'migrate-item', orderItemId, targetComandaId }),
+    })
+
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}))
+      return { ok: false, error: errData.error || `Erro status ${res.status}` }
+    }
+
+    const data = await res.json()
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('comandas-updated', {})
+    }
+    return { ok: true, data }
+  } catch (err) {
+    return { ok: false, error: err.message }
+  }
+})
+
+ipcMain.handle('toggle-comanda-active', async (event, comandaId) => {
+  try {
+    const serverUrl = store.get('serverUrl')
+    const apiPassword = store.get('apiPassword')
+    if (!serverUrl || !apiPassword) return { ok: false, error: 'Configurações incompletas' }
+
+    const rootUrl = serverUrl.replace(/\/api\/print.*$/i, '')
+    const url = `${rootUrl}/api/print/comandas?password=${encodeURIComponent(apiPassword)}`
+
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-api-password': apiPassword },
+      body: JSON.stringify({ action: 'toggle-active', comandaId }),
+    })
+
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}))
+      return { ok: false, error: errData.error || `Erro status ${res.status}` }
+    }
+
+    const data = await res.json()
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('comandas-updated', { comandaId })
+    }
+    return { ok: true, data }
+  } catch (err) {
+    return { ok: false, error: err.message }
+  }
+})
+
+ipcMain.handle('delete-comanda', async (event, comandaId) => {
+  try {
+    const serverUrl = store.get('serverUrl')
+    const apiPassword = store.get('apiPassword')
+    if (!serverUrl || !apiPassword) return { ok: false, error: 'Configurações incompletas' }
+
+    const rootUrl = serverUrl.replace(/\/api\/print.*$/i, '')
+    const url = `${rootUrl}/api/print/comandas?password=${encodeURIComponent(apiPassword)}`
+
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-api-password': apiPassword },
+      body: JSON.stringify({ action: 'delete-comanda', comandaId }),
+    })
+
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}))
+      return { ok: false, error: errData.error || `Erro status ${res.status}` }
+    }
+
+    const data = await res.json()
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('comandas-updated', {})
+    }
+    return { ok: true, data }
+  } catch (err) {
+    return { ok: false, error: err.message }
+  }
+})
+
+ipcMain.handle('get-delivery-status', async () => {
+  try {
+    const serverUrl = store.get('serverUrl')
+    const apiPassword = store.get('apiPassword')
+    if (!serverUrl || !apiPassword) return { ok: false, error: 'Configurações incompletas' }
+
+    const rootUrl = serverUrl.replace(/\/api\/print.*$/i, '')
+    const url = `${rootUrl}/api/print/delivery?password=${encodeURIComponent(apiPassword)}`
+
+    const res = await fetch(url, {
+      method: 'GET',
+      headers: { 'x-api-password': apiPassword },
+    })
+
+    if (!res.ok) {
+      return { ok: false, error: `Erro status ${res.status}` }
+    }
+
+    const data = await res.json()
+    return { ok: true, enabled: data.enabled }
+  } catch (err) {
+    return { ok: false, error: err.message }
+  }
+})
+
+ipcMain.handle('set-delivery-status', async (event, enabled) => {
+  try {
+    const serverUrl = store.get('serverUrl')
+    const apiPassword = store.get('apiPassword')
+    if (!serverUrl || !apiPassword) return { ok: false, error: 'Configurações incompletas' }
+
+    const rootUrl = serverUrl.replace(/\/api\/print.*$/i, '')
+    const url = `${rootUrl}/api/print/delivery?password=${encodeURIComponent(apiPassword)}`
+
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-api-password': apiPassword },
+      body: JSON.stringify({ enabled: Boolean(enabled) }),
+    })
+
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}))
+      return { ok: false, error: errData.error || `Erro status ${res.status}` }
+    }
+
+    const data = await res.json()
+    store.set('isDeliveryOpen', Boolean(data.enabled))
+    if (!data.enabled) {
+      store.set('localOrders', [])
+      if (data.lastClosedAt) {
+        store.set('delivery_last_closed_at', data.lastClosedAt)
+      }
+    }
+
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('delivery-status-changed', {
+        enabled: data.enabled,
+        lastClosedAt: data.lastClosedAt,
+      })
+      mainWindow.webContents.send('live-orders-updated', {})
+    }
+    return { ok: true, enabled: data.enabled, lastClosedAt: data.lastClosedAt }
+  } catch (err) {
+    return { ok: false, error: err.message }
+  }
+})
+
+ipcMain.handle('test-connection', async (event, url, password) => {
+  try {
+    const baseUrl = url.replace(/\/+$/, '')
+    const authUrl = `${baseUrl}/auth`
+
+    const res = await fetch(authUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password }),
+    })
+
+    if (res.status === 401) return { ok: false, error: 'Senha inválida' }
+    if (res.status === 403) return { ok: false, error: 'Módulo de impressão desabilitado na VPS' }
+    if (!res.ok) return { ok: false, error: `Erro no servidor: status ${res.status}` }
+
+    const data = await res.json()
+    return {
+      ok: true,
+      storeName: data.storeName,
+      categories: data.categories || [],
+    }
+  } catch (err) {
+    return { ok: false, error: `Falha na conexão: ${err.message}` }
+  }
+})
+
+ipcMain.handle('get-logs', async () => {
+  return store.get('printLogs', [])
+})
+
+ipcMain.handle('clear-logs', async () => {
+  store.set('printLogs', [])
+  return { ok: true }
+})

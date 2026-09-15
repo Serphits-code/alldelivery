@@ -16,7 +16,7 @@ import {
 import { useRouter } from 'next/navigation'
 import { formatCurrency, formatDate, formatPhone, getOrderStatusLabel, getPaymentMethodLabel } from '@/lib/utils'
 import { formatOrderAddress } from '@/lib/order-address'
-import { Phone, MapPin, Clock, X, ToggleLeft, ToggleRight, AlertTriangle, Truck, PackageCheck, Hash } from 'lucide-react'
+import { Phone, MapPin, Clock, X, ToggleLeft, ToggleRight, AlertTriangle, Truck, PackageCheck, Hash, CheckCircle2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 
 interface OrderItem {
@@ -280,15 +280,18 @@ interface OrderCardProps {
   order: Order
   onCancel: (orderId: string) => void
   onOpenWhatsapp: (phone: string) => void
+  onUpdateStatus?: (orderId: string, newStatus: string) => void
 }
 
-function OrderCard({ order, onCancel, onOpenWhatsapp }: OrderCardProps) {
+function OrderCard({ order, onCancel, onOpenWhatsapp, onUpdateStatus }: OrderCardProps) {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
     id: order.id,
+    disabled: order.status === 'entregue',
     data: {
       status: order.status,
     },
   })
+
   const stageChips = getStageChips(order)
   const orderAddress = formatOrderAddress(order.customerAddress, order.addressNumber)
 
@@ -357,18 +360,20 @@ function OrderCard({ order, onCancel, onOpenWhatsapp }: OrderCardProps) {
           {formatPhone(order.customerPhone)}
         </button>
       )}
-      {(orderAddress || order.reference) && (
+      {(orderAddress || (order.reference && !order.reference.startsWith('OFFLINE-'))) && (
         <p className="text-xs text-gray-500 dark:text-gray-400 mt-1 flex items-start gap-1">
           <MapPin className="w-3 h-3 mt-0.5 flex-shrink-0" />
           <span>
             {orderAddress}
-            {order.reference && <span className="block text-gray-400 dark:text-gray-500">Ref: {order.reference}</span>}
+            {order.reference && !order.reference.startsWith('OFFLINE-') && (
+              <span className="block text-gray-400 dark:text-gray-500">Ref: {order.reference}</span>
+            )}
           </span>
         </p>
       )}
-      {order.observations && (
+      {order.observations && order.observations.replace(/\[LOCAL-ID:[^\]]+\]/g, '').trim() && (
         <p className="text-xs text-gray-500 dark:text-gray-400 italic mt-1">
-          Obs: {order.observations}
+          Obs: {order.observations.replace(/\[LOCAL-ID:[^\]]+\]/g, '').trim()}
         </p>
       )}
 
@@ -454,26 +459,115 @@ function OrderCard({ order, onCancel, onOpenWhatsapp }: OrderCardProps) {
         </p>
       )}
 
-      <div className="mt-3 pt-3 border-t dark:border-gray-700 flex items-center justify-between gap-3">
-        <span
-          {...attributes}
-          {...listeners}
-          className="text-xs text-gray-400 dark:text-gray-500 select-none cursor-grab active:cursor-grabbing touch-none"
-          title="Segure e arraste para mudar o status"
-        >
-          ⠿ Arraste para mudar status
-        </span>
-        <button
-          onClick={() => onCancel(order.id)}
-          className="p-1.5 text-gray-400 hover:text-red-500 transition-colors"
-          title="Cancelar pedido"
-        >
-          <X className="w-4 h-4" />
-        </button>
-      </div>
+      {/* Botões de Ação por Tipo de Pedido */}
+      {(() => {
+        let actionButton = null
+        if (order.status === 'novo') {
+          actionButton = (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation()
+                onUpdateStatus?.(order.id, 'em_preparo')
+              }}
+              className="flex-1 py-1.5 px-3 bg-amber-500 hover:bg-amber-600 text-white font-extrabold rounded-lg text-xs flex items-center justify-center gap-1.5 shadow-sm transition-all active:scale-95"
+              title="Iniciar preparo do pedido"
+            >
+              <span>▶️ Iniciar Preparo</span>
+            </button>
+          )
+        } else if (order.status === 'em_preparo') {
+          if (order.type === 'delivery') {
+            actionButton = (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  onUpdateStatus?.(order.id, 'em_rota')
+                }}
+                className="flex-1 py-1.5 px-3 bg-purple-600 hover:bg-purple-700 text-white font-extrabold rounded-lg text-xs flex items-center justify-center gap-1.5 shadow-sm transition-all active:scale-95"
+                title="Despachar pedido para rota de entrega"
+              >
+                <Truck className="w-4 h-4 text-white" />
+                <span>Despachar p/ Rota</span>
+              </button>
+            )
+          } else if (order.type === 'retirada') {
+            actionButton = (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  onUpdateStatus?.(order.id, 'pronto_retirada')
+                }}
+                className="flex-1 py-1.5 px-3 bg-orange-600 hover:bg-orange-700 text-white font-extrabold rounded-lg text-xs flex items-center justify-center gap-1.5 shadow-sm transition-all active:scale-95"
+                title="Mover pedido para o Balcão pronto para retirada"
+              >
+                <PackageCheck className="w-4 h-4 text-white" />
+                <span>Pronto p/ Retirada</span>
+              </button>
+            )
+          } else {
+            // Pedido rápido / local / mesa -> vai direto para entregue
+            actionButton = (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  onUpdateStatus?.(order.id, 'entregue')
+                }}
+                className="flex-1 py-1.5 px-3 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold rounded-lg text-xs flex items-center justify-center gap-1.5 shadow-sm transition-all active:scale-95"
+                title="Concluir pedido e marcar como entregue"
+              >
+                <CheckCircle2 className="w-4 h-4 text-white" />
+                <span>Concluir e Entregar</span>
+              </button>
+            )
+          }
+        } else if (order.status === 'pronto_retirada' || order.status === 'em_rota') {
+          actionButton = (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation()
+                onUpdateStatus?.(order.id, 'entregue')
+              }}
+              className="flex-1 py-1.5 px-3 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold rounded-lg text-xs flex items-center justify-center gap-1.5 shadow-sm transition-all active:scale-95"
+              title="Concluir pedido e marcar como entregue"
+            >
+              <CheckCircle2 className="w-4 h-4 text-white" />
+              <span>Concluir e Entregar</span>
+            </button>
+          )
+        }
+
+        return (
+          <div className="mt-3 pt-3 border-t dark:border-gray-700 flex items-center justify-between gap-2">
+            {actionButton}
+            {order.status !== 'entregue' && (
+              <span
+                {...attributes}
+                {...listeners}
+                className="p-1.5 text-xs text-gray-400 dark:text-gray-500 select-none cursor-grab active:cursor-grabbing touch-none hover:text-gray-200"
+                title="Ou arraste para mudar o status"
+              >
+                ⠿
+              </span>
+            )}
+            <button
+              onClick={() => onCancel(order.id)}
+              className="p-1.5 text-gray-400 hover:text-red-500 transition-colors ml-auto"
+              title="Cancelar pedido"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )
+      })()}
     </div>
   )
 }
+
 
 export default function OrdersKanbanPage() {
   const router = useRouter()
@@ -656,8 +750,19 @@ export default function OrdersKanbanPage() {
     updateStatus(orderId, nextStatus)
   }
 
-  const pickupOrders = orders.filter((order) => order.status === pickupDrop.key)
-  const comandaOrders = orders.filter((order) => order.status === comandaDrop.key)
+  const pickupOrders = orders
+    .filter((order) => order.status === pickupDrop.key)
+    .sort((a, b) => {
+      const timeA = new Date(a.readyForPickupAt || a.preparedAt || a.createdAt).getTime()
+      const timeB = new Date(b.readyForPickupAt || b.preparedAt || b.createdAt).getTime()
+      if (timeB !== timeA) return timeB - timeA
+      return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    })
+
+  const comandaOrders = orders
+    .filter((order) => order.status === comandaDrop.key)
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+
 
   return (
     <div>
@@ -693,8 +798,22 @@ export default function OrdersKanbanPage() {
       >
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
           {columns.map((col) => {
-            const columnOrders = orders.filter((o) => o.status === col.key)
+            const columnOrders = orders
+              .filter((o) => o.status === col.key)
+              .sort((a, b) => {
+                const getTs = (o: Order) => {
+                  if (col.key === 'novo') return new Date(o.createdAt || 0).getTime()
+                  if (col.key === 'em_preparo') return new Date(o.preparedAt || o.createdAt || 0).getTime()
+                  if (col.key === 'em_rota') return new Date(o.sentAt || o.preparedAt || o.createdAt || 0).getTime()
+                  if (col.key === 'entregue') return new Date(o.deliveredAt || o.sentAt || o.readyForPickupAt || o.createdAt || 0).getTime()
+                  return new Date(o.createdAt || 0).getTime()
+                }
+                const diff = getTs(b) - getTs(a)
+                if (diff !== 0) return diff
+                return new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
+              })
             const isOver = dragOverCol === col.key
+
 
             return (
               <KanbanColumn
@@ -710,6 +829,7 @@ export default function OrdersKanbanPage() {
                     order={order}
                     onCancel={cancelOrder}
                     onOpenWhatsapp={(phone) => router.push(`/admin/whatsapp?phone=${encodeURIComponent(phone)}`)}
+                    onUpdateStatus={updateStatus}
                   />
                 ))}
               </KanbanColumn>
@@ -725,6 +845,7 @@ export default function OrdersKanbanPage() {
                   order={order}
                   onCancel={cancelOrder}
                   onOpenWhatsapp={(phone) => router.push(`/admin/whatsapp?phone=${encodeURIComponent(phone)}`)}
+                  onUpdateStatus={updateStatus}
                 />
               </div>
             ))}
@@ -737,6 +858,7 @@ export default function OrdersKanbanPage() {
                   order={order}
                   onCancel={cancelOrder}
                   onOpenWhatsapp={(phone) => router.push(`/admin/whatsapp?phone=${encodeURIComponent(phone)}`)}
+                  onUpdateStatus={updateStatus}
                 />
               </div>
             ))}

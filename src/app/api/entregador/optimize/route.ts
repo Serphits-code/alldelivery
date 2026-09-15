@@ -25,7 +25,11 @@ async function getDepotLocation() {
   const lat = parseCoordinate(map.vroom_depot_lat)
   const lng = parseCoordinate(map.vroom_depot_lng)
 
-  if (lat == null || lng == null) return null
+  if (lat == null || lng == null) {
+    const { getStoreCityLocation } = await import('@/lib/city-location')
+    const loc = await getStoreCityLocation()
+    return loc.depotLocation || [loc.lat, loc.lng]
+  }
   return [lat, lng] as [number, number]
 }
 

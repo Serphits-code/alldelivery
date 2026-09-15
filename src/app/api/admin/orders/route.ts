@@ -108,7 +108,14 @@ export async function POST(req: NextRequest) {
       comanda: { select: { number: true } },
       items: {
         include: {
-          product: { select: { name: true } },
+          product: {
+            select: {
+              id: true,
+              name: true,
+              categoryId: true,
+              category: { select: { id: true, name: true, slug: true } },
+            },
+          },
           extras: { include: { extra: { select: { name: true, price: true } } } },
           complements: { include: { complement: { select: { name: true } } } },
         },

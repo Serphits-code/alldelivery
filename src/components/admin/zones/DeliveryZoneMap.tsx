@@ -1,4 +1,4 @@
-﻿'use client'
+'use client'
 
 /**
  * DeliveryZoneMap — Leaflet imperativo (sem react-leaflet).
@@ -23,6 +23,7 @@ export interface ZoneForMap {
 interface Props {
   /** Lista de zonas já salvas — exibidas como polígonos coloridos */
   zones: ZoneForMap[]
+  cityCenter?: [number, number] | null
   /** Quando true, o mapa entra em modo de desenho de polígono */
   drawingMode: boolean
   /** Cor do polígono sendo desenhado (vem do color picker do formulário) */
@@ -33,7 +34,7 @@ interface Props {
   onDrawingCancel: () => void
 }
 
-const SPCenter: [number, number] = [-23.5505, -46.6333]
+const DEFAULT_STORE_CENTER: [number, number] = [-8.485794, -36.236579]
 
 function parseGeometry(g: string): [number, number][] {
   try {
@@ -45,7 +46,7 @@ function parseGeometry(g: string): [number, number][] {
   } catch { return [] }
 }
 
-export default function DeliveryZoneMap({ zones, drawingMode, drawingColor, onPolygonComplete, onDrawingCancel }: Props) {
+export default function DeliveryZoneMap({ zones, cityCenter, drawingMode, drawingColor, onPolygonComplete, onDrawingCancel }: Props) {
   const containerRef    = useRef<HTMLDivElement>(null)
   const mapRef           = useRef<LType.Map | null>(null)
   const zoneLayerRef     = useRef<LType.LayerGroup | null>(null)
@@ -179,9 +180,10 @@ export default function DeliveryZoneMap({ zones, drawingMode, drawingColor, onPo
         shadowUrl:     'https://unpkg.com/leaflet@1.9.0/dist/images/marker-shadow.png',
       })
 
+      const initialCenter = cityCenter || DEFAULT_STORE_CENTER
       const map = L.map(containerRef.current, {
         doubleClickZoom: false,  // desabilitado para não conflitar com fechar polígono
-      }).setView(SPCenter, 11)
+      }).setView(initialCenter, 13)
 
       // Satellite tiles: Google hybrid → Esri fallback
       const { addSatelliteTiles } = await import('@/lib/map-tiles')

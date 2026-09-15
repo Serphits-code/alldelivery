@@ -1,4 +1,4 @@
-﻿'use client'
+'use client'
 
 import { useEffect, useState } from 'react'
 import dynamic from 'next/dynamic'
@@ -37,8 +37,19 @@ export default function DeliveryZonesPage() {
   // Polígono desenhado no mapa
   const [geometry,     setGeometry]     = useState<[number, number][]>([])
   const [drawingMode,  setDrawingMode]  = useState(false)
+  const [cityCenter,   setCityCenter]   = useState<[number, number] | null>(null)
 
-  useEffect(() => { fetchZones() }, [])
+  useEffect(() => {
+    fetchZones()
+    fetch('/api/public/city')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data?.lat && data?.lng) {
+          setCityCenter([data.lat, data.lng])
+        }
+      })
+      .catch(() => {})
+  }, [])
 
   const fetchZones = async () => {
     const res = await fetch('/api/admin/delivery-zones')
@@ -156,6 +167,7 @@ export default function DeliveryZonesPage() {
             <DeliveryZoneMap
               key={mapKey}
               zones={zonesForMap}
+              cityCenter={cityCenter}
               drawingMode={drawingMode}
               drawingColor={color}
               onPolygonComplete={handlePolygonComplete}
