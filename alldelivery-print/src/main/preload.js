@@ -21,7 +21,10 @@ contextBridge.exposeInMainWorld('api', {
   // Pedidos em Tempo Real e Pedido Rápido
   getLiveOrders: () => ipcRenderer.invoke('get-live-orders'),
   updateOrderStatus: (orderId, newStatus) => ipcRenderer.invoke('update-order-status', orderId, newStatus),
+  updateOrder: (orderId, orderData) => ipcRenderer.invoke('update-order', orderId, orderData),
   submitQuickOrder: (orderData) => ipcRenderer.invoke('submit-quick-order', orderData),
+  settleQuickOrder: (orderId, payload) => ipcRenderer.invoke('settle-quick-order', orderId, payload),
+  printOrderDirect: (order, printerName, paperWidth) => ipcRenderer.invoke('print-order-direct', order, printerName, paperWidth),
 
   // Gestão de Comandas / Mesas
   getComandas: () => ipcRenderer.invoke('get-comandas'),

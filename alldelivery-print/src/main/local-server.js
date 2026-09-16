@@ -16,6 +16,18 @@ class LocalServer {
     this.isRunning = false
     this.syncWorker = null
     this.eventEmitter = null
+    this.sseClients = new Set()
+  }
+
+  broadcastEvent(eventType, data) {
+    const payload = `event: ${eventType}\ndata: ${JSON.stringify(data)}\n\n`
+    for (const client of this.sseClients) {
+      try {
+        client.write(payload)
+      } catch (err) {
+        this.sseClients.delete(client)
+      }
+    }
   }
 
   setSyncWorker(worker) {
@@ -154,6 +166,33 @@ class LocalServer {
     // ENDPOINTS DA REDE LOCAL (GARÇONS & APP)
     // ==========================================
 
+    // Endpoint SSE em tempo real para celulares dos garçons conectados ao Wi-Fi local
+    this.app.get('/api/local/events', (req, res) => {
+      res.setHeader('Content-Type', 'text/event-stream')
+      res.setHeader('Cache-Control', 'no-cache, no-transform')
+      res.setHeader('Connection', 'keep-alive')
+      res.setHeader('Access-Control-Allow-Origin', '*')
+      res.flushHeaders?.()
+
+      res.write('event: ping\ndata: {}\n\n')
+      this.sseClients.add(res)
+
+      req.on('close', () => {
+        this.sseClients.delete(res)
+      })
+    })
+
+    // Heartbeat regular para manter conexões SSE ativas
+    setInterval(() => {
+      for (const client of this.sseClients) {
+        try {
+          client.write('event: ping\ndata: {}\n\n')
+        } catch {
+          this.sseClients.delete(client)
+        }
+      }
+    }, 15000)
+
     // Status do servidor e adaptadores
     this.app.get('/api/local/status', (req, res) => {
       const offlineQueue = store.get('offlineQueue') || []
@@ -277,6 +316,10 @@ class LocalServer {
           store.set('cachedCatalog', catalog)
         }
       }
+      this.broadcastEvent('comanda_updated', { comandaId: id })
+      if (this.eventEmitter) {
+        this.eventEmitter('comandas-updated', { comandaId: id })
+      }
       res.json({ ok: true })
     })
 
@@ -291,6 +334,11 @@ class LocalServer {
           comanda.responsibleName = null
           store.set('cachedCatalog', catalog)
         }
+      }
+      this.broadcastEvent('comanda_updated', { comandaId: id })
+      this.broadcastEvent('comanda_closed', { comandaId: id })
+      if (this.eventEmitter) {
+        this.eventEmitter('comandas-updated', { comandaId: id })
       }
       res.json({ ok: true, message: 'Comanda liberada' })
     })
@@ -432,10 +480,17 @@ class LocalServer {
           }
         }
 
-        // 5. Notificar tela de pedidos em tempo real no Electron
+        // 5. Notificar tela de pedidos em tempo real no Electron e celulares locais
+        this.broadcastEvent('order_status_changed', { order: localOrder, newStatus: localOrder.status })
+        if (localOrder.comandaId) {
+          this.broadcastEvent('comanda_updated', { comandaId: localOrder.comandaId, comandaNumber: localOrder.comandaNumber })
+        }
         if (this.eventEmitter) {
           this.eventEmitter('local-order-created', localOrder)
           this.eventEmitter('live-orders-updated', { order: localOrder })
+          if (localOrder.comandaId) {
+            this.eventEmitter('comandas-updated', { comandaId: localOrder.comandaId })
+          }
         }
 
         // 6. Sincronizar com a VPS em segundo plano

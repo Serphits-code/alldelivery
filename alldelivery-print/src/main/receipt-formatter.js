@@ -59,12 +59,16 @@ function formatReceiptHTML({
     second: '2-digit',
   })
 
-  const orderTypeLabel =
-    order.type === 'local' || order.comandaId
-      ? `MESA / COMANDA #${order.comanda?.number || order.comandaNumber || 'LOCAL'}`
-      : order.type === 'retirada' || order.type === 'rapido'
-      ? 'BALCÃO / PEDIDO RÁPIDO'
-      : 'DELIVERY'
+  let orderTypeLabel = 'DELIVERY'
+  if (order.comanda?.number || order.comandaNumber || (order.reference && /Mesa\s*#?[0-9]+/i.test(order.reference))) {
+    const mMatch = order.reference ? order.reference.match(/Mesa\s*#?([0-9]+)/i) : null
+    const mNum = order.comanda?.number || order.comandaNumber || (mMatch ? mMatch[1] : 'LOCAL')
+    orderTypeLabel = `MESA #${mNum}`
+  } else if (order.type === 'retirada' || order.type === 'rapido') {
+    orderTypeLabel = 'BALCÃO / PEDIDO RÁPIDO'
+  } else if (order.type === 'local' || order.comandaId) {
+    orderTypeLabel = `MESA / COMANDA #${order.comanda?.number || order.comandaNumber || 'LOCAL'}`
+  }
 
   const customerPhone = order.customerPhone || order.phone || ''
   const customerAddress = order.customerAddress || order.address || ''
@@ -77,7 +81,17 @@ function formatReceiptHTML({
   let itemsTotal = 0
 
   items.forEach((item) => {
-    const itemSubtotal = (item.unitPrice || item.price || 0) * item.quantity
+    let extraSum = 0
+    if (item.extras && item.extras.length > 0) {
+      item.extras.forEach((e) => {
+        extraSum += (Number(e.price || e.extra?.price || 0)) * (Number(e.quantity) || 1)
+      })
+    }
+    const unitPrice = Number(item.unitPrice || item.price || 0)
+    const qty = Number(item.quantity) || 1
+    const itemSubtotal = item.totalPrice !== undefined && item.totalPrice !== null && Number(item.totalPrice) > 0
+      ? Number(item.totalPrice)
+      : (unitPrice + extraSum) * qty
     itemsTotal += itemSubtotal
 
     let extrasHtml = ''
@@ -85,7 +99,8 @@ function formatReceiptHTML({
       extrasHtml = item.extras
         .map((e) => {
           const name = e.nameSnapshot || e.extra?.name || e.name || 'Adicional'
-          const price = showPrices && e.price ? ` (+R$ ${Number(e.price).toFixed(2)})` : ''
+          const exPrice = Number(e.price || e.extra?.price || 0)
+          const price = showPrices && exPrice > 0 ? ` (+R$ ${exPrice.toFixed(2).replace('.', ',')})` : ''
           return `<div class="extra">+ ${e.quantity || 1}x ${escapeHtml(name)}${price}</div>`
         })
         .join('')
@@ -116,13 +131,13 @@ function formatReceiptHTML({
       : ''
 
     const priceColumn = showPrices
-      ? `<div class="price">R$ ${itemSubtotal.toFixed(2)}</div>`
+      ? `<div class="price">R$ ${itemSubtotal.toFixed(2).replace('.', ',')}</div>`
       : ''
 
     itemsHtml += `
       <div class="item-row">
         <div class="item-main">
-          <span class="qty">${item.quantity}x</span>
+          <span class="qty">${qty}x</span>
           <span class="name">${escapeHtml(item.product?.name || item.name || 'Produto')}</span>
           ${priceColumn}
         </div>
@@ -145,22 +160,34 @@ function formatReceiptHTML({
     let changeRows = ''
     if (changeFor && changeFor > total) {
       changeRows = `
-        <div class="total-row"><span>Pago pelo Cliente:</span><span>R$ ${changeFor.toFixed(2)}</span></div>
+        <div class="total-row"><span>Pago pelo Cliente:</span><span>R$ ${changeFor.toFixed(2).replace('.', ',')}</span></div>
         <div class="total-row total-change-highlight" style="font-weight:900; font-size:${is58mm ? '12px' : '13px'}; border-top:1.5px dashed #000; padding-top:2px; margin-top:2px;">
-          <span>TROCO A DEVOLVER:</span><span>R$ ${changeReturn.toFixed(2)}</span>
+          <span>TROCO A DEVOLVER:</span><span>R$ ${changeReturn.toFixed(2).replace('.', ',')}</span>
         </div>
       `
     } else if (changeFor) {
-      changeRows = `<div class="total-row"><span>Troco para:</span><span>R$ ${changeFor.toFixed(2)}</span></div>`
+      changeRows = `<div class="total-row"><span>Troco para:</span><span>R$ ${changeFor.toFixed(2).replace('.', ',')}</span></div>`
+    }
+
+    let paymentsBreakdown = ''
+    if (Array.isArray(order.settledPayments) && order.settledPayments.length > 0) {
+      paymentsBreakdown = order.settledPayments
+        .map(p => {
+          const mLabel = p.method === 'dinheiro' ? 'Dinheiro' : p.method === 'pix' ? 'PIX' : p.method === 'cartao_debito' ? 'Débito' : p.method === 'cartao_credito' ? 'Crédito' : p.method
+          const trInfo = p.changeFor ? ` (Troco p/ R$ ${Number(p.changeFor).toFixed(2).replace('.', ',')})` : ''
+          return `<div class="total-row" style="font-size:${is58mm ? '10px' : '11px'}; color:#222;"><span>• ${escapeHtml(mLabel)}:</span><span>R$ ${Number(p.amount).toFixed(2).replace('.', ',')}${trInfo}</span></div>`
+        })
+        .join('')
     }
 
     totalsHtml = `
       <div class="divider"></div>
       <div class="totals-table">
-        <div class="total-row"><span>Subtotal:</span><span>R$ ${subtotal.toFixed(2)}</span></div>
-        ${deliveryFee > 0 ? `<div class="total-row"><span>Taxa Entrega:</span><span>R$ ${deliveryFee.toFixed(2)}</span></div>` : ''}
-        <div class="total-row total-highlight"><span>TOTAL:</span><span>R$ ${total.toFixed(2)}</span></div>
+        <div class="total-row"><span>Subtotal:</span><span>R$ ${subtotal.toFixed(2).replace('.', ',')}</span></div>
+        ${deliveryFee > 0 ? `<div class="total-row"><span>Taxa Entrega:</span><span>R$ ${deliveryFee.toFixed(2).replace('.', ',')}</span></div>` : ''}
+        <div class="total-row total-highlight"><span>TOTAL:</span><span>R$ ${total.toFixed(2).replace('.', ',')}</span></div>
         <div class="total-row"><span>Pagamento:</span><span>${escapeHtml((order.paymentMethod || 'DINHEIRO').toUpperCase())}</span></div>
+        ${paymentsBreakdown}
         ${changeRows}
       </div>
     `

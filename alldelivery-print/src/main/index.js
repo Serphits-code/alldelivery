@@ -1,7 +1,8 @@
-const { app, BrowserWindow, ipcMain } = require('electron')
+const { app, BrowserWindow, ipcMain, Menu } = require('electron')
 const path = require('path')
 const store = require('./store')
 const printerManager = require('./printer-manager')
+const { formatReceiptHTML } = require('./receipt-formatter')
 const router = require('./router')
 const localServer = require('./local-server')
 const syncWorker = require('./sync-worker')
@@ -26,6 +27,7 @@ function createWindow() {
     minWidth: 920,
     minHeight: 640,
     title: 'AllDelivery Print — Sistema de Impressão e Ponte Local',
+    autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       nodeIntegration: false,
@@ -34,6 +36,9 @@ function createWindow() {
     icon: path.join(__dirname, '..', '..', 'assets', 'icon.png'),
     backgroundColor: '#0f172a',
   })
+
+  // Desativa o menu da aplicação para evitar captura acidental de foco com tecla Alt
+  Menu.setApplicationMenu(null)
 
   mainWindow.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'))
 
@@ -67,6 +72,14 @@ app.whenReady().then(async () => {
         store.set('cashier_last_closed_at', data.closedAt)
       }
       store.set('localOrders', [])
+    }
+    if (channel === 'comandas-updated' || channel === 'live-orders-updated') {
+      try {
+        localServer.broadcastEvent(
+          channel === 'comandas-updated' ? 'comanda_updated' : 'order_status_changed',
+          data || {}
+        )
+      } catch {}
     }
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send(channel, data)
@@ -389,6 +402,122 @@ ipcMain.handle('reprint-receipt', async (event, order) => {
   try {
     await router.routeAndPrintOrder(order, { forceReprint: true })
     return { ok: true }
+  } catch (e) {
+    return { ok: false, error: e.message }
+  }
+})
+
+ipcMain.handle('update-order', async (event, orderId, orderData) => {
+  try {
+    const serverUrl = store.get('serverUrl')
+    const apiPassword = store.get('apiPassword')
+
+    if (serverUrl && apiPassword) {
+      const rootUrl = serverUrl.replace(/\/api\/print.*$/i, '').replace(/\/+$/, '')
+      try {
+        const res = await fetch(`${rootUrl}/api/print/orders/${orderId}?password=${encodeURIComponent(apiPassword)}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json', 'x-api-password': apiPassword },
+          body: JSON.stringify(orderData),
+        })
+        if (res.ok) {
+          const updated = await res.json()
+          if (mainWindow && !mainWindow.isDestroyed()) {
+            mainWindow.webContents.send('live-orders-updated', { order: updated })
+          }
+          return { ok: true, order: updated }
+        }
+      } catch (err) {
+        console.warn('Erro ao atualizar pedido na VPS:', err.message)
+      }
+    }
+
+    // Atualização local
+    const localOrders = store.get('localOrders') || []
+    const target = localOrders.find((o) => o.id === orderId || o.localId === orderId)
+    if (target) {
+      Object.assign(target, orderData, { updatedAt: new Date().toISOString() })
+      store.set('localOrders', localOrders)
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('live-orders-updated', { order: target })
+      }
+      return { ok: true, order: target }
+    }
+
+    return { ok: true }
+  } catch (e) {
+    return { ok: false, error: e.message }
+  }
+})
+
+ipcMain.handle('settle-quick-order', async (event, orderId, payload) => {
+  try {
+    const serverUrl = store.get('serverUrl')
+    const apiPassword = store.get('apiPassword')
+
+    if (serverUrl && apiPassword) {
+      const rootUrl = serverUrl.replace(/\/api\/print.*$/i, '').replace(/\/+$/, '')
+      try {
+        const res = await fetch(`${rootUrl}/api/print/orders/${orderId}/settle?password=${encodeURIComponent(apiPassword)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-api-password': apiPassword },
+          body: JSON.stringify(payload),
+        })
+        if (res.ok) {
+          const data = await res.json()
+          if (mainWindow && !mainWindow.isDestroyed()) {
+            mainWindow.webContents.send('live-orders-updated', {})
+          }
+          return { ok: true, order: data.order }
+        }
+      } catch (err) {
+        console.warn('Erro ao dar baixa via print API:', err.message)
+      }
+    }
+
+    // Atualização local
+    const localOrders = store.get('localOrders') || []
+    const target = localOrders.find((o) => o.id === orderId || o.localId === orderId)
+    if (target) {
+      target.status = 'entregue'
+      target.deliveredAt = new Date().toISOString()
+      if (payload.paymentMethod) target.paymentMethod = payload.paymentMethod
+      if (payload.changeFor) target.changeFor = payload.changeFor
+      target.settled = true
+      target.settledPayments = payload.payments
+      store.set('localOrders', localOrders)
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('live-orders-updated', { order: target })
+      }
+      return { ok: true, order: target }
+    }
+
+    return { ok: true }
+  } catch (e) {
+    return { ok: false, error: e.message }
+  }
+})
+
+ipcMain.handle('print-order-direct', async (event, order, printerName, paperWidth = '80mm') => {
+  try {
+    const storeName = store.get('storeName', 'AllDelivery')
+    const htmlContent = formatReceiptHTML({
+      title: 'PEDIDO',
+      order: order,
+      items: order.items || [],
+      storeName: storeName,
+      paperWidth: paperWidth,
+      showPrices: true,
+    })
+
+    const res = await printerManager.printHTML({
+      printerName: printerName || '',
+      htmlContent: htmlContent,
+      paperWidth: paperWidth,
+      copies: 1,
+    })
+
+    return { ok: true, ...res }
   } catch (e) {
     return { ok: false, error: e.message }
   }

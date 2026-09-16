@@ -6,7 +6,7 @@
   <title>AllDelivery Print — Central de Impressão & Rede Local</title>
   <link rel="stylesheet" href="styles.css">
 </head>
-<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col antialiased select-none">
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col antialiased">
 
   <!-- TOPBAR -->
   <header class="bg-slate-900/90 backdrop-blur border-b border-slate-800 px-6 py-3 flex items-center justify-between sticky top-0 z-50">
@@ -59,7 +59,11 @@
       <span id="comandasActiveBadge" class="badge">0</span>
     </button>
     <button class="nav-tab" data-tab="tab-quick">
-      ⚡ Pedido Rápido
+      ⚡ Lançar Pedido Rápido
+    </button>
+    <button class="nav-tab" data-tab="tab-quick-orders">
+      📋 Pedidos Rápidos (Balcão)
+      <span id="quickOrdersPendingBadge" class="badge">0</span>
     </button>
     <button class="nav-tab" data-tab="tab-local">
       🌐 Rede Local & Garçons (Wi-Fi)
@@ -141,6 +145,12 @@
             🔄 Atualizar
           </button>
         </div>
+      </div>
+
+      <!-- Barra de Pesquisa Kanban -->
+      <div class="relative w-full">
+        <input type="text" id="kanbanSearchInput" class="input w-full pl-9 pr-8 text-xs bg-slate-950 border-slate-800 font-medium" placeholder="🔍 Buscar pedido por nº (#123) ou nome do cliente...">
+        <button id="btnClearKanbanSearch" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white text-xs hidden">✕</button>
       </div>
 
       <!-- 4 Colunas Kanban Principais -->
@@ -525,6 +535,47 @@
     </section>
 
     <!-- ============================================== -->
+    <!-- TAB: PEDIDOS RÁPIDOS EM ABERTO (CAIXA BALCÃO)  -->
+    <!-- ============================================== -->
+    <section id="tab-quick-orders" class="tab-pane space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-slate-900/60 p-4 rounded-xl border border-slate-800">
+        <div>
+          <h2 class="text-lg font-bold text-white flex items-center gap-2">
+            📋 Caixa & Baixa de Pedidos Rápidos
+          </h2>
+          <p class="text-xs text-slate-400 mt-0.5">
+            Gerencie os pedidos rápidos do balcão e dê baixa no valor com pagamentos únicos ou fracionados (exatamente igual às comandas).
+          </p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="btnRefreshQuickOrders" class="btn-secondary text-xs px-3 py-2 flex items-center gap-1.5">
+            🔄 Atualizar
+          </button>
+        </div>
+      </div>
+
+      <!-- Filtros e Busca de Pedidos Rápidos -->
+      <div class="flex flex-col sm:flex-row items-center justify-between gap-3 bg-slate-900/40 p-3 rounded-xl border border-slate-800">
+        <div class="flex items-center gap-2 w-full sm:w-auto" id="quickOrdersFilterBtns">
+          <button class="quick-filter-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 text-white shadow-sm" data-filter="pendentes">
+            Aguardando Baixa
+          </button>
+          <button class="quick-filter-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-800 text-slate-300 hover:text-white" data-filter="todos">
+            Todos de Hoje
+          </button>
+        </div>
+        <div class="w-full sm:w-72">
+          <input type="text" id="quickOrdersSearchInput" class="input w-full text-xs" placeholder="🔍 Buscar por nº do pedido ou cliente...">
+        </div>
+      </div>
+
+      <!-- Grid de Pedidos Rápidos -->
+      <div id="quickOrdersGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <!-- Injetado dinamicamente via app.js -->
+      </div>
+    </section>
+
+    <!-- ============================================== -->
     <!-- TAB 4: REDE LOCAL & GARÇONS                    -->
     <!-- ============================================== -->
     <section id="tab-local" class="tab-pane space-y-6">
@@ -878,6 +929,267 @@
         <button id="btnConfirmCloseCashier" class="flex-1 bg-red-600 hover:bg-red-700 text-white font-bold py-3 px-4 rounded-xl transition text-xs shadow-lg shadow-red-950/50">
           Confirmar Fechamento
         </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: BAIXA DE PEDIDO RÁPIDO COM PAGAMENTOS FRACIONADOS -->
+  <div id="modalQuickOrderCheckout" class="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4 hidden">
+    <div class="bg-slate-900 border border-slate-800 rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+        <div>
+          <h3 id="quickCheckoutTitle" class="text-lg font-bold text-white flex items-center gap-2">
+            💳 Baixa no Pedido Rápido #00
+          </h3>
+          <p class="text-xs text-slate-400">Abata pagamentos parciais ou totais até zerar o saldo</p>
+        </div>
+        <button id="btnCloseQuickCheckout" class="text-slate-400 hover:text-white text-lg p-1">✕</button>
+      </div>
+
+      <!-- Resumo de Itens -->
+      <div class="space-y-1 max-h-28 overflow-y-auto pr-1 bg-slate-950/60 p-2.5 rounded-xl border border-slate-800/80" id="quickCheckoutItemsSummary">
+        <!-- Injetado via app.js -->
+      </div>
+
+      <!-- Painel de Totais e Saldo Restante -->
+      <div class="grid grid-cols-3 gap-2">
+        <div class="bg-slate-950 p-3 rounded-xl border border-slate-800 text-center">
+          <span class="text-[10px] font-bold text-slate-400 uppercase block">Total Pedido</span>
+          <span id="quickCheckoutTotal" class="text-base font-black text-white font-mono">R$ 0,00</span>
+        </div>
+        <div class="bg-slate-950 p-3 rounded-xl border border-slate-800 text-center">
+          <span class="text-[10px] font-bold text-emerald-400 uppercase block">Total Pago</span>
+          <span id="quickCheckoutPaid" class="text-base font-black text-emerald-400 font-mono">R$ 0,00</span>
+        </div>
+        <div id="quickRemainingBox" class="bg-amber-950/40 p-3 rounded-xl border border-amber-500/30 text-center">
+          <span class="text-[10px] font-bold text-amber-300 uppercase block">Saldo Restante</span>
+          <span id="quickCheckoutRemaining" class="text-base font-black text-amber-400 font-mono">R$ 0,00</span>
+        </div>
+      </div>
+
+      <!-- Seção de Adicionar Pagamento -->
+      <div class="bg-slate-950 p-4 rounded-2xl border border-slate-800 space-y-3">
+        <label class="text-xs font-bold text-slate-300 block uppercase tracking-wider">Novo Pagamento / Abatimento</label>
+        
+        <div class="grid grid-cols-4 gap-1.5" id="quickPaymentButtons">
+          <button type="button" class="quick-modal-pay-btn py-2 px-2 rounded-xl text-xs font-bold border transition bg-indigo-600 text-white border-indigo-500 flex flex-col items-center gap-0.5" data-method="dinheiro">
+            <span>💵</span><span>Dinheiro</span>
+          </button>
+          <button type="button" class="quick-modal-pay-btn py-2 px-2 rounded-xl text-xs font-bold border transition bg-slate-900 border-slate-800 text-slate-300 hover:text-white flex flex-col items-center gap-0.5" data-method="pix">
+            <span>📱</span><span>PIX</span>
+          </button>
+          <button type="button" class="quick-modal-pay-btn py-2 px-2 rounded-xl text-xs font-bold border transition bg-slate-900 border-slate-800 text-slate-300 hover:text-white flex flex-col items-center gap-0.5" data-method="cartao_debito">
+            <span>💳</span><span>Débito</span>
+          </button>
+          <button type="button" class="quick-modal-pay-btn py-2 px-2 rounded-xl text-xs font-bold border transition bg-slate-900 border-slate-800 text-slate-300 hover:text-white flex flex-col items-center gap-0.5" data-method="cartao_credito">
+            <span>💳</span><span>Crédito</span>
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+          <div>
+            <label class="text-[11px] font-bold text-slate-300 block mb-1">Valor a Abater (R$)</label>
+            <input type="number" id="quickInputAmountToPay" class="input w-full text-sm font-mono font-bold" placeholder="0,00" step="any">
+          </div>
+
+          <div id="quickCashFieldsContainer" class="space-y-1">
+            <label class="text-[11px] font-bold text-slate-300 block mb-1">Valor Entregue pelo Cliente (R$)</label>
+            <input type="number" id="quickInputCashGiven" class="input w-full text-sm font-mono font-bold" placeholder="Ex: 50.00" step="any">
+            <div id="quickTrocoFeedback" class="text-xs text-amber-300 font-bold pt-0.5 flex justify-between">
+              <span>Troco:</span>
+              <span id="quickTrocoValue" class="font-mono text-sm font-black">R$ 0,00</span>
+            </div>
+          </div>
+        </div>
+
+        <button type="button" id="btnAddQuickPayment" class="btn-primary w-full py-2.5 text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-md">
+          <span>➕ Adicionar Pagamento</span>
+        </button>
+      </div>
+
+      <!-- Lista de Pagamentos Lançados -->
+      <div class="space-y-2">
+        <label class="text-xs font-bold text-slate-300 block uppercase tracking-wider">Pagamentos Lançados</label>
+        <div id="quickPaymentsList" class="space-y-1.5 max-h-32 overflow-y-auto pr-1">
+          <!-- Injetado via app.js -->
+        </div>
+      </div>
+
+      <!-- Ações -->
+      <div class="flex items-center gap-3 pt-2">
+        <button id="btnCancelQuickCheckout" class="flex-1 btn-secondary py-3 text-xs font-bold">
+          Cancelar
+        </button>
+        <button id="btnConfirmQuickCheckout" class="flex-1 btn-primary py-3 text-xs font-bold bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-1.5 shadow-lg shadow-emerald-950/50" disabled>
+          ✓ Finalizar Baixa do Pedido
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: PREVIEW DE IMPRESSÃO & SELETOR DE IMPRESSORA -->
+  <div id="modalOrderPrint" class="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 hidden">
+    <div class="bg-slate-900 border border-slate-800 rounded-3xl max-w-sm w-full p-5 shadow-2xl space-y-4 max-h-[92vh] flex flex-col">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+        <div>
+          <h4 id="printModalTitle" class="text-base font-bold text-white flex items-center gap-1.5">
+            🖨️ Imprimir Pedido #00
+          </h4>
+          <p class="text-[11px] text-slate-400">Prévia do cupom térmico e destino</p>
+        </div>
+        <button id="btnCloseOrderPrint" class="text-slate-400 hover:text-white text-lg p-1">✕</button>
+      </div>
+
+      <!-- Seletor de Impressora -->
+      <div class="space-y-2 bg-slate-950 p-3 rounded-xl border border-slate-800 text-xs">
+        <div>
+          <label class="block font-bold text-slate-300 mb-1">Selecionar Impressora Térmica:</label>
+          <select id="selectPrintModalPrinter" class="input w-full text-xs font-mono font-bold bg-slate-900 text-white">
+            <!-- Populado via app.js -->
+          </select>
+        </div>
+        <div class="flex items-center justify-between gap-2 pt-1">
+          <span class="text-slate-400">Largura do Papel:</span>
+          <select id="selectPrintModalWidth" class="input w-24 text-xs font-mono bg-slate-900 text-white">
+            <option value="80mm" selected>80mm</option>
+            <option value="58mm">58mm</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Container do Preview Térmico -->
+      <div class="flex-1 overflow-y-auto p-4 bg-slate-950 rounded-2xl border border-dashed border-slate-700 font-mono text-xs text-slate-200 shadow-inner space-y-2 select-text" id="printModalReceiptPreview">
+        <!-- Renderizado dinamicamente via app.js -->
+      </div>
+
+      <div class="flex items-center gap-2 pt-2 border-t border-slate-800">
+        <button id="btnCancelOrderPrint" class="btn-secondary flex-1 py-2.5 text-xs font-bold">Cancelar</button>
+        <button id="btnConfirmOrderPrint" class="btn-primary flex-1 py-2.5 text-xs font-extrabold bg-indigo-600 hover:bg-indigo-500 shadow-lg shadow-indigo-600/30 flex items-center justify-center gap-1.5">
+          🖨️ Imprimir Agora
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: EDITAR PEDIDO (KANBAN) -->
+  <div id="modalOrderEdit" class="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 hidden">
+    <div class="bg-slate-900 border border-slate-800 rounded-3xl max-w-xl w-full p-6 shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+        <div>
+          <h4 id="editOrderModalTitle" class="text-base font-bold text-white flex items-center gap-1.5">
+            ✏️ Editar Pedido #00
+          </h4>
+          <p class="text-[11px] text-slate-400">Atualize os dados cadastrais, itens e valores do pedido</p>
+        </div>
+        <button id="btnCloseOrderEdit" class="text-slate-400 hover:text-white text-lg p-1">✕</button>
+      </div>
+
+      <div class="space-y-3 text-xs">
+        <div>
+          <label class="block font-bold text-slate-300 mb-1">Nome do Cliente</label>
+          <input type="text" id="editOrderCustomerName" class="input w-full text-xs font-bold">
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block font-bold text-slate-300 mb-1">Telefone</label>
+            <input type="text" id="editOrderCustomerPhone" class="input w-full text-xs">
+          </div>
+          <div>
+            <label class="block font-bold text-slate-300 mb-1">Status</label>
+            <select id="editOrderStatus" class="input w-full text-xs font-bold">
+              <option value="novo">Novo</option>
+              <option value="em_preparo">Em Preparo</option>
+              <option value="pronto_retirada">Balcão</option>
+              <option value="em_rota">Em Rota</option>
+              <option value="entregue">Entregue</option>
+              <option value="cancelado">Cancelado</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label class="block font-bold text-slate-300 mb-1">Endereço de Entrega</label>
+          <input type="text" id="editOrderAddress" class="input w-full text-xs" placeholder="Rua, Avenida...">
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block font-bold text-slate-300 mb-1">Número</label>
+            <input type="text" id="editOrderAddressNumber" class="input w-full text-xs" placeholder="123">
+          </div>
+          <div>
+            <label class="block font-bold text-slate-300 mb-1">Referência</label>
+            <input type="text" id="editOrderReference" class="input w-full text-xs" placeholder="Apto...">
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block font-bold text-slate-300 mb-1">Forma de Pagamento</label>
+            <select id="editOrderPaymentMethod" class="input w-full text-xs">
+              <option value="dinheiro">💵 Dinheiro</option>
+              <option value="pix">📱 PIX</option>
+              <option value="cartao_debito">💳 Débito</option>
+              <option value="cartao_credito">💳 Crédito</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-bold text-slate-300 mb-1">Troco para (R$)</label>
+            <input type="number" id="editOrderChangeFor" class="input w-full text-xs font-mono" placeholder="50.00" step="any">
+          </div>
+        </div>
+
+        <div>
+          <label class="block font-bold text-slate-300 mb-1">Observações</label>
+          <input type="text" id="editOrderObs" class="input w-full text-xs">
+        </div>
+
+        <!-- Itens do Pedido com Exclusão e Ajuste de Quantidade -->
+        <div class="pt-2 border-t border-slate-800 space-y-2">
+          <div class="flex items-center justify-between">
+            <label class="block font-bold text-slate-300">Itens do Pedido (<span id="editOrderItemsCount">0</span>)</label>
+            <span class="text-[11px] text-slate-400">Exclua itens, altere quantidades ou adicione novos</span>
+          </div>
+
+          <div id="editOrderItemsList" class="space-y-1.5 max-h-48 overflow-y-auto bg-slate-950 p-2.5 rounded-xl border border-slate-800">
+            <!-- Renderizado dinamicamente com botões de -, +, e excluir -->
+          </div>
+
+          <!-- Adicionar Novo Item / Produto -->
+          <div class="bg-slate-950/70 p-3 rounded-xl border border-slate-800/80 space-y-2">
+            <label class="block font-bold text-indigo-400 text-[11px] uppercase tracking-wider">➕ Adicionar Produto ao Pedido</label>
+            <div class="flex items-center gap-2">
+              <select id="selectEditAddProduct" class="input flex-1 text-xs bg-slate-900 text-white font-medium">
+                <option value="">-- Selecione um produto para adicionar --</option>
+              </select>
+              <button type="button" id="btnEditAddProduct" class="btn-primary py-2 px-3 text-xs font-bold bg-indigo-600 hover:bg-indigo-500 shrink-0">
+                + Adicionar
+              </button>
+            </div>
+          </div>
+
+          <!-- Resumo Financeiro Dinâmico do Pedido em Edição -->
+          <div class="bg-slate-950 p-3 rounded-xl border border-slate-800/80 text-xs space-y-1">
+            <div class="flex justify-between text-slate-400">
+              <span>Subtotal Itens:</span>
+              <span id="editOrderSubtotalDisplay" class="font-mono text-white font-bold">R$ 0,00</span>
+            </div>
+            <div class="flex justify-between text-slate-400">
+              <span>Taxa de Entrega:</span>
+              <span id="editOrderFeeDisplay" class="font-mono text-white font-bold">R$ 0,00</span>
+            </div>
+            <div class="flex justify-between font-black text-sm text-white pt-1 border-t border-slate-800">
+              <span>Total Atualizado:</span>
+              <span id="editOrderTotalDisplay" class="font-mono text-emerald-400 text-base">R$ 0,00</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 pt-2 border-t border-slate-800">
+        <button id="btnCancelOrderEdit" class="btn-secondary flex-1 py-2.5 text-xs font-bold">Cancelar</button>
+        <button id="btnSaveOrderEdit" class="btn-primary flex-1 py-2.5 text-xs font-extrabold bg-indigo-600 hover:bg-indigo-500">Salvar Alterações</button>
       </div>
     </div>
   </div>

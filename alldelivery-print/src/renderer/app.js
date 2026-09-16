@@ -1,5 +1,77 @@
 // AllDelivery Print — Renderer Application Logic
 
+// =========================================================================
+// SISTEMA DE NOTIFICAÇÕES VISUAIS (SUBSTITUTO NÃO-BLOQUEANTE DO ALERT NATIVO)
+// =========================================================================
+function showAppToast(message, type = 'info') {
+  let container = document.getElementById('appToastContainer')
+  if (!container) {
+    container = document.createElement('div')
+    container.id = 'appToastContainer'
+    container.className = 'fixed top-4 right-4 z-[9999] flex flex-col gap-2 max-w-sm pointer-events-none'
+    document.body.appendChild(container)
+  }
+
+  const toast = document.createElement('div')
+  const str = String(message || '')
+  const isError = type === 'error' || str.includes('⚠️') || str.includes('Erro')
+  const isSuccess = type === 'success' || str.includes('✅') || str.includes('✓') || str.includes('🚀') || str.includes('⚡')
+
+  const bgBorder = isError
+    ? 'bg-red-950/95 border-red-500/50 text-red-100 shadow-red-950/50'
+    : isSuccess
+      ? 'bg-emerald-950/95 border-emerald-500/50 text-emerald-100 shadow-emerald-950/50'
+      : 'bg-slate-900/95 border-indigo-500/50 text-slate-100 shadow-indigo-950/50'
+
+  toast.className = `p-3.5 rounded-xl border shadow-2xl backdrop-blur text-xs font-bold transition-all duration-300 transform translate-y-2 opacity-0 pointer-events-auto flex items-start justify-between gap-3 ${bgBorder}`
+  toast.innerHTML = `
+    <div class="flex-1 whitespace-pre-line leading-relaxed">${escapeHtml(str)}</div>
+    <button type="button" class="text-slate-400 hover:text-white font-bold text-sm leading-none p-0.5">✕</button>
+  `
+
+  toast.querySelector('button').onclick = () => {
+    toast.classList.add('opacity-0', 'translate-y-2')
+    setTimeout(() => toast.remove(), 250)
+  }
+
+  container.appendChild(toast)
+
+  requestAnimationFrame(() => {
+    toast.classList.remove('opacity-0', 'translate-y-2')
+  })
+
+  setTimeout(() => {
+    if (toast.parentElement) {
+      toast.classList.add('opacity-0', 'translate-y-2')
+      setTimeout(() => toast.remove(), 250)
+    }
+  }, 4000)
+
+  // Recupera o foco na janela do Electron
+  window.focus()
+}
+
+// Substituir alert nativo do navegador para nunca congelar o foco do teclado no Electron
+window.alert = function (msg) {
+  showAppToast(String(msg || ''))
+}
+
+// Auto-selecionar conteúdo de campos numéricos e inputs ao receber foco
+document.addEventListener('focusin', (e) => {
+  if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) {
+    window.focus()
+    if (e.target.type === 'number' || e.target.classList.contains('input')) {
+      setTimeout(() => {
+        try {
+          if (document.activeElement === e.target && e.target.select) {
+            e.target.select()
+          }
+        } catch {}
+      }, 30)
+    }
+  }
+})
+
 let appConfig = {
   cards: [],
   serverUrl: '',
@@ -28,17 +100,24 @@ document.addEventListener('DOMContentLoaded', async () => {
   await loadNetworkAdapters()
   setupEventListeners()
   setupRealtimeListeners()
+  initKanbanSearch()
+  initOrderModals()
   initQuickOrder()
+  initQuickOrdersTab()
   initComandas()
   await loadLiveOrders()
   await loadComandas()
 
-  // Polling automático contínuo para atualizar painel de pedidos e comandas a cada 4s
+  // Polling automático contínuo para atualizar painel de pedidos, comandas e pedidos rápidos a cada 4s
   setInterval(() => {
     loadLiveOrders()
     const tabComandas = document.getElementById('tab-comandas')
     if (tabComandas && tabComandas.classList.contains('active')) {
       loadComandas()
+    }
+    const tabQuick = document.getElementById('tab-quick-orders')
+    if (tabQuick && tabQuick.classList.contains('active')) {
+      renderQuickOrdersTab()
     }
   }, 4000)
 })
@@ -62,6 +141,8 @@ function initTabs() {
         loadLiveOrders()
       } else if (targetId === 'tab-comandas') {
         loadComandas()
+      } else if (targetId === 'tab-quick-orders') {
+        renderQuickOrdersTab()
       }
     })
   })
@@ -613,15 +694,67 @@ function getStageChips(order) {
 // ==========================================
 // PAINEL DE PEDIDOS EM TEMPO REAL (KANBAN)
 // ==========================================
+let currentLiveOrders = []
+let kanbanSearchQuery = ''
+
+function initKanbanSearch() {
+  const input = document.getElementById('kanbanSearchInput')
+  const btnClear = document.getElementById('btnClearKanbanSearch')
+  input?.addEventListener('input', (e) => {
+    kanbanSearchQuery = e.target.value.toLowerCase().trim()
+    btnClear?.classList.toggle('hidden', !kanbanSearchQuery)
+    filterAndRenderKanban()
+  })
+  btnClear?.addEventListener('click', () => {
+    if (input) input.value = ''
+    kanbanSearchQuery = ''
+    btnClear?.classList.add('hidden')
+    filterAndRenderKanban()
+  })
+}
+
 async function loadLiveOrders() {
   try {
     if (!window.api || !window.api.getLiveOrders) return
     const res = await window.api.getLiveOrders()
-    const orders = res?.orders || []
-    renderKanbanOrders(orders)
+    currentLiveOrders = res?.orders || []
+    filterAndRenderKanban()
+    updateQuickOrdersBadge()
   } catch (e) {
     console.warn('Erro ao carregar pedidos em tempo real:', e)
   }
+}
+
+function filterAndRenderKanban() {
+  let ordersToRender = currentLiveOrders
+  if (kanbanSearchQuery) {
+    const q = kanbanSearchQuery.replace(/^#/, '').toLowerCase()
+    ordersToRender = currentLiveOrders.filter((o) => {
+      const orderNum = String(o.orderNumber || o.displayId || o.localSeq || o.localId || '').toLowerCase()
+      const custName = String(o.customerName || '').toLowerCase()
+      const custPhone = String(o.customerPhone || o.phone || '').toLowerCase()
+      const tableNum = String(o.comanda?.number || o.comandaNumber || '').toLowerCase()
+      return (
+        orderNum.includes(q) ||
+        custName.includes(kanbanSearchQuery) ||
+        custPhone.includes(kanbanSearchQuery) ||
+        tableNum.includes(q)
+      )
+    })
+  }
+  renderKanbanOrders(ordersToRender)
+}
+
+function updateQuickOrdersBadge() {
+  const badge = document.getElementById('quickOrdersPendingBadge')
+  if (!badge) return
+  const pending = currentLiveOrders.filter((o) => {
+    const isQuick = (!o.comandaId && !o.comanda && o.type !== 'delivery') ||
+      (o.observations || '').toLowerCase().includes('rápido') ||
+      (o.observations || '').toLowerCase().includes('rapido')
+    return isQuick && o.status !== 'entregue' && o.status !== 'cancelado' && !o.settled
+  })
+  badge.textContent = pending.length
 }
 
 function sortByStatusTimestamp(list, status) {
@@ -964,11 +1097,16 @@ function createKanbanOrderCard(order) {
       ` : ''}
     </div>
 
-    <!-- Ações: Imprimir & Mudar Status -->
+    <!-- Ações: Editar, Imprimir com Seletor & Mudar Status -->
     <div class="flex items-center justify-between pt-2 border-t border-slate-800/80 gap-2">
-      <button class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold btn-reprint-order flex items-center gap-1 text-xs transition-colors">
-        🖨️ Imprimir
-      </button>
+      <div class="flex items-center gap-1.5">
+        <button type="button" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold btn-edit-order-card flex items-center gap-1 text-xs transition-colors" title="Editar dados do pedido">
+          ✏️ Editar
+        </button>
+        <button type="button" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold btn-print-order-card flex items-center gap-1 text-xs transition-colors" title="Prévia e Seleção de Impressora">
+          🖨️ Imprimir
+        </button>
+      </div>
       <div class="flex items-center gap-1.5">
         ${advanceBtnHtml}
       </div>
@@ -987,12 +1125,16 @@ function createKanbanOrderCard(order) {
     }
   })
 
-  // Botão Reimprimir
-  el.querySelector('.btn-reprint-order')?.addEventListener('click', async () => {
-    if (window.api && window.api.reprintReceipt) {
-      await window.api.reprintReceipt(order)
-      alert('Cupom enviado à impressora!')
-    }
+  // Botão Editar Pedido no Card
+  el.querySelector('.btn-edit-order-card')?.addEventListener('click', (e) => {
+    e.stopPropagation()
+    openOrderEditModal(order)
+  })
+
+  // Botão Imprimir com Prévia e Seleção de Impressora
+  el.querySelector('.btn-print-order-card')?.addEventListener('click', (e) => {
+    e.stopPropagation()
+    openOrderPrintModal(order)
   })
 
   // Botões Avançar Status
@@ -1009,6 +1151,489 @@ function createKanbanOrderCard(order) {
   })
 
   return el
+}
+
+// ==========================================
+// MODAIS DE EDIÇÃO E IMPRESSÃO DE PEDIDOS
+// ==========================================
+let currentEditingOrder = null
+let currentPrintingOrder = null
+
+function initOrderModals() {
+  // Modal de Edição
+  document.getElementById('btnCloseOrderEdit')?.addEventListener('click', closeOrderEditModal)
+  document.getElementById('btnCancelOrderEdit')?.addEventListener('click', closeOrderEditModal)
+  document.getElementById('btnSaveOrderEdit')?.addEventListener('click', saveOrderEditAction)
+
+  // Modal de Impressão
+  document.getElementById('btnCloseOrderPrint')?.addEventListener('click', closeOrderPrintModal)
+  document.getElementById('btnCancelOrderPrint')?.addEventListener('click', closeOrderPrintModal)
+  document.getElementById('btnConfirmOrderPrint')?.addEventListener('click', confirmOrderPrintAction)
+}
+
+let editOrderDraftItems = []
+
+function renderEditOrderItemsList() {
+  const container = document.getElementById('editOrderItemsList')
+  const countEl = document.getElementById('editOrderItemsCount')
+  const subtotalEl = document.getElementById('editOrderSubtotalDisplay')
+  const feeEl = document.getElementById('editOrderFeeDisplay')
+  const totalEl = document.getElementById('editOrderTotalDisplay')
+
+  if (!container) return
+
+  if (countEl) countEl.textContent = String(editOrderDraftItems.length)
+
+  const deliveryFee = Number(currentEditingOrder?.deliveryFee || 0)
+  const computedSubtotal = editOrderDraftItems.reduce((acc, it) => {
+    const itemTotal = Number(it.totalPrice !== undefined && it.totalPrice !== null ? it.totalPrice : (it.unitPrice || 0) * (it.quantity || 1))
+    return acc + itemTotal
+  }, 0)
+  const computedTotal = computedSubtotal + deliveryFee
+
+  if (subtotalEl) subtotalEl.textContent = `R$ ${computedSubtotal.toFixed(2).replace('.', ',')}`
+  if (feeEl) feeEl.textContent = `R$ ${deliveryFee.toFixed(2).replace('.', ',')}`
+  if (totalEl) totalEl.textContent = `R$ ${computedTotal.toFixed(2).replace('.', ',')}`
+
+  if (editOrderDraftItems.length === 0) {
+    container.innerHTML = '<div class="text-slate-500 text-xs text-center py-4">Nenhum item restante no pedido. Adicione produtos abaixo.</div>'
+    return
+  }
+
+  container.innerHTML = editOrderDraftItems
+    .map((it, idx) => {
+      const qty = it.quantity || 1
+      const unitP = Number(it.unitPrice || 0)
+      const itTotal = Number(it.totalPrice !== undefined && it.totalPrice !== null ? it.totalPrice : unitP * qty)
+
+      let extrasInfo = ''
+      if (it.flavors && it.flavors.length > 0) {
+        extrasInfo += `<div class="text-[10px] text-purple-400 font-bold">Sabores: ${escapeHtml(it.flavors.join(', '))}</div>`
+      }
+      if (it.extras && it.extras.length > 0) {
+        it.extras.forEach((ex) => {
+          const exName = ex.nameSnapshot || ex.name || 'Adicional'
+          const exPrice = Number(ex.price || 0)
+          const pStr = exPrice > 0 ? ` (+R$ ${exPrice.toFixed(2).replace('.', ',')})` : ''
+          extrasInfo += `<div class="text-[10px] text-amber-400 font-medium">+ ${ex.quantity || 1}x ${escapeHtml(exName)}${pStr}</div>`
+        })
+      }
+      if (it.complements && it.complements.length > 0) {
+        const cNames = it.complements.map((c) => c.complement?.name || c.name || c).join(', ')
+        extrasInfo += `<div class="text-[10px] text-teal-400 font-medium">🧩 ${escapeHtml(cNames)}</div>`
+      }
+      if (it.observations) {
+        extrasInfo += `<div class="text-[10px] text-slate-400 italic">Obs: ${escapeHtml(it.observations)}</div>`
+      }
+
+      return `
+        <div class="p-2.5 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-between gap-3 text-xs">
+          <div class="flex-1 min-w-0">
+            <div class="flex items-baseline justify-between">
+              <span class="font-bold text-slate-100 truncate">${escapeHtml(it.name)}</span>
+              <span class="font-mono text-emerald-400 font-bold ml-2 shrink-0">R$ ${itTotal.toFixed(2).replace('.', ',')}</span>
+            </div>
+            <div class="text-[10px] text-slate-400 font-mono">Un: R$ ${unitP.toFixed(2).replace('.', ',')}</div>
+            ${extrasInfo}
+          </div>
+
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" class="w-6 h-6 rounded bg-slate-800 hover:bg-slate-700 text-white font-bold flex items-center justify-center text-xs active:scale-95" onclick="changeEditItemQty(${idx}, -1)" title="Diminuir quantidade">−</button>
+            <span class="w-6 text-center font-bold text-white font-mono">${qty}</span>
+            <button type="button" class="w-6 h-6 rounded bg-slate-800 hover:bg-slate-700 text-white font-bold flex items-center justify-center text-xs active:scale-95" onclick="changeEditItemQty(${idx}, 1)" title="Aumentar quantidade">+</button>
+            <button type="button" class="w-7 h-7 ml-1 rounded-lg bg-red-500/10 hover:bg-red-500 text-red-400 hover:text-white font-bold flex items-center justify-center text-xs transition-colors" onclick="removeEditItem(${idx})" title="Excluir este item do pedido">✕</button>
+          </div>
+        </div>
+      `
+    })
+    .join('')
+}
+
+function changeEditItemQty(idx, delta) {
+  const item = editOrderDraftItems[idx]
+  if (!item) return
+  const newQty = (item.quantity || 1) + delta
+  if (newQty <= 0) {
+    removeEditItem(idx)
+    return
+  }
+  const extrasSum = (item.extras || []).reduce((acc, ex) => acc + (Number(ex.price || 0)) * (Number(ex.quantity || 1)), 0)
+  const basePrice = Number(item.unitPrice || item.price || 0)
+  item.quantity = newQty
+  item.totalPrice = (basePrice + extrasSum) * newQty
+  renderEditOrderItemsList()
+}
+
+function removeEditItem(idx) {
+  editOrderDraftItems.splice(idx, 1)
+  renderEditOrderItemsList()
+}
+
+window.changeEditItemQty = changeEditItemQty
+window.removeEditItem = removeEditItem
+
+function openOrderEditModal(order) {
+  currentEditingOrder = order
+  const modal = document.getElementById('modalOrderEdit')
+  if (!modal) return
+
+  const num = order.orderNumber ? `#${order.orderNumber}` : order.displayId ? `#${order.displayId}` : '#00'
+  const title = document.getElementById('editOrderModalTitle')
+  if (title) title.textContent = `✏️ Editar Pedido ${num}`
+
+  const nameInput = document.getElementById('editOrderCustomerName')
+  if (nameInput) nameInput.value = order.customerName || ''
+
+  const phoneInput = document.getElementById('editOrderCustomerPhone')
+  if (phoneInput) phoneInput.value = order.customerPhone || order.phone || ''
+
+  const statusSelect = document.getElementById('editOrderStatus')
+  if (statusSelect) statusSelect.value = order.status || 'novo'
+
+  const addressInput = document.getElementById('editOrderAddress')
+  if (addressInput) addressInput.value = order.customerAddress || order.address || ''
+
+  const addressNumInput = document.getElementById('editOrderAddressNumber')
+  if (addressNumInput) addressNumInput.value = order.addressNumber || ''
+
+  const refInput = document.getElementById('editOrderReference')
+  if (refInput) refInput.value = order.reference || ''
+
+  const paySelect = document.getElementById('editOrderPaymentMethod')
+  if (paySelect) paySelect.value = order.paymentMethod || 'dinheiro'
+
+  const changeInput = document.getElementById('editOrderChangeFor')
+  if (changeInput) changeInput.value = order.changeFor ? Number(order.changeFor) : ''
+
+  const obsInput = document.getElementById('editOrderObs')
+  if (obsInput) obsInput.value = order.observations || ''
+
+  // Popular Select de Adição de Produtos com catálogo disponível
+  const selectProd = document.getElementById('selectEditAddProduct')
+  if (selectProd) {
+    selectProd.innerHTML = '<option value="">-- Selecione um produto para adicionar --</option>'
+    const prods = (availableProducts || []).filter((p) => p.active !== false)
+    prods.forEach((p) => {
+      const opt = document.createElement('option')
+      opt.value = p.id
+      const optNotes = []
+      if (p.flavors && p.flavors.length > 0) optNotes.push(`${p.flavors.length} sabores`)
+      if (p.extras && p.extras.length > 0) optNotes.push(`${p.extras.length} adicionais`)
+      const hasOpts = optNotes.length > 0 ? ` (${optNotes.join(', ')})` : ''
+      opt.textContent = `${p.name} - R$ ${Number(p.price || 0).toFixed(2).replace('.', ',')}${hasOpts}`
+      selectProd.appendChild(opt)
+    })
+  }
+
+  const btnAdd = document.getElementById('btnEditAddProduct')
+  if (btnAdd) {
+    btnAdd.onclick = () => {
+      const selectProdEl = document.getElementById('selectEditAddProduct')
+      const prodId = selectProdEl?.value
+      if (!prodId) {
+        showAppToast('Selecione um produto no dropdown para adicionar.', 'warning')
+        return
+      }
+      const prod = (availableProducts || []).find((p) => p.id === prodId)
+      if (!prod) return
+      openProductCustomizeModal(prod, 'edit-order')
+    }
+  }
+
+  // Inicializar itens rascunho com suporte completo a clone
+  editOrderDraftItems = (order.items || []).map((it) => {
+    let flavorsArr = []
+    if (it.flavors) {
+      try {
+        flavorsArr = typeof it.flavors === 'string' ? JSON.parse(it.flavors) : it.flavors
+      } catch {}
+    }
+    const extrasArr = (it.extras || []).map((e) => ({
+      extraId: e.extraId || e.extra?.id || e.id,
+      name: e.nameSnapshot || e.extra?.name || e.name || 'Adicional',
+      price: Number(e.price || e.extra?.price || 0),
+      quantity: Number(e.quantity || 1),
+    }))
+    const complementsArr = (it.complements || []).map((c) => ({
+      complementId: c.complementId || c.complement?.id || c.id,
+      name: c.complement?.name || c.name || c,
+    }))
+
+    const unitPrice = Number(it.unitPrice || it.price || it.product?.price || 0)
+    const qty = Number(it.quantity || 1)
+    const totalPrice = Number(it.totalPrice !== undefined && it.totalPrice !== null ? it.totalPrice : unitPrice * qty)
+
+    return {
+      productId: it.productId || it.product?.id,
+      name: it.product?.name || it.name || 'Produto',
+      quantity: qty,
+      unitPrice: unitPrice,
+      totalPrice: totalPrice,
+      flavors: Array.isArray(flavorsArr) ? flavorsArr : [],
+      extras: extrasArr,
+      complements: complementsArr,
+      observations: it.observations || '',
+    }
+  })
+
+  renderEditOrderItemsList()
+  modal.classList.remove('hidden')
+}
+
+function closeOrderEditModal() {
+  currentEditingOrder = null
+  editOrderDraftItems = []
+  document.getElementById('modalOrderEdit')?.classList.add('hidden')
+}
+
+async function saveOrderEditAction() {
+  if (!currentEditingOrder) return
+  const targetId = currentEditingOrder.id || currentEditingOrder.localId
+  if (!targetId) return
+
+  if (editOrderDraftItems.length === 0) {
+    showAppToast('O pedido deve conter pelo menos um item!', 'warning')
+    return
+  }
+
+  const saveBtn = document.getElementById('btnSaveOrderEdit')
+  if (saveBtn) {
+    saveBtn.disabled = true
+    saveBtn.textContent = 'Salvando...'
+  }
+
+  const deliveryFee = Number(currentEditingOrder.deliveryFee || 0)
+  const computedSubtotal = editOrderDraftItems.reduce((acc, it) => {
+    return acc + Number(it.totalPrice !== undefined && it.totalPrice !== null ? it.totalPrice : (it.unitPrice || 0) * (it.quantity || 1))
+  }, 0)
+  const computedTotal = computedSubtotal + deliveryFee
+
+  const changeVal = document.getElementById('editOrderChangeFor')?.value
+  const payload = {
+    customerName: (document.getElementById('editOrderCustomerName')?.value || '').trim() || 'Cliente Balcão',
+    customerPhone: (document.getElementById('editOrderCustomerPhone')?.value || '').trim() || null,
+    status: document.getElementById('editOrderStatus')?.value || currentEditingOrder.status,
+    customerAddress: (document.getElementById('editOrderAddress')?.value || '').trim() || null,
+    addressNumber: (document.getElementById('editOrderAddressNumber')?.value || '').trim() || null,
+    reference: (document.getElementById('editOrderReference')?.value || '').trim() || null,
+    paymentMethod: document.getElementById('editOrderPaymentMethod')?.value || currentEditingOrder.paymentMethod,
+    changeFor: changeVal ? parseFloat(changeVal) : null,
+    observations: (document.getElementById('editOrderObs')?.value || '').trim(),
+    items: editOrderDraftItems,
+    subtotal: computedSubtotal,
+    deliveryFee: deliveryFee,
+    total: computedTotal,
+  }
+
+  try {
+    const res = await window.api.updateOrder(targetId, payload)
+    if (res && res.ok) {
+      showAppToast('✓ Pedido e itens atualizados com sucesso!', 'success')
+      closeOrderEditModal()
+      await loadLiveOrders()
+    } else {
+      showAppToast(`Erro ao atualizar pedido: ${res?.error || 'Falha ao salvar dados'}`, 'error')
+    }
+  } catch (err) {
+    showAppToast(`Erro ao atualizar pedido: ${err.message}`, 'error')
+  } finally {
+    if (saveBtn) {
+      saveBtn.disabled = false
+      saveBtn.textContent = 'Salvar Alterações'
+    }
+  }
+}
+
+function openOrderPrintModal(order) {
+  currentPrintingOrder = order
+  const modal = document.getElementById('modalOrderPrint')
+  if (!modal) return
+
+  const num = order.orderNumber ? `#${order.orderNumber}` : order.displayId ? `#${order.displayId}` : '#00'
+  const title = document.getElementById('printModalTitle')
+  if (title) title.textContent = `🖨️ Imprimir Pedido ${num}`
+
+  // Popular Select de Impressoras
+  const selectPrinter = document.getElementById('selectPrintModalPrinter')
+  if (selectPrinter) {
+    selectPrinter.innerHTML = ''
+    if (!installedPrinters || installedPrinters.length === 0) {
+      selectPrinter.innerHTML = '<option value="">Impressora Padrão do Sistema</option>'
+    } else {
+      installedPrinters.forEach((p) => {
+        const pName = typeof p === 'string' ? p : p.name || p.displayName
+        const opt = document.createElement('option')
+        opt.value = pName
+        opt.textContent = pName
+        selectPrinter.appendChild(opt)
+      })
+    }
+  }
+
+  // Renderizar Prévia do Cupom Térmico
+  renderReceiptPreviewInModal(order)
+
+  modal.classList.remove('hidden')
+}
+
+function closeOrderPrintModal() {
+  currentPrintingOrder = null
+  document.getElementById('modalOrderPrint')?.classList.add('hidden')
+}
+
+function renderReceiptPreviewInModal(order) {
+  const container = document.getElementById('printModalReceiptPreview')
+  if (!container) return
+
+  const num = order.orderNumber ? `#${order.orderNumber}` : order.displayId ? `#${order.displayId}` : '#00'
+  const storeName = appConfig.storeName || 'Delícias da Quiteira'
+  const dateStr = order.createdAt ? new Date(order.createdAt).toLocaleString('pt-BR') : new Date().toLocaleString('pt-BR')
+
+  let itemsHtml = ''
+  ;(order.items || []).forEach((it) => {
+    const qty = it.quantity || 1
+    const pName = it.product?.name || it.name || 'Item'
+    const unitPrice = Number(it.unitPrice || it.price || 0)
+    const itTotal = Number(it.totalPrice || unitPrice * qty || 0)
+
+    let extraLines = ''
+    if (it.flavors) {
+      try {
+        const fl = typeof it.flavors === 'string' ? JSON.parse(it.flavors) : it.flavors
+        if (Array.isArray(fl) && fl.length > 0) extraLines += `<div class="text-[10px] text-purple-400 font-bold">Sabores: ${escapeHtml(fl.join(', '))}</div>`
+      } catch {}
+    }
+    if (it.extras && it.extras.length > 0) {
+      it.extras.forEach((ex) => {
+        const exName = ex.nameSnapshot || ex.name || 'Adicional'
+        const exPrice = Number(ex.price || 0)
+        const pStr = exPrice > 0 ? ` (+R$ ${exPrice.toFixed(2).replace('.', ',')})` : ''
+        extraLines += `<div class="text-[10px] text-amber-400 font-medium">+ ${ex.quantity || 1}x ${escapeHtml(exName)}${pStr}</div>`
+      })
+    }
+    if (it.complements && it.complements.length > 0) {
+      const compNames = it.complements.map((c) => c.complement?.name || c.name || c).filter(Boolean).join(', ')
+      if (compNames) extraLines += `<div class="text-[10px] text-teal-400 font-medium">🧩 ${escapeHtml(compNames)}</div>`
+    }
+    if (it.observations) {
+      extraLines += `<div class="text-[10px] text-slate-400 italic">Obs: ${escapeHtml(it.observations)}</div>`
+    }
+
+    itemsHtml += `
+      <div class="py-1.5 border-b border-dashed border-slate-700/60">
+        <div class="flex justify-between items-baseline font-bold text-slate-100">
+          <span>${qty}x ${escapeHtml(pName)}</span>
+          <span class="font-mono text-emerald-400">R$ ${itTotal.toFixed(2).replace('.', ',')}</span>
+        </div>
+        ${extraLines}
+      </div>
+    `
+  })
+
+  const subtotal = Number(order.subtotal || 0)
+  const deliveryFee = Number(order.deliveryFee || 0)
+  const total = Number(order.total || subtotal + deliveryFee)
+  const changeFor = order.changeFor ? Number(order.changeFor) : null
+  const trocoReturn = changeFor && changeFor > total ? changeFor - total : 0
+
+  let orderTypeLabel = 'BALCÃO'
+  if (order.comanda?.number || order.comandaNumber || (order.reference && /Mesa\s*#?[0-9]+/i.test(order.reference))) {
+    const mMatch = order.reference ? order.reference.match(/Mesa\s*#?([0-9]+)/i) : null
+    const mNum = order.comanda?.number || order.comandaNumber || (mMatch ? mMatch[1] : 'LOCAL')
+    orderTypeLabel = `MESA #${mNum}`
+  } else if (order.type === 'delivery') {
+    orderTypeLabel = 'DELIVERY'
+  } else if (order.type === 'retirada' || order.type === 'rapido') {
+    orderTypeLabel = 'BALCÃO / PEDIDO RÁPIDO'
+  }
+
+  const rawAddress = order.customerAddress || order.address || ''
+  const addressNum = order.addressNumber ? `, Nº ${order.addressNumber}` : ''
+  const addressLine = rawAddress ? `${rawAddress}${addressNum}` : ''
+
+  let paymentsBreakdown = ''
+  if (Array.isArray(order.settledPayments) && order.settledPayments.length > 0) {
+    paymentsBreakdown = order.settledPayments
+      .map((p) => {
+        const mLabel = p.method === 'dinheiro' ? 'Dinheiro' : p.method === 'pix' ? 'PIX' : p.method === 'cartao_debito' ? 'Débito' : p.method === 'cartao_credito' ? 'Crédito' : p.method
+        const trInfo = p.changeFor ? ` (Troco p/ R$ ${Number(p.changeFor).toFixed(2).replace('.', ',')})` : ''
+        return `<div class="flex justify-between text-[10px] text-slate-300"><span>• ${escapeHtml(mLabel)}:</span><span class="font-mono">R$ ${Number(p.amount).toFixed(2).replace('.', ',')}${trInfo}</span></div>`
+      })
+      .join('')
+  }
+
+  container.innerHTML = `
+    <div class="text-center border-b border-dashed border-slate-700 pb-2">
+      <div class="font-black text-sm tracking-wider uppercase text-white">${escapeHtml(storeName)}</div>
+      <div class="text-[11px] font-bold text-indigo-400 mt-0.5">CUPOM DE PEDIDO ${num}</div>
+      <div class="text-[10px] text-slate-400">${escapeHtml(dateStr)}</div>
+    </div>
+
+    <div class="py-1.5 border-b border-dashed border-slate-700 text-[11px] space-y-0.5">
+      <div><span class="font-bold text-slate-400">CLIENTE:</span> <span class="text-white font-bold">${escapeHtml(order.customerName || 'Balcão')}</span></div>
+      ${order.customerPhone ? `<div><span class="font-bold text-slate-400">FONE:</span> <span class="text-slate-200">${escapeHtml(order.customerPhone)}</span></div>` : ''}
+      ${addressLine ? `<div><span class="font-bold text-slate-400">END:</span> <span class="text-slate-200">${escapeHtml(addressLine)}</span></div>` : ''}
+      ${order.reference ? `<div><span class="font-bold text-slate-400">REF:</span> <span class="text-slate-400">${escapeHtml(order.reference)}</span></div>` : ''}
+      <div><span class="font-bold text-slate-400">TIPO:</span> <span class="text-white font-bold uppercase">${escapeHtml(orderTypeLabel)}</span></div>
+      <div><span class="font-bold text-slate-400">PAGAMENTO:</span> <span class="text-slate-200 uppercase font-bold">${escapeHtml(order.paymentMethod || 'Não informado')}</span></div>
+      ${paymentsBreakdown ? `<div class="pt-0.5 pb-0.5 space-y-0.5 border-t border-dashed border-slate-800">${paymentsBreakdown}</div>` : ''}
+      ${changeFor ? `<div class="text-amber-300 font-bold">VALOR RECEBIDO: R$ ${changeFor.toFixed(2).replace('.', ',')}</div>` : ''}
+      ${trocoReturn > 0 ? `<div class="text-emerald-400 font-bold">TROCO A DEVOLVER: R$ ${trocoReturn.toFixed(2).replace('.', ',')}</div>` : ''}
+      ${order.observations ? `<div class="italic text-slate-300 mt-1 bg-slate-900/90 p-1.5 rounded border border-slate-800">Obs: ${escapeHtml(order.observations)}</div>` : ''}
+    </div>
+
+    <div class="py-1">
+      <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider pb-1">ITENS DO PEDIDO</div>
+      ${itemsHtml}
+    </div>
+
+    <div class="border-t border-dashed border-slate-700 pt-2 text-[11px] space-y-1">
+      <div class="flex justify-between text-slate-400">
+        <span>Subtotal</span>
+        <span class="font-mono font-bold text-slate-200">R$ ${subtotal.toFixed(2).replace('.', ',')}</span>
+      </div>
+      ${deliveryFee > 0 ? `
+      <div class="flex justify-between text-slate-400">
+        <span>Taxa de Entrega</span>
+        <span class="font-mono font-bold text-slate-200">R$ ${deliveryFee.toFixed(2).replace('.', ',')}</span>
+      </div>
+      ` : ''}
+      <div class="flex justify-between font-black text-sm text-white pt-1 border-t border-dashed border-slate-700">
+        <span>TOTAL</span>
+        <span class="text-emerald-400 font-mono text-base font-black">R$ ${total.toFixed(2).replace('.', ',')}</span>
+      </div>
+    </div>
+  `
+}
+
+async function confirmOrderPrintAction() {
+  if (!currentPrintingOrder) return
+
+  const printer = document.getElementById('selectPrintModalPrinter')?.value || ''
+  const paperWidth = document.getElementById('selectPrintModalWidth')?.value || '80mm'
+  const btn = document.getElementById('btnConfirmOrderPrint')
+
+  if (btn) {
+    btn.disabled = true
+    btn.textContent = 'Enviando...'
+  }
+
+  try {
+    const res = await window.api.printOrderDirect(currentPrintingOrder, printer, paperWidth)
+    if (res && res.ok) {
+      alert('🖨️ Pedido enviado com sucesso para a impressora!')
+      closeOrderPrintModal()
+    } else {
+      alert(`⚠️ Erro ao imprimir: ${res?.error || 'Falha na comunicação com a impressora'}`)
+    }
+  } catch (err) {
+    alert(`Erro ao imprimir: ${err.message}`)
+  } finally {
+    if (btn) {
+      btn.disabled = false
+      btn.textContent = '🖨️ Imprimir Agora'
+    }
+  }
 }
 
 
@@ -1212,7 +1837,16 @@ function renderQuickCatalog() {
       const pId = pEl.getAttribute('data-prod-id')
       const prod = availableProducts.find((p) => p.id === pId)
       if (prod) {
-        pEl.onclick = () => addProductToQuickCart(prod)
+        pEl.onclick = () => {
+          const hasFlavors = prod.type === 'variavel' || (prod.flavors && prod.flavors.length > 0)
+          const hasExtras = prod.extras && prod.extras.length > 0
+          const hasComplements = prod.complements && prod.complements.length > 0
+          if (hasFlavors || hasExtras || hasComplements) {
+            openProductCustomizeModal(prod, 'quick')
+          } else {
+            addProductToQuickCart(prod)
+          }
+        }
       }
     })
 
@@ -1225,7 +1859,7 @@ function renderQuickCatalog() {
 }
 
 function addProductToQuickCart(p) {
-  const existing = quickCart.find((c) => c.productId === p.id)
+  const existing = quickCart.find((c) => c.productId === p.id && !c.observations && (!c.flavors || c.flavors.length === 0) && (!c.extras || c.extras.length === 0))
   if (existing) {
     existing.quantity++
   } else {
@@ -1235,6 +1869,10 @@ function addProductToQuickCart(p) {
       categoryId: p.categoryId,
       unitPrice: Number(p.price),
       quantity: 1,
+      flavors: [],
+      extras: [],
+      complements: [],
+      observations: '',
     })
   }
   renderQuickCart()
@@ -1263,18 +1901,42 @@ function renderQuickCart() {
   list.innerHTML = ''
   quickCart.forEach((item, index) => {
     const row = document.createElement('div')
-    row.className = 'flex items-center justify-between bg-slate-950 p-2.5 rounded-lg border border-slate-800/80 text-xs'
+    row.className = 'bg-slate-950 p-2.5 rounded-lg border border-slate-800/80 text-xs space-y-1'
+
+    let flavorsHtml = ''
+    if (item.flavors && item.flavors.length > 0) {
+      flavorsHtml = `<div class="text-purple-400 text-[10px] font-medium">Sabores: ${escapeHtml(item.flavors.join(', '))}</div>`
+    }
+    let extrasHtml = ''
+    if (item.extras && item.extras.length > 0) {
+      extrasHtml = item.extras.map((ex) => `<div class="text-amber-400 text-[10px] font-medium">+ ${ex.quantity || 1}x ${escapeHtml(ex.name || ex.nameSnapshot)} (R$ ${Number(ex.price || 0).toFixed(2)})</div>`).join('')
+    }
+    let complementsHtml = ''
+    if (item.complements && item.complements.length > 0) {
+      complementsHtml = `<div class="text-teal-400 text-[10px] font-medium">🧩 ${escapeHtml(item.complements.join(', '))}</div>`
+    }
+    let obsHtml = ''
+    if (item.observations) {
+      obsHtml = `<div class="text-slate-400 text-[10px] italic">Obs: ${escapeHtml(item.observations)}</div>`
+    }
+
     row.innerHTML = `
-      <div class="flex-1 truncate pr-2">
-        <div class="font-bold text-white truncate">${escapeHtml(item.name)}</div>
-        <div class="text-slate-400 text-[11px]">R$ ${(item.unitPrice * item.quantity).toFixed(2)}</div>
+      <div class="flex items-center justify-between">
+        <div class="flex-1 truncate pr-2">
+          <div class="font-bold text-white truncate">${escapeHtml(item.name)}</div>
+          <div class="text-slate-400 text-[11px]">R$ ${(item.unitPrice * item.quantity).toFixed(2).replace('.', ',')}</div>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <button class="w-6 h-6 rounded bg-slate-800 text-slate-200 font-bold hover:bg-slate-700" onclick="changeQuickQty(${index}, -1)">-</button>
+          <span class="w-5 text-center font-bold text-white">${item.quantity}</span>
+          <button class="w-6 h-6 rounded bg-slate-800 text-slate-200 font-bold hover:bg-slate-700" onclick="changeQuickQty(${index}, 1)">+</button>
+          <button class="text-red-400 hover:text-red-300 ml-1" onclick="removeQuickItem(${index})">🗑️</button>
+        </div>
       </div>
-      <div class="flex items-center gap-1.5">
-        <button class="w-6 h-6 rounded bg-slate-800 text-slate-200 font-bold hover:bg-slate-700" onclick="changeQuickQty(${index}, -1)">-</button>
-        <span class="w-5 text-center font-bold text-white">${item.quantity}</span>
-        <button class="w-6 h-6 rounded bg-slate-800 text-slate-200 font-bold hover:bg-slate-700" onclick="changeQuickQty(${index}, 1)">+</button>
-        <button class="text-red-400 hover:text-red-300 ml-1" onclick="removeQuickItem(${index})">🗑️</button>
-      </div>
+      ${flavorsHtml}
+      ${extrasHtml}
+      ${complementsHtml}
+      ${obsHtml}
     `
     list.appendChild(row)
   })
@@ -1318,8 +1980,19 @@ async function submitQuickOrderAction() {
       productId: it.productId,
       name: it.name,
       categoryId: it.categoryId,
-      unitPrice: it.unitPrice,
+      unitPrice: it.unitPrice || it.price,
       quantity: it.quantity,
+      flavors: it.flavors || [],
+      extras: (it.extras || []).map((e) => ({
+        extraId: e.extraId || e.id,
+        nameSnapshot: e.name || e.nameSnapshot,
+        priceSnapshot: Number(e.price || e.priceSnapshot || 0),
+        quantity: e.quantity || 1,
+      })),
+      complements: (it.complements || []).map((c) => ({
+        name: typeof c === 'string' ? c : c.name || '',
+      })),
+      observations: it.observations || '',
     })),
   }
 
@@ -1337,6 +2010,26 @@ async function submitQuickOrderAction() {
       const obsInput = document.getElementById('quickObs')
       if (obsInput) obsInput.value = ''
       if (changeForInput) changeForInput.value = ''
+
+      const searchInput = document.getElementById('quickSearchInput')
+      if (searchInput) searchInput.value = ''
+      document.getElementById('btnClearQuickSearch')?.classList.add('hidden')
+      document.getElementById('quickSearchFeedback')?.classList.add('hidden')
+
+      const returnBox = document.getElementById('quickChangeReturnBox')
+      if (returnBox) returnBox.classList.add('hidden')
+      const changeBox = document.getElementById('quickChangeForBox')
+      if (changeBox) changeBox.style.display = 'none'
+
+      quickPaymentMethod = 'dinheiro'
+      document.querySelectorAll('.quick-payment-btn').forEach((b) => {
+        const isDinheiro = b.getAttribute('data-pay') === 'dinheiro'
+        b.classList.toggle('active', isDinheiro)
+        b.classList.toggle('border-indigo-500', isDinheiro)
+        b.classList.toggle('bg-indigo-600/20', isDinheiro)
+        b.classList.toggle('text-indigo-400', isDinheiro)
+      })
+
       renderQuickCart()
       renderQuickCatalog()
       await loadLiveOrders()
@@ -2432,11 +3125,13 @@ async function confirmMigrateItem() {
 // MODAL DE CUSTOMIZAÇÃO DO PRODUTO (SABORES/ADICIONAIS)
 // ----------------------------------------------------
 let currentCustProduct = null
+let currentCustMode = 'comanda' // 'comanda' ou 'quick'
 let custSelectedFlavors = []
 let custQuantity = 1
 
-function openProductCustomizeModal(product) {
+function openProductCustomizeModal(product, mode = 'comanda') {
   currentCustProduct = product
+  currentCustMode = mode
   custSelectedFlavors = []
   custQuantity = 1
 
@@ -2452,7 +3147,7 @@ function openProductCustomizeModal(product) {
   if (container) {
     let html = ''
 
-    if (product.type === 'variavel' && product.flavors && product.flavors.length > 0) {
+    if (product.flavors && product.flavors.length > 0) {
       const maxF = product.maxFlavors || 1
       html += `
         <div class="space-y-2">
@@ -2462,13 +3157,17 @@ function openProductCustomizeModal(product) {
           <div class="grid grid-cols-2 gap-2" id="custFlavorsList">
             ${product.flavors
               .map(
-                (f) => `
+                (f) => {
+                  const fPrice = Number(f.price || 0)
+                  const pStr = fPrice > 0 ? ` (+R$ ${fPrice.toFixed(2).replace('.', ',')})` : ''
+                  return `
               <button type="button" class="cust-flavor-btn p-2 rounded-xl text-xs font-bold text-left border border-slate-800 bg-slate-950 text-slate-300 hover:border-slate-700 transition" data-flavor-name="${escapeHtml(
                 f.name
-              )}">
-                ${escapeHtml(f.name)}
+              )}" data-flavor-price="${fPrice}">
+                ${escapeHtml(f.name)}${pStr}
               </button>
             `
+                }
               )
               .join('')}
           </div>
@@ -2549,6 +3248,7 @@ function openProductCustomizeModal(product) {
           custSelectedFlavors.push(fname)
           btn.className = 'cust-flavor-btn p-2 rounded-xl text-xs font-bold text-left border border-purple-500 bg-purple-950/40 text-purple-300 transition'
         }
+        updateProductCustomizePrice()
       }
     })
 
@@ -2566,6 +3266,15 @@ function openProductCustomizeModal(product) {
 
 function updateProductCustomizePrice() {
   if (!currentCustProduct) return
+  let basePrice = Number(currentCustProduct.price || 0)
+  if (currentCustProduct.flavors && currentCustProduct.flavors.length > 0 && custSelectedFlavors.length > 0) {
+    const matched = currentCustProduct.flavors.filter((f) => custSelectedFlavors.includes(f.name))
+    const flavorPrices = matched.map((f) => Number(f.price || 0)).filter((p) => p > 0)
+    if (flavorPrices.length > 0) {
+      basePrice = Math.max(...flavorPrices)
+    }
+  }
+
   let extrasTotal = 0
   const container = document.getElementById('custProdOptionsContainer')
   if (container) {
@@ -2573,13 +3282,27 @@ function updateProductCustomizePrice() {
       extrasTotal += Number(chk.getAttribute('data-extra-price') || 0)
     })
   }
-  const itemTotal = (Number(currentCustProduct.price || 0) + extrasTotal) * custQuantity
+  const itemTotal = (basePrice + extrasTotal) * custQuantity
   const totalEl = document.getElementById('custProdTotalPrice')
   if (totalEl) totalEl.textContent = `R$ ${itemTotal.toFixed(2).replace('.', ',')}`
 }
 
 function confirmProductCustomize() {
   if (!currentCustProduct) return
+
+  if (currentCustProduct.flavors && currentCustProduct.flavors.length > 0 && custSelectedFlavors.length === 0) {
+    alert(`Por favor, selecione ao menos 1 sabor para ${currentCustProduct.name}!`)
+    return
+  }
+
+  let basePrice = Number(currentCustProduct.price || 0)
+  if (currentCustProduct.flavors && currentCustProduct.flavors.length > 0 && custSelectedFlavors.length > 0) {
+    const matched = currentCustProduct.flavors.filter((f) => custSelectedFlavors.includes(f.name))
+    const flavorPrices = matched.map((f) => Number(f.price || 0)).filter((p) => p > 0)
+    if (flavorPrices.length > 0) {
+      basePrice = Math.max(...flavorPrices)
+    }
+  }
 
   const container = document.getElementById('custProdOptionsContainer')
   const obsInput = document.getElementById('custObsInput')
@@ -2605,22 +3328,38 @@ function confirmProductCustomize() {
 
   const obs = obsInput ? obsInput.value.trim() : ''
   const extrasTotal = extras.reduce((sum, e) => sum + e.price, 0)
-  const unitPriceWithExtras = Number(currentCustProduct.price || 0) + extrasTotal
+  const itemUnitPrice = basePrice
+  const itemTotalPrice = (basePrice + extrasTotal) * custQuantity
 
-  comandaDraftCart.push({
+  const customItem = {
     productId: currentCustProduct.id,
     name: currentCustProduct.name,
-    price: unitPriceWithExtras,
+    unitPrice: itemUnitPrice,
+    price: itemUnitPrice,
     quantity: custQuantity,
+    totalPrice: itemTotalPrice,
     flavors: [...custSelectedFlavors],
     extras,
     complements,
     observations: obs,
-  })
+  }
 
-  closeProductCustomizeModal()
-  updateComandaCatalogCartSummary()
-  renderComandaCatalogProductsGrid()
+  if (currentCustMode === 'quick') {
+    quickCart.push(customItem)
+    closeProductCustomizeModal()
+    renderQuickCart()
+    renderQuickCatalog()
+  } else if (currentCustMode === 'edit-order') {
+    editOrderDraftItems.push(customItem)
+    closeProductCustomizeModal()
+    renderEditOrderItemsList()
+    showAppToast(`✓ ${customItem.name} adicionado ao pedido!`, 'success')
+  } else {
+    comandaDraftCart.push(customItem)
+    closeProductCustomizeModal()
+    updateComandaCatalogCartSummary()
+    renderComandaCatalogProductsGrid()
+  }
 }
 
 function closeProductCustomizeModal() {
@@ -2718,6 +3457,12 @@ function openComandaCheckout(comandaId) {
 
   const modal = document.getElementById('modalComandaCheckout')
   if (modal) modal.classList.remove('hidden')
+
+  setTimeout(() => {
+    const inputAmount = document.getElementById('comandaInputAmountToPay')
+    inputAmount?.focus()
+    inputAmount?.select()
+  }, 80)
 }
 
 function updateComandaCheckoutUI() {
@@ -3123,4 +3868,462 @@ window.openComandaCheckout = openComandaCheckout
 window.handleDeleteComandaItem = handleDeleteComandaItem
 window.openMigrateItemModal = openMigrateItemModal
 window.handleProductClickForCatalog = handleProductClickForCatalog
+
+// =========================================================================
+// ABA DE PEDIDOS RÁPIDOS (CAIXA BALCÃO COM BAIXA FRACIONADA / MULTI-PAGAMENTO)
+// =========================================================================
+let quickOrdersFilter = 'pendentes' // 'pendentes' | 'todos'
+let quickOrdersSearchQuery = ''
+let selectedQuickOrderForCheckout = null
+let quickCheckoutPayments = []
+let quickCheckoutPaymentMethod = 'dinheiro'
+
+function initQuickOrdersTab() {
+  const refreshBtn = document.getElementById('btnRefreshQuickOrders')
+  refreshBtn?.addEventListener('click', async () => {
+    await loadLiveOrders()
+    renderQuickOrdersTab()
+  })
+
+  document.querySelectorAll('.quick-filter-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.quick-filter-btn').forEach((b) => {
+        b.classList.remove('bg-indigo-600', 'text-white')
+        b.classList.add('bg-slate-800', 'text-slate-300')
+      })
+      btn.classList.remove('bg-slate-800', 'text-slate-300')
+      btn.classList.add('bg-indigo-600', 'text-white')
+      quickOrdersFilter = btn.getAttribute('data-filter')
+      renderQuickOrdersTab()
+    })
+  })
+
+  const searchInput = document.getElementById('quickOrdersSearchInput')
+  searchInput?.addEventListener('input', (e) => {
+    quickOrdersSearchQuery = e.target.value.toLowerCase().trim()
+    renderQuickOrdersTab()
+  })
+
+  initQuickCheckoutModal()
+}
+
+function renderQuickOrdersTab() {
+  const grid = document.getElementById('quickOrdersGrid')
+  if (!grid) return
+
+  // Pedidos rápidos: sem comanda, não delivery (ou com observações/tipo indicando balcão ou pedido rápido)
+  const quickOrders = currentLiveOrders.filter((o) => {
+    const isQuick = (!o.comandaId && !o.comanda && o.type !== 'delivery') ||
+      (o.observations || '').toLowerCase().includes('rápido') ||
+      (o.observations || '').toLowerCase().includes('rapido')
+    return isQuick
+  })
+
+  let filtered = quickOrders
+  if (quickOrdersFilter === 'pendentes') {
+    filtered = filtered.filter((o) => o.status !== 'entregue' && o.status !== 'cancelado' && !o.settled)
+  }
+
+  if (quickOrdersSearchQuery) {
+    const q = quickOrdersSearchQuery.replace(/^#/, '')
+    filtered = filtered.filter((o) => {
+      const num = String(o.orderNumber || o.displayId || o.localSeq || o.localId || '').toLowerCase()
+      const name = String(o.customerName || '').toLowerCase()
+      const phone = String(o.customerPhone || o.phone || '').toLowerCase()
+      return num.includes(q) || name.includes(quickOrdersSearchQuery) || phone.includes(quickOrdersSearchQuery)
+    })
+  }
+
+  if (filtered.length === 0) {
+    grid.innerHTML = `
+      <div class="col-span-full text-center py-16 bg-slate-900/40 rounded-2xl border border-dashed border-slate-800">
+        <div class="text-3xl mb-2">⚡</div>
+        <div class="text-sm font-bold text-slate-300">Nenhum pedido rápido encontrado</div>
+        <div class="text-xs text-slate-500 mt-1">${quickOrdersFilter === 'pendentes' ? 'Não há pedidos rápidos aguardando baixa no momento.' : 'Nenhum pedido registrado hoje.'}</div>
+      </div>
+    `
+    return
+  }
+
+  grid.innerHTML = ''
+  filtered.forEach((order) => {
+    grid.appendChild(createQuickOrderCard(order))
+  })
+}
+
+function createQuickOrderCard(order) {
+  const el = document.createElement('div')
+  el.className = 'bg-slate-950 p-4 rounded-2xl border border-slate-800 text-xs space-y-3 shadow-md hover:border-slate-700 transition'
+
+  const orderNum = order.orderNumber
+    ? `#${order.orderNumber}`
+    : order.displayId
+      ? `#${order.displayId}`
+      : order.localSeq
+        ? `#OFF-${String(order.localSeq).padStart(3, '0')}`
+        : order.localId
+          ? `#OFF-${String(order.localId).split('-').pop()}`
+          : '#00'
+
+  const isSettled = order.status === 'entregue' || order.settled
+
+  const statusBadgeHtml = isSettled
+    ? `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/20 text-emerald-400">✓ BAIXA CONCLUÍDA</span>`
+    : `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/20 text-amber-400 animate-pulse">⏳ AGUARDANDO BAIXA</span>`
+
+  let payBadgeHtml = ''
+  if (order.paymentMethod === 'pix') {
+    payBadgeHtml = `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-green-500/20 text-green-400">📱 PIX</span>`
+  } else if (order.paymentMethod === 'dinheiro') {
+    payBadgeHtml = `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/20 text-amber-400">💵 Dinheiro</span>`
+  } else if (order.paymentMethod === 'cartao_credito') {
+    payBadgeHtml = `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-500/20 text-blue-400">💳 Crédito</span>`
+  } else if (order.paymentMethod === 'cartao_debito') {
+    payBadgeHtml = `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-500/20 text-blue-400">💳 Débito</span>`
+  }
+
+  const items = order.items || []
+  let itemsSummaryHtml = items
+    .slice(0, 4)
+    .map((it) => {
+      const qty = it.quantity || 1
+      const name = it.product?.name || it.name || 'Item'
+      const price = Number(it.totalPrice || (it.unitPrice || it.price || 0) * qty)
+      return `
+        <div class="flex justify-between text-xs text-slate-300 py-0.5">
+          <span>${qty}x ${escapeHtml(name)}</span>
+          <span class="font-mono text-slate-400">R$ ${price.toFixed(2).replace('.', ',')}</span>
+        </div>
+      `
+    })
+    .join('')
+
+  if (items.length > 4) {
+    itemsSummaryHtml += `<div class="text-[10px] text-slate-500 pt-0.5">+ mais ${items.length - 4} item(ns)...</div>`
+  }
+
+  const total = Number(order.total || 0)
+  const createdAtFormatted = order.createdAt ? formatDate(order.createdAt) : ''
+
+  el.innerHTML = `
+    <div class="flex items-center justify-between pb-2 border-b border-slate-800/80">
+      <div class="flex items-center gap-2">
+        <span class="font-black text-white text-base font-mono">${orderNum}</span>
+        ${statusBadgeHtml}
+      </div>
+      <div class="flex items-center gap-1">
+        ${payBadgeHtml}
+      </div>
+    </div>
+
+    <div>
+      <div class="font-bold text-white text-sm">${escapeHtml(order.customerName || 'Cliente Balcão')}</div>
+      ${order.customerPhone ? `<div class="text-xs text-emerald-400 font-semibold">📞 ${escapeHtml(order.customerPhone)}</div>` : ''}
+      <div class="text-[11px] text-slate-400 mt-0.5">Criado: ${createdAtFormatted}</div>
+    </div>
+
+    <div class="bg-slate-900/60 p-2 rounded-xl border border-slate-800/60">
+      ${itemsSummaryHtml}
+    </div>
+
+    <div class="flex justify-between items-baseline pt-1 border-t border-slate-800/80">
+      <span class="text-slate-400 font-medium">Valor Total:</span>
+      <span class="font-mono text-emerald-400 font-black text-base">R$ ${total.toFixed(2).replace('.', ',')}</span>
+    </div>
+
+    <div class="pt-2 flex items-center gap-2 border-t border-slate-800/80">
+      ${!isSettled ? `
+        <button class="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs btn-open-quick-checkout flex items-center justify-center gap-1.5 shadow-md shadow-emerald-950/40">
+          💳 Dar Baixa no Valor
+        </button>
+      ` : `
+        <div class="flex-1 py-2 text-center text-xs font-bold text-emerald-400 bg-emerald-950/30 border border-emerald-500/20 rounded-xl">
+          ✓ Totalmente Pago
+        </div>
+      `}
+      <button class="py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs btn-print-quick flex items-center justify-center gap-1" title="Imprimir Cupom">
+        🖨️
+      </button>
+    </div>
+  `
+
+  el.querySelector('.btn-open-quick-checkout')?.addEventListener('click', () => {
+    openQuickOrderCheckout(order)
+  })
+
+  el.querySelector('.btn-print-quick')?.addEventListener('click', () => {
+    openOrderPrintModal(order)
+  })
+
+  return el
+}
+
+function initQuickCheckoutModal() {
+  document.getElementById('btnCloseQuickCheckout')?.addEventListener('click', closeQuickOrderCheckout)
+  document.getElementById('btnCancelQuickCheckout')?.addEventListener('click', closeQuickOrderCheckout)
+
+  // Seletores de forma de pagamento na baixa
+  document.querySelectorAll('.quick-modal-pay-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.quick-modal-pay-btn').forEach((b) => {
+        b.className = 'quick-modal-pay-btn py-2 px-2 rounded-xl text-xs font-bold border transition bg-slate-900 border-slate-800 text-slate-300 hover:text-white flex flex-col items-center gap-0.5'
+      })
+      btn.className = 'quick-modal-pay-btn py-2 px-2 rounded-xl text-xs font-bold border transition bg-indigo-600 text-white border-indigo-500 flex flex-col items-center gap-0.5'
+      quickCheckoutPaymentMethod = btn.getAttribute('data-method')
+
+      const cashContainer = document.getElementById('quickCashFieldsContainer')
+      if (cashContainer) {
+        cashContainer.style.display = quickCheckoutPaymentMethod === 'dinheiro' ? 'block' : 'none'
+      }
+      updateQuickTrocoCalc()
+    })
+  })
+
+  const inputCashGiven = document.getElementById('quickInputCashGiven')
+  inputCashGiven?.addEventListener('input', updateQuickTrocoCalc)
+
+  const btnAdd = document.getElementById('btnAddQuickPayment')
+  btnAdd?.addEventListener('click', addQuickPaymentEntry)
+
+  const btnConfirm = document.getElementById('btnConfirmQuickCheckout')
+  btnConfirm?.addEventListener('click', confirmQuickCheckoutAction)
+}
+
+function openQuickOrderCheckout(order) {
+  selectedQuickOrderForCheckout = order
+  quickCheckoutPayments = []
+  quickCheckoutPaymentMethod = 'dinheiro'
+
+  const orderNum = order.orderNumber ? `#${order.orderNumber}` : order.displayId ? `#${order.displayId}` : '#00'
+  const title = document.getElementById('quickCheckoutTitle')
+  if (title) title.textContent = `💳 Baixa no Pedido Rápido ${orderNum}`
+
+  const summaryEl = document.getElementById('quickCheckoutItemsSummary')
+  if (summaryEl) {
+    summaryEl.innerHTML = (order.items || [])
+      .map((it) => {
+        const qty = it.quantity || 1
+        const name = it.product?.name || it.name || 'Item'
+        const price = Number(it.totalPrice || (it.unitPrice || it.price || 0) * qty)
+        return `
+          <div class="flex justify-between text-xs py-0.5">
+            <span class="text-slate-300">${qty}x ${escapeHtml(name)}</span>
+            <span class="font-mono text-slate-300 font-bold">R$ ${price.toFixed(2).replace('.', ',')}</span>
+          </div>
+        `
+      })
+      .join('') || '<div class="text-slate-500 text-xs text-center">Nenhum item</div>'
+  }
+
+  // Reset botões de método para dinheiro
+  document.querySelectorAll('.quick-modal-pay-btn').forEach((b) => {
+    const isDin = b.getAttribute('data-method') === 'dinheiro'
+    b.className = isDin
+      ? 'quick-modal-pay-btn py-2 px-2 rounded-xl text-xs font-bold border transition bg-indigo-600 text-white border-indigo-500 flex flex-col items-center gap-0.5'
+      : 'quick-modal-pay-btn py-2 px-2 rounded-xl text-xs font-bold border transition bg-slate-900 border-slate-800 text-slate-300 hover:text-white flex flex-col items-center gap-0.5'
+  })
+
+  const cashContainer = document.getElementById('quickCashFieldsContainer')
+  if (cashContainer) cashContainer.style.display = 'block'
+
+  updateQuickCheckoutUI()
+
+  const modal = document.getElementById('modalQuickOrderCheckout')
+  if (modal) modal.classList.remove('hidden')
+
+  setTimeout(() => {
+    const inputAmount = document.getElementById('quickInputAmountToPay')
+    inputAmount?.focus()
+    inputAmount?.select()
+  }, 80)
+}
+
+function closeQuickOrderCheckout() {
+  selectedQuickOrderForCheckout = null
+  quickCheckoutPayments = []
+  document.getElementById('modalQuickOrderCheckout')?.classList.add('hidden')
+}
+
+function updateQuickCheckoutUI() {
+  if (!selectedQuickOrderForCheckout) return
+  const total = Number(selectedQuickOrderForCheckout.total || 0)
+  const totalPaid = quickCheckoutPayments.reduce((s, p) => s + Number(p.amount || 0), 0)
+  const remaining = Math.max(0, Number((total - totalPaid).toFixed(2)))
+
+  const totalEl = document.getElementById('quickCheckoutTotal')
+  const paidEl = document.getElementById('quickCheckoutPaid')
+  const remainingEl = document.getElementById('quickCheckoutRemaining')
+  const remainingBox = document.getElementById('quickRemainingBox')
+  const inputAmount = document.getElementById('quickInputAmountToPay')
+  const inputCash = document.getElementById('quickInputCashGiven')
+  const btnConfirm = document.getElementById('btnConfirmQuickCheckout')
+
+  if (totalEl) totalEl.textContent = `R$ ${total.toFixed(2).replace('.', ',')}`
+  if (paidEl) paidEl.textContent = `R$ ${totalPaid.toFixed(2).replace('.', ',')}`
+  if (remainingEl) remainingEl.textContent = `R$ ${remaining.toFixed(2).replace('.', ',')}`
+
+  if (remainingBox) {
+    if (remaining <= 0.001) {
+      remainingBox.className = 'bg-emerald-950/40 p-3 rounded-xl border border-emerald-500/30 text-center'
+      if (remainingEl) remainingEl.className = 'text-base font-black text-emerald-400 font-mono'
+    } else {
+      remainingBox.className = 'bg-amber-950/40 p-3 rounded-xl border border-amber-500/30 text-center'
+      if (remainingEl) remainingEl.className = 'text-base font-black text-amber-400 font-mono'
+    }
+  }
+
+  if (inputAmount) {
+    inputAmount.value = remaining > 0 ? remaining.toFixed(2) : ''
+  }
+  if (inputCash) {
+    inputCash.value = ''
+  }
+  updateQuickTrocoCalc()
+
+  renderQuickPaymentsList()
+
+  if (btnConfirm) {
+    btnConfirm.disabled = remaining > 0.001
+  }
+}
+
+function updateQuickTrocoCalc() {
+  const inputAmount = document.getElementById('quickInputAmountToPay')
+  const inputCash = document.getElementById('quickInputCashGiven')
+  const trocoVal = document.getElementById('quickTrocoValue')
+
+  if (!inputAmount || !inputCash || !trocoVal) return
+
+  const amount = parseFloat(inputAmount.value) || 0
+  const cashGiven = parseFloat(inputCash.value) || 0
+
+  if (quickCheckoutPaymentMethod === 'dinheiro' && cashGiven > amount) {
+    const troco = cashGiven - amount
+    trocoVal.textContent = `R$ ${troco.toFixed(2).replace('.', ',')}`
+    trocoVal.className = 'font-mono text-sm font-black text-emerald-400'
+  } else {
+    trocoVal.textContent = 'R$ 0,00'
+    trocoVal.className = 'font-mono text-sm font-black text-slate-500'
+  }
+}
+
+function addQuickPaymentEntry() {
+  if (!selectedQuickOrderForCheckout) return
+  const inputAmount = document.getElementById('quickInputAmountToPay')
+  const inputCash = document.getElementById('quickInputCashGiven')
+
+  const amount = parseFloat(inputAmount?.value || '0')
+  if (!amount || amount <= 0) {
+    alert('Informe um valor válido maior que zero.')
+    return
+  }
+
+  const total = Number(selectedQuickOrderForCheckout.total || 0)
+  const currentPaid = quickCheckoutPayments.reduce((s, p) => s + Number(p.amount || 0), 0)
+  const remaining = Number((total - currentPaid).toFixed(2))
+
+  if (amount > remaining + 0.01) {
+    alert(`O valor (R$ ${amount.toFixed(2)}) não pode ser superior ao saldo restante (R$ ${remaining.toFixed(2)}).`)
+    return
+  }
+
+  const cashGiven = quickCheckoutPaymentMethod === 'dinheiro' && inputCash?.value ? parseFloat(inputCash.value) : null
+  const changeFor = cashGiven && cashGiven > amount ? cashGiven : null
+
+  quickCheckoutPayments.push({
+    method: quickCheckoutPaymentMethod,
+    amount: amount,
+    cashGiven: cashGiven,
+    changeFor: changeFor,
+  })
+
+  updateQuickCheckoutUI()
+}
+
+function removeQuickPaymentEntry(index) {
+  quickCheckoutPayments.splice(index, 1)
+  updateQuickCheckoutUI()
+}
+
+function renderQuickPaymentsList() {
+  const container = document.getElementById('quickPaymentsList')
+  if (!container) return
+
+  if (quickCheckoutPayments.length === 0) {
+    container.innerHTML = '<div class="text-slate-500 text-xs text-center py-2">Nenhum pagamento registrado ainda.</div>'
+    return
+  }
+
+  const getMethodLabel = (m) => {
+    if (m === 'dinheiro') return '💵 Dinheiro'
+    if (m === 'pix') return '📱 PIX'
+    if (m === 'cartao_debito') return '💳 Débito'
+    if (m === 'cartao_credito') return '💳 Crédito'
+    return m
+  }
+
+  container.innerHTML = quickCheckoutPayments
+    .map((p, idx) => {
+      const trocoText = p.changeFor ? ` (Entregue: R$ ${p.cashGiven.toFixed(2)} / Troco: R$ ${(p.cashGiven - p.amount).toFixed(2)})` : ''
+      return `
+        <div class="flex items-center justify-between p-2 rounded-xl bg-slate-900 border border-slate-800 text-xs">
+          <div>
+            <span class="font-bold text-slate-200">${getMethodLabel(p.method)}</span>
+            <span class="text-slate-400 font-mono ml-2 font-bold">R$ ${p.amount.toFixed(2).replace('.', ',')}</span>
+            <span class="text-[10px] text-amber-300 ml-1 font-mono">${trocoText}</span>
+          </div>
+          <button type="button" class="text-red-400 hover:text-red-300 font-bold px-2 py-0.5" onclick="removeQuickPaymentEntry(${idx})">
+            ✕
+          </button>
+        </div>
+      `
+    })
+    .join('')
+}
+
+window.removeQuickPaymentEntry = removeQuickPaymentEntry
+
+async function confirmQuickCheckoutAction() {
+  if (!selectedQuickOrderForCheckout) return
+  if (quickCheckoutPayments.length === 0) {
+    alert('Adicione pelo menos um pagamento para dar baixa no pedido.')
+    return
+  }
+
+  const targetId = selectedQuickOrderForCheckout.id || selectedQuickOrderForCheckout.localId
+  const btn = document.getElementById('btnConfirmQuickCheckout')
+  if (btn) {
+    btn.disabled = true
+    btn.textContent = 'Gravando Baixa...'
+  }
+
+  const payload = {
+    paymentMethod: quickCheckoutPayments[0]?.method || 'dinheiro',
+    changeFor: quickCheckoutPayments[0]?.changeFor || null,
+    payments: quickCheckoutPayments.map((p) => ({
+      method: p.method,
+      amount: p.amount,
+      changeFor: p.changeFor || null,
+    })),
+  }
+
+  try {
+    const res = await window.api.settleQuickOrder(targetId, payload)
+    if (res && res.ok) {
+      alert('✓ Baixa do pedido rápido realizada com sucesso!')
+      closeQuickOrderCheckout()
+      await loadLiveOrders()
+      renderQuickOrdersTab()
+    } else {
+      alert(`Erro ao registrar baixa: ${res?.error || 'Falha ao processar'}`)
+    }
+  } catch (err) {
+    alert(`Erro ao registrar baixa: ${err.message}`)
+  } finally {
+    if (btn) {
+      btn.disabled = false
+      btn.textContent = '✓ Finalizar Baixa do Pedido'
+    }
+  }
+}
 

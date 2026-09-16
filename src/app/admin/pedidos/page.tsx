@@ -16,7 +16,7 @@ import {
 import { useRouter } from 'next/navigation'
 import { formatCurrency, formatDate, formatPhone, getOrderStatusLabel, getPaymentMethodLabel } from '@/lib/utils'
 import { formatOrderAddress } from '@/lib/order-address'
-import { Phone, MapPin, Clock, X, ToggleLeft, ToggleRight, AlertTriangle, Truck, PackageCheck, Hash, CheckCircle2, Store, Lock } from 'lucide-react'
+import { Phone, MapPin, Clock, X, ToggleLeft, ToggleRight, AlertTriangle, Truck, PackageCheck, Hash, CheckCircle2, Store, Lock, Search, Edit2, Printer, Plus, Minus, Trash2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 
 interface OrderItem {
@@ -281,9 +281,11 @@ interface OrderCardProps {
   onCancel: (orderId: string) => void
   onOpenWhatsapp: (phone: string) => void
   onUpdateStatus?: (orderId: string, newStatus: string) => void
+  onEdit?: (order: Order) => void
+  onPrint?: (order: Order) => void
 }
 
-function OrderCard({ order, onCancel, onOpenWhatsapp, onUpdateStatus }: OrderCardProps) {
+function OrderCard({ order, onCancel, onOpenWhatsapp, onUpdateStatus, onEdit, onPrint }: OrderCardProps) {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
     id: order.id,
     disabled: order.status === 'entregue',
@@ -555,8 +557,30 @@ function OrderCard({ order, onCancel, onOpenWhatsapp, onUpdateStatus }: OrderCar
               </span>
             )}
             <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation()
+                onPrint?.(order)
+              }}
+              className="p-1.5 text-gray-400 hover:text-indigo-500 dark:hover:text-indigo-400 transition-colors ml-auto"
+              title="Imprimir cupom térmico"
+            >
+              <Printer className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation()
+                onEdit?.(order)
+              }}
+              className="p-1.5 text-gray-400 hover:text-amber-500 dark:hover:text-amber-400 transition-colors"
+              title="Editar pedido"
+            >
+              <Edit2 className="w-4 h-4" />
+            </button>
+            <button
               onClick={() => onCancel(order.id)}
-              className="p-1.5 text-gray-400 hover:text-red-500 transition-colors ml-auto"
+              className="p-1.5 text-gray-400 hover:text-red-500 transition-colors"
               title="Cancelar pedido"
             >
               <X className="w-4 h-4" />
@@ -572,10 +596,34 @@ function OrderCard({ order, onCancel, onOpenWhatsapp, onUpdateStatus }: OrderCar
 export default function OrdersKanbanPage() {
   const router = useRouter()
   const [orders, setOrders] = useState<Order[]>([])
+  const [searchQuery, setSearchQuery] = useState('')
   const [deliveryOpen, setDeliveryOpen] = useState(false)
   const [houseOpen, setHouseOpen] = useState(true)
   const [showCashierModal, setShowCashierModal] = useState(false)
   const [isClosingCashier, setIsClosingCashier] = useState(false)
+
+  // Modais de Edição e Impressão
+  const [editingOrder, setEditingOrder] = useState<Order | null>(null)
+  const [editFormData, setEditFormData] = useState({
+    customerName: '',
+    customerPhone: '',
+    customerAddress: '',
+    addressNumber: '',
+    reference: '',
+    observations: '',
+    paymentMethod: 'dinheiro',
+    changeFor: '',
+    status: 'novo',
+  })
+  const [editItems, setEditItems] = useState<any[]>([])
+  const [catalogProducts, setCatalogProducts] = useState<any[]>([])
+  const [selectedAddProductId, setSelectedAddProductId] = useState<string>('')
+  const [addQty, setAddQty] = useState<number>(1)
+  const [addSelectedFlavors, setAddSelectedFlavors] = useState<string[]>([])
+  const [addSelectedExtras, setAddSelectedExtras] = useState<any[]>([])
+  const [addObservations, setAddObservations] = useState<string>('')
+  const [isSavingEdit, setIsSavingEdit] = useState(false)
+  const [printingOrder, setPrintingOrder] = useState<Order | null>(null)
 
   // Drag state
   const [draggingId,  setDraggingId]  = useState<string | null>(null)
@@ -611,8 +659,40 @@ export default function OrdersKanbanPage() {
 
   useEffect(() => {
     fetchOrders()
-    const interval = setInterval(fetchOrders, 5000)
-    return () => clearInterval(interval)
+    let es: EventSource | null = null
+    try {
+      es = new EventSource('/api/admin/orders/events')
+      es.addEventListener('order_status_changed', () => {
+        fetchOrders()
+      })
+      es.addEventListener('comanda_updated', () => {
+        fetchOrders()
+      })
+      es.addEventListener('comanda_closed', () => {
+        fetchOrders()
+      })
+      es.addEventListener('cashier_closed', () => {
+        fetchOrders()
+      })
+      es.addEventListener('delivery_status_changed', (e: MessageEvent) => {
+        try {
+          const d = JSON.parse(e.data)
+          if (typeof d.enabled !== 'undefined') setDeliveryOpen(Boolean(d.enabled))
+        } catch {}
+      })
+      es.addEventListener('house_status_changed', (e: MessageEvent) => {
+        try {
+          const d = JSON.parse(e.data)
+          if (typeof d.enabled !== 'undefined') setHouseOpen(Boolean(d.enabled))
+        } catch {}
+      })
+    } catch {}
+
+    const interval = setInterval(fetchOrders, 6000)
+    return () => {
+      clearInterval(interval)
+      es?.close()
+    }
   }, [fetchOrders])
 
   const updateStatus = async (orderId: string, newStatus: string) => {
@@ -777,7 +857,196 @@ export default function OrdersKanbanPage() {
     updateStatus(orderId, nextStatus)
   }
 
-  const pickupOrders = orders
+  const fetchCatalogProducts = async () => {
+    try {
+      const res = await fetch('/api/admin/products?active=true')
+      if (res.ok) {
+        const data = await res.json()
+        setCatalogProducts(data)
+      }
+    } catch {}
+  }
+
+  const handleOpenEdit = (order: Order) => {
+    setEditingOrder(order)
+    setEditFormData({
+      customerName: order.customerName || '',
+      customerPhone: order.customerPhone || '',
+      customerAddress: order.customerAddress || '',
+      addressNumber: order.addressNumber || '',
+      reference: order.reference || '',
+      observations: order.observations || '',
+      paymentMethod: order.paymentMethod || 'dinheiro',
+      changeFor: order.changeFor ? String(order.changeFor) : '',
+      status: order.status || 'novo',
+    })
+    setEditItems(
+      (order.items || []).map((it) => {
+        let fls: string[] = []
+        if (it.flavors) {
+          try {
+            fls = typeof it.flavors === 'string' ? JSON.parse(it.flavors) : it.flavors
+          } catch {}
+        }
+        const unitP = Number(it.totalPrice ? it.totalPrice / (it.quantity || 1) : 0)
+        return {
+          id: it.id || `it-${Date.now()}-${Math.random()}`,
+          productId: (it as any).productId || (it.product as any)?.id,
+          name: it.product?.name || 'Produto',
+          quantity: it.quantity || 1,
+          unitPrice: unitP,
+          totalPrice: Number(it.totalPrice || unitP * (it.quantity || 1)),
+          flavors: Array.isArray(fls) ? fls : [],
+          extras: (it.extras || []).map((e) => ({
+            extraId: (e as any).extraId || (e.extra as any)?.id,
+            name: (e as any).nameSnapshot || e.extra?.name || 'Adicional',
+            price: Number(e.price || 0),
+            quantity: Number(e.quantity || 1),
+          })),
+          complements: (it.complements || []).map((c) => ({
+            complementId: (c as any).complementId || (c.complement as any)?.id,
+            name: c.complement?.name || (c as any).name || 'Complemento',
+          })),
+          observations: it.observations || '',
+        }
+      })
+    )
+    setSelectedAddProductId('')
+    setAddQty(1)
+    setAddSelectedFlavors([])
+    setAddSelectedExtras([])
+    setAddObservations('')
+    fetchCatalogProducts()
+  }
+
+  const handleChangeItemQty = (idx: number, delta: number) => {
+    setEditItems((prev) => {
+      const next = [...prev]
+      const item = next[idx]
+      if (!item) return prev
+      const newQty = (item.quantity || 1) + delta
+      if (newQty <= 0) {
+        next.splice(idx, 1)
+        return next
+      }
+      const extrasSum = (item.extras || []).reduce(
+        (sum: number, e: any) => sum + (Number(e.price) || 0) * (Number(e.quantity) || 1),
+        0
+      )
+      const baseUnit = Number(item.unitPrice || 0)
+      item.quantity = newQty
+      item.totalPrice = (baseUnit + extrasSum) * newQty
+      return next
+    })
+  }
+
+  const handleRemoveItem = (idx: number) => {
+    setEditItems((prev) => prev.filter((_, i) => i !== idx))
+  }
+
+  const handleAddProductToOrder = () => {
+    const prod = catalogProducts.find((p) => p.id === selectedAddProductId)
+    if (!prod) {
+      toast.error('Selecione um produto')
+      return
+    }
+
+    if (prod.flavors && prod.flavors.length > 0 && addSelectedFlavors.length === 0) {
+      toast.error(`Por favor, selecione ao menos 1 sabor para ${prod.name}`)
+      return
+    }
+
+    let basePrice = Number(prod.price || 0)
+    if (prod.flavors && prod.flavors.length > 0 && addSelectedFlavors.length > 0) {
+      const matchedFlavors = prod.flavors.filter((f: any) => addSelectedFlavors.includes(f.name))
+      const flavorPrices = matchedFlavors.map((f: any) => Number(f.price)).filter((p: number) => !isNaN(p) && p > 0)
+      if (flavorPrices.length > 0) {
+        basePrice = Math.max(...flavorPrices)
+      }
+    }
+
+    const extrasTotal = addSelectedExtras.reduce(
+      (acc: number, e: any) => acc + (Number(e.price) || 0) * (Number(e.quantity) || 1),
+      0
+    )
+    const unitPrice = basePrice
+    const totalPrice = (basePrice + extrasTotal) * addQty
+
+    const newItem = {
+      id: `new-${Date.now()}-${Math.random()}`,
+      productId: prod.id,
+      name: prod.name,
+      quantity: addQty,
+      unitPrice: unitPrice,
+      totalPrice: totalPrice,
+      flavors: [...addSelectedFlavors],
+      extras: [...addSelectedExtras],
+      complements: [],
+      observations: addObservations.trim(),
+    }
+
+    setEditItems((prev) => [...prev, newItem])
+    setSelectedAddProductId('')
+    setAddQty(1)
+    setAddSelectedFlavors([])
+    setAddSelectedExtras([])
+    setAddObservations('')
+    toast.success(`✓ ${prod.name} adicionado ao pedido!`)
+  }
+
+  const computedSubtotal = editItems.reduce(
+    (acc, it) => acc + Number(it.totalPrice || (it.unitPrice || 0) * (it.quantity || 1)),
+    0
+  )
+  const computedDeliveryFee = Number(editingOrder?.deliveryFee || 0)
+  const computedTotal = computedSubtotal + computedDeliveryFee
+
+  const handleSaveEdit = async () => {
+    if (!editingOrder) return
+    if (editItems.length === 0) {
+      toast.error('O pedido precisa ter pelo menos um item!')
+      return
+    }
+    setIsSavingEdit(true)
+    try {
+      const payload = {
+        ...editFormData,
+        items: editItems,
+        subtotal: computedSubtotal,
+        deliveryFee: computedDeliveryFee,
+        total: computedTotal,
+      }
+      const res = await fetch(`/api/admin/orders/${editingOrder.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      })
+      if (res.ok) {
+        toast.success('✓ Pedido e itens atualizados com sucesso!')
+        setEditingOrder(null)
+        fetchOrders()
+      } else {
+        const err = await res.json()
+        toast.error(err.error || 'Erro ao atualizar pedido')
+      }
+    } catch {
+      toast.error('Erro ao atualizar pedido')
+    } finally {
+      setIsSavingEdit(false)
+    }
+  }
+
+  const filteredOrders = orders.filter((order) => {
+    if (!searchQuery.trim()) return true
+    const q = searchQuery.toLowerCase().trim()
+    const cleanQ = q.replace('#', '')
+    const matchNum = String(order.orderNumber).includes(cleanQ)
+    const matchName = (order.customerName || '').toLowerCase().includes(q)
+    const matchPhone = (order.customerPhone || '').includes(q)
+    return matchNum || matchName || matchPhone
+  })
+
+  const pickupOrders = filteredOrders
     .filter((order) => order.status === pickupDrop.key)
     .sort((a, b) => {
       const timeA = new Date(a.readyForPickupAt || a.preparedAt || a.createdAt).getTime()
@@ -786,14 +1055,14 @@ export default function OrdersKanbanPage() {
       return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
     })
 
-  const comandaOrders = orders
+  const comandaOrders = filteredOrders
     .filter((order) => order.status === comandaDrop.key)
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
 
 
   return (
     <div>
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-4">
         <div>
           <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Pedidos em Tempo Real</h1>
           <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
@@ -842,6 +1111,29 @@ export default function OrdersKanbanPage() {
         </div>
       </div>
 
+      {/* BARRA DE PESQUISA REATIVA */}
+      <div className="relative mb-5">
+        <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-gray-400">
+          <Search className="w-4 h-4" />
+        </div>
+        <input
+          type="text"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder="🔍 Buscar por nº do pedido (#123) ou nome do cliente..."
+          className="w-full pl-10 pr-10 py-2.5 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 shadow-sm transition-all text-gray-900 dark:text-white placeholder:text-gray-400"
+        />
+        {searchQuery && (
+          <button
+            onClick={() => setSearchQuery('')}
+            className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
+            title="Limpar busca"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        )}
+      </div>
+
       {/* Kanban Board */}
       <DndContext
         sensors={sensors}
@@ -852,7 +1144,7 @@ export default function OrdersKanbanPage() {
       >
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
           {columns.map((col) => {
-            const columnOrders = orders
+            const columnOrders = filteredOrders
               .filter((o) => o.status === col.key)
               .sort((a, b) => {
                 const getTs = (o: Order) => {
@@ -884,6 +1176,8 @@ export default function OrdersKanbanPage() {
                     onCancel={cancelOrder}
                     onOpenWhatsapp={(phone) => router.push(`/admin/whatsapp?phone=${encodeURIComponent(phone)}`)}
                     onUpdateStatus={updateStatus}
+                    onEdit={handleOpenEdit}
+                    onPrint={(o) => setPrintingOrder(o)}
                   />
                 ))}
               </KanbanColumn>
@@ -900,6 +1194,8 @@ export default function OrdersKanbanPage() {
                   onCancel={cancelOrder}
                   onOpenWhatsapp={(phone) => router.push(`/admin/whatsapp?phone=${encodeURIComponent(phone)}`)}
                   onUpdateStatus={updateStatus}
+                  onEdit={handleOpenEdit}
+                  onPrint={(o) => setPrintingOrder(o)}
                 />
               </div>
             ))}
@@ -913,12 +1209,597 @@ export default function OrdersKanbanPage() {
                   onCancel={cancelOrder}
                   onOpenWhatsapp={(phone) => router.push(`/admin/whatsapp?phone=${encodeURIComponent(phone)}`)}
                   onUpdateStatus={updateStatus}
+                  onEdit={handleOpenEdit}
+                  onPrint={(o) => setPrintingOrder(o)}
                 />
               </div>
             ))}
           </ComandaShelf>
         </div>
       </DndContext>
+
+      {/* MODAL DE EDIÇÃO DE PEDIDO */}
+      {editingOrder && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+          <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-2xl w-full max-w-lg p-6 border border-gray-200 dark:border-gray-800 max-h-[90vh] overflow-y-auto space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-gray-200 dark:border-gray-800">
+              <div>
+                <h2 className="text-lg font-bold text-gray-900 dark:text-white flex items-center gap-2">
+                  <span>✏️ Editar Pedido #{editingOrder.orderNumber}</span>
+                </h2>
+                <p className="text-xs text-gray-500 dark:text-gray-400">Atualize informações do cliente ou do pedido</p>
+              </div>
+              <button
+                onClick={() => setEditingOrder(null)}
+                className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 p-1"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <div>
+                <label className="block font-bold text-gray-700 dark:text-gray-300 mb-1">Nome do Cliente</label>
+                <input
+                  type="text"
+                  value={editFormData.customerName}
+                  onChange={(e) => setEditFormData({ ...editFormData, customerName: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-gray-700 dark:text-gray-300 mb-1">Telefone</label>
+                  <input
+                    type="text"
+                    value={editFormData.customerPhone}
+                    onChange={(e) => setEditFormData({ ...editFormData, customerPhone: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-bold text-gray-700 dark:text-gray-300 mb-1">Status do Pedido</label>
+                  <select
+                    value={editFormData.status}
+                    onChange={(e) => setEditFormData({ ...editFormData, status: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 font-bold"
+                  >
+                    <option value="novo">Novo Pedido</option>
+                    <option value="em_preparo">Em Preparo</option>
+                    <option value="pronto_retirada">Pronto no Balcão</option>
+                    <option value="em_rota">Em Rota de Entrega</option>
+                    <option value="entregue">Entregue / Concluído</option>
+                    <option value="cancelado">Cancelado</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-bold text-gray-700 dark:text-gray-300 mb-1">Endereço de Entrega</label>
+                <input
+                  type="text"
+                  value={editFormData.customerAddress}
+                  onChange={(e) => setEditFormData({ ...editFormData, customerAddress: e.target.value })}
+                  placeholder="Rua, Avenida..."
+                  className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-gray-700 dark:text-gray-300 mb-1">Número</label>
+                  <input
+                    type="text"
+                    value={editFormData.addressNumber}
+                    onChange={(e) => setEditFormData({ ...editFormData, addressNumber: e.target.value })}
+                    placeholder="123"
+                    className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-gray-700 dark:text-gray-300 mb-1">Referência</label>
+                  <input
+                    type="text"
+                    value={editFormData.reference}
+                    onChange={(e) => setEditFormData({ ...editFormData, reference: e.target.value })}
+                    placeholder="Apto, portão..."
+                    className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-gray-700 dark:text-gray-300 mb-1">Forma de Pagamento</label>
+                  <select
+                    value={editFormData.paymentMethod}
+                    onChange={(e) => setEditFormData({ ...editFormData, paymentMethod: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  >
+                    <option value="dinheiro">💵 Dinheiro</option>
+                    <option value="pix">📱 PIX</option>
+                    <option value="cartao_debito">💳 Débito</option>
+                    <option value="cartao_credito">💳 Crédito</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block font-bold text-gray-700 dark:text-gray-300 mb-1">Troco para (R$)</label>
+                  <input
+                    type="number"
+                    value={editFormData.changeFor}
+                    onChange={(e) => setEditFormData({ ...editFormData, changeFor: e.target.value })}
+                    placeholder="Ex: 50.00"
+                    step="any"
+                    className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-bold text-gray-700 dark:text-gray-300 mb-1">Observações do Pedido</label>
+                <textarea
+                  value={editFormData.observations}
+                  onChange={(e) => setEditFormData({ ...editFormData, observations: e.target.value })}
+                  rows={2}
+                  className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 resize-none"
+                />
+              </div>
+
+              {/* Itens do Pedido com Exclusão e Ajuste de Quantidade */}
+              <div className="pt-3 border-t border-gray-200 dark:border-gray-800 space-y-2">
+                <div className="flex items-center justify-between">
+                  <label className="block font-bold text-gray-800 dark:text-gray-200 text-xs">
+                    Itens do Pedido ({editItems.length})
+                  </label>
+                  <span className="text-[11px] text-gray-400">Exclua itens, ajuste quantidades ou adicione novos</span>
+                </div>
+
+                <div className="space-y-2 max-h-48 overflow-y-auto bg-gray-50 dark:bg-gray-800/50 p-2.5 rounded-xl border border-gray-200 dark:border-gray-800">
+                  {editItems.length === 0 ? (
+                    <div className="text-center py-4 text-xs text-gray-400">
+                      Nenhum item restante. Adicione produtos abaixo.
+                    </div>
+                  ) : (
+                    editItems.map((it, idx) => {
+                      const qty = it.quantity || 1
+                      const unitP = Number(it.unitPrice || 0)
+                      const itTotal = Number(it.totalPrice || unitP * qty)
+
+                      return (
+                        <div key={it.id || idx} className="p-2 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700/80 flex items-center justify-between gap-2 text-xs">
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-baseline justify-between">
+                              <span className="font-bold text-gray-900 dark:text-white truncate">{it.name}</span>
+                              <span className="font-mono text-emerald-600 dark:text-emerald-400 font-bold ml-2 shrink-0">
+                                {formatCurrency(itTotal)}
+                              </span>
+                            </div>
+                            <div className="text-[10px] text-gray-500 font-mono">Un: {formatCurrency(unitP)}</div>
+                            {it.flavors && it.flavors.length > 0 && (
+                              <div className="text-[10px] text-purple-600 dark:text-purple-400 font-medium">
+                                Sabores: {it.flavors.join(', ')}
+                              </div>
+                            )}
+                            {it.extras && it.extras.length > 0 && (
+                              <div className="space-y-0.5">
+                                {it.extras.map((ex: any, i: number) => (
+                                  <div key={i} className="text-[10px] text-amber-600 dark:text-amber-400">
+                                    + {ex.quantity || 1}x {ex.name} {ex.price > 0 ? `(+${formatCurrency(ex.price)})` : ''}
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                            {it.complements && it.complements.length > 0 && (
+                              <div className="text-[10px] text-teal-600 dark:text-teal-400">
+                                🧩 {it.complements.map((c: any) => c.name || c).join(', ')}
+                              </div>
+                            )}
+                            {it.observations && (
+                              <div className="text-[10px] text-gray-400 italic">Obs: {it.observations}</div>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => handleChangeItemQty(idx, -1)}
+                              className="w-6 h-6 rounded bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-800 dark:text-gray-200 font-bold flex items-center justify-center text-xs transition active:scale-95"
+                              title="Diminuir quantidade"
+                            >
+                              <Minus className="w-3 h-3" />
+                            </button>
+                            <span className="w-5 text-center font-bold text-gray-900 dark:text-white font-mono">{qty}</span>
+                            <button
+                              type="button"
+                              onClick={() => handleChangeItemQty(idx, 1)}
+                              className="w-6 h-6 rounded bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-800 dark:text-gray-200 font-bold flex items-center justify-center text-xs transition active:scale-95"
+                              title="Aumentar quantidade"
+                            >
+                              <Plus className="w-3 h-3" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveItem(idx)}
+                              className="w-6 h-6 ml-1 rounded bg-red-100 dark:bg-red-900/30 hover:bg-red-600 text-red-600 dark:text-red-400 hover:text-white flex items-center justify-center transition"
+                              title="Excluir este item do pedido"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </button>
+                          </div>
+                        </div>
+                      )
+                    })
+                  )}
+                </div>
+
+                {/* Adicionar Produto ao Pedido */}
+                <div className="p-3 bg-indigo-50/50 dark:bg-indigo-950/20 rounded-xl border border-indigo-200/60 dark:border-indigo-800/40 space-y-2 text-xs">
+                  <label className="block font-bold text-indigo-700 dark:text-indigo-300 text-[11px] uppercase tracking-wider">
+                    ➕ Adicionar Produto ao Pedido
+                  </label>
+                  <div className="flex gap-2">
+                    <select
+                      value={selectedAddProductId}
+                      onChange={(e) => {
+                        setSelectedAddProductId(e.target.value)
+                        setAddSelectedFlavors([])
+                        setAddSelectedExtras([])
+                      }}
+                      className="flex-1 px-3 py-2 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500 text-gray-900 dark:text-white"
+                    >
+                      <option value="">-- Selecione um produto para adicionar --</option>
+                      {catalogProducts
+                        .filter((p) => p.active !== false)
+                        .map((p) => {
+                          const optNotes: string[] = []
+                          if (p.flavors && p.flavors.length > 0) optNotes.push(`${p.flavors.length} sabores`)
+                          if (p.extras && p.extras.length > 0) optNotes.push(`${p.extras.length} adicionais`)
+                          const hasOpts = optNotes.length > 0 ? ` (${optNotes.join(', ')})` : ''
+                          return (
+                            <option key={p.id} value={p.id}>
+                              {p.name} - {formatCurrency(p.price)}{hasOpts}
+                            </option>
+                          )
+                        })}
+                    </select>
+
+                    <div className="flex items-center gap-1 bg-white dark:bg-gray-900 px-2 py-1 rounded-xl border border-gray-200 dark:border-gray-700">
+                      <button
+                        type="button"
+                        onClick={() => setAddQty(Math.max(1, addQty - 1))}
+                        className="w-5 h-5 rounded hover:bg-gray-100 dark:hover:bg-gray-800 font-bold text-xs"
+                      >
+                        -
+                      </button>
+                      <span className="w-5 text-center font-bold font-mono">{addQty}</span>
+                      <button
+                        type="button"
+                        onClick={() => setAddQty(addQty + 1)}
+                        className="w-5 h-5 rounded hover:bg-gray-100 dark:hover:bg-gray-800 font-bold text-xs"
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Configuração de Sabores e Adicionais se o produto selecionado tiver */}
+                  {(() => {
+                    const selProd = catalogProducts.find((p) => p.id === selectedAddProductId)
+                    if (!selProd) return null
+                    const hasFlavors = selProd.flavors && selProd.flavors.length > 0
+                    const hasExtras = selProd.extras && selProd.extras.length > 0
+                    if (!hasFlavors && !hasExtras) return null
+
+                    const maxF = selProd.maxFlavors || 1
+
+                    return (
+                      <div className="pt-2 border-t border-indigo-200/40 dark:border-indigo-800/40 space-y-2">
+                        {hasFlavors && (
+                          <div>
+                            <div className="text-[10px] font-bold text-purple-600 dark:text-purple-400 mb-1">
+                              Selecione até {maxF} sabor(es):
+                            </div>
+                            <div className="flex flex-wrap gap-1">
+                              {selProd.flavors.map((f: any) => {
+                                const isSel = addSelectedFlavors.includes(f.name)
+                                const fPrice = Number(f.price || 0)
+                                return (
+                                  <button
+                                    type="button"
+                                    key={f.id || f.name}
+                                    onClick={() => {
+                                      if (isSel) {
+                                        setAddSelectedFlavors((prev) => prev.filter((n) => n !== f.name))
+                                      } else {
+                                        if (addSelectedFlavors.length >= maxF) {
+                                          toast.error(`Máximo de ${maxF} sabor(es)`)
+                                          return
+                                        }
+                                        setAddSelectedFlavors((prev) => [...prev, f.name])
+                                      }
+                                    }}
+                                    className={`px-2 py-1 rounded-lg text-xs font-semibold border transition ${
+                                      isSel
+                                        ? 'bg-purple-600 text-white border-purple-600 shadow-sm'
+                                        : 'bg-white dark:bg-gray-900 text-gray-700 dark:text-gray-300 border-gray-200 dark:border-gray-700 hover:border-purple-400'
+                                    }`}
+                                  >
+                                    {isSel ? '✓ ' : '+ '}{f.name}{fPrice > 0 ? ` (+${formatCurrency(fPrice)})` : ''}
+                                  </button>
+                                )
+                              })}
+                            </div>
+                          </div>
+                        )}
+
+                        {hasExtras && (
+                          <div>
+                            <div className="text-[10px] font-bold text-amber-600 dark:text-amber-400 mb-1">
+                              Adicionais:
+                            </div>
+                            <div className="space-y-1">
+                              {selProd.extras.map((pe: any) => {
+                                const ex = pe.extra || pe
+                                const isChecked = addSelectedExtras.some((x: any) => (x.extraId || x.id) === ex.id)
+                                return (
+                                  <label
+                                    key={ex.id}
+                                    className="flex items-center justify-between p-1.5 rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700/80 cursor-pointer"
+                                  >
+                                    <span className="font-medium text-gray-800 dark:text-gray-200">{ex.name}</span>
+                                    <div className="flex items-center gap-2">
+                                      <span className="text-[11px] text-emerald-600 dark:text-emerald-400 font-mono font-bold">
+                                        +{formatCurrency(ex.price)}
+                                      </span>
+                                      <input
+                                        type="checkbox"
+                                        checked={isChecked}
+                                        onChange={(e) => {
+                                          if (e.target.checked) {
+                                            setAddSelectedExtras((prev) => [
+                                              ...prev,
+                                              { extraId: ex.id, name: ex.name, price: ex.price, quantity: 1 },
+                                            ])
+                                          } else {
+                                            setAddSelectedExtras((prev) =>
+                                              prev.filter((x: any) => (x.extraId || x.id) !== ex.id)
+                                            )
+                                          }
+                                        }}
+                                        className="w-4 h-4 rounded text-indigo-600 cursor-pointer"
+                                      />
+                                    </div>
+                                  </label>
+                                )
+                              })}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )
+                  })()}
+
+                  {/* Resumo do Item Sendo Adicionado */}
+                  {(() => {
+                    const selProd = catalogProducts.find((p) => p.id === selectedAddProductId)
+                    if (!selProd) return null
+                    let baseP = Number(selProd.price || 0)
+                    if (selProd.flavors && selProd.flavors.length > 0 && addSelectedFlavors.length > 0) {
+                      const matched = selProd.flavors.filter((f: any) => addSelectedFlavors.includes(f.name))
+                      const prices = matched.map((f: any) => Number(f.price)).filter((p: number) => !isNaN(p) && p > 0)
+                      if (prices.length > 0) baseP = Math.max(...prices)
+                    }
+                    const extrasP = addSelectedExtras.reduce((sum: number, e: any) => sum + (Number(e.price) || 0) * (Number(e.quantity) || 1), 0)
+                    const itemUnitTotal = baseP + extrasP
+                    const itemGrandTotal = itemUnitTotal * addQty
+
+                    return (
+                      <div className="flex justify-between items-center text-[11px] bg-white dark:bg-gray-900 px-2.5 py-1.5 rounded-lg border border-indigo-100 dark:border-indigo-900/50">
+                        <span className="text-gray-500">Unidade: <strong className="font-mono text-gray-800 dark:text-gray-200">{formatCurrency(itemUnitTotal)}</strong></span>
+                        <span className="text-indigo-600 dark:text-indigo-400 font-bold">Total item ({addQty}x): <strong className="font-mono text-emerald-600 dark:text-emerald-400">{formatCurrency(itemGrandTotal)}</strong></span>
+                      </div>
+                    )
+                  })()}
+
+                  <div className="flex gap-2 pt-1">
+                    <input
+                      type="text"
+                      value={addObservations}
+                      onChange={(e) => setAddObservations(e.target.value)}
+                      placeholder="Obs do item (opcional)..."
+                      className="flex-1 px-3 py-1.5 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleAddProductToOrder}
+                      disabled={!selectedAddProductId}
+                      className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-bold rounded-xl transition text-xs flex items-center gap-1 shrink-0"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Adicionar</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Resumo Financeiro Atualizado */}
+                <div className="p-3 bg-gray-50 dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800 text-xs space-y-1">
+                  <div className="flex justify-between text-gray-500 dark:text-gray-400">
+                    <span>Subtotal dos Itens:</span>
+                    <span className="font-mono text-gray-900 dark:text-white font-bold">{formatCurrency(computedSubtotal)}</span>
+                  </div>
+                  {computedDeliveryFee > 0 && (
+                    <div className="flex justify-between text-gray-500 dark:text-gray-400">
+                      <span>Taxa de Entrega:</span>
+                      <span className="font-mono text-gray-900 dark:text-white font-bold">{formatCurrency(computedDeliveryFee)}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between font-black text-sm text-gray-900 dark:text-white pt-1 border-t border-gray-200 dark:border-gray-800">
+                    <span>Total Atualizado:</span>
+                    <span className="font-mono text-emerald-600 dark:text-emerald-400 text-base">{formatCurrency(computedTotal)}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex gap-3 pt-3 border-t border-gray-200 dark:border-gray-800">
+              <button
+                type="button"
+                onClick={() => setEditingOrder(null)}
+                className="flex-1 btn-secondary"
+                disabled={isSavingEdit}
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveEdit}
+                disabled={isSavingEdit}
+                className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 px-4 rounded-xl transition text-xs shadow-md shadow-indigo-900/30 flex items-center justify-center gap-1.5 active:scale-95"
+              >
+                {isSavingEdit ? 'Salvando...' : 'Salvar Alterações'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL DE IMPRESSÃO / PREVIEW DO CUPOM TÉRMICO */}
+      {printingOrder && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+          <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-2xl w-full max-w-sm p-5 border border-gray-200 dark:border-gray-800 max-h-[92vh] flex flex-col">
+            <div className="flex items-center justify-between pb-3 border-b border-gray-200 dark:border-gray-800">
+              <div>
+                <h3 className="text-base font-bold text-gray-900 dark:text-white flex items-center gap-1.5">
+                  <Printer className="w-4 h-4 text-indigo-500" />
+                  <span>Preview de Impressão #{printingOrder.orderNumber}</span>
+                </h3>
+                <p className="text-[11px] text-gray-500 dark:text-gray-400">Cupom térmico para cozinha / cliente</p>
+              </div>
+              <button
+                onClick={() => setPrintingOrder(null)}
+                className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 p-1"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* PREVIEW VISUAL DO CUPOM TÉRMICO (ESTILO PAPEL TÉRMICO 80MM) */}
+            <div className="flex-1 overflow-y-auto my-3 p-4 bg-amber-50/50 dark:bg-black/60 rounded-xl border border-dashed border-gray-300 dark:border-gray-700 font-mono text-xs text-gray-800 dark:text-gray-200 shadow-inner select-text">
+              <div className="text-center font-bold pb-2 border-b border-dashed border-gray-400 dark:border-gray-600">
+                <div className="text-sm uppercase tracking-wider">AllDelivery</div>
+                <div className="text-[10px] text-gray-500">CUPOM DE PEDIDO</div>
+                <div className="text-base font-black mt-1">#{printingOrder.orderNumber}</div>
+                <div className="text-[10px] text-gray-400">{formatDate(printingOrder.createdAt)}</div>
+              </div>
+
+              <div className="py-2 border-b border-dashed border-gray-400 dark:border-gray-600 text-[11px] space-y-0.5">
+                <div><strong>Cliente:</strong> {printingOrder.customerName}</div>
+                {printingOrder.customerPhone && <div><strong>Tel:</strong> {formatPhone(printingOrder.customerPhone)}</div>}
+                {printingOrder.type === 'delivery' && (
+                  <div>
+                    <strong>Entrega:</strong> {formatOrderAddress(printingOrder.customerAddress, printingOrder.addressNumber)}
+                    {printingOrder.reference && <div><strong>Ref:</strong> {printingOrder.reference}</div>}
+                  </div>
+                )}
+                {printingOrder.type === 'retirada' && <div><strong>Tipo:</strong> 📦 Retirada no Balcão</div>}
+                {(printingOrder.type === 'rapido' || printingOrder.type === 'local') && !printingOrder.comanda && <div><strong>Tipo:</strong> ⚡ Pedido Rápido (Balcão)</div>}
+                {printingOrder.comanda && <div><strong>Mesa:</strong> #{printingOrder.comanda.number}</div>}
+                {printingOrder.reference && printingOrder.reference.includes('Mesa #') && <div><strong>{printingOrder.reference}</strong></div>}
+                {printingOrder.observations && (
+                  <div className="italic mt-1 text-gray-600 dark:text-gray-400">
+                    <strong>Obs:</strong> {printingOrder.observations.replace(/\[LOCAL-ID:[^\]]+\]/g, '').trim()}
+                  </div>
+                )}
+              </div>
+
+              {/* ITENS */}
+              <div className="py-2 border-b border-dashed border-gray-400 dark:border-gray-600 space-y-1.5">
+                <div className="font-bold uppercase text-[10px] text-gray-500">Itens</div>
+                {printingOrder.items.map((it) => (
+                  <div key={it.id} className="text-xs">
+                    <div className="flex justify-between items-baseline">
+                      <span className="font-bold">{it.quantity}x {it.product?.name || (it as any).name || 'Produto'}</span>
+                      <span className="font-mono text-emerald-600 dark:text-emerald-400 font-bold">{formatCurrency(it.totalPrice)}</span>
+                    </div>
+                    {it.flavors && (() => {
+                      try {
+                        const fl = typeof it.flavors === 'string' ? JSON.parse(it.flavors) : it.flavors
+                        return Array.isArray(fl) && fl.length > 0 ? (
+                          <div className="text-[10px] ml-2 text-purple-600 dark:text-purple-400 font-medium">Sabores: {fl.join(', ')}</div>
+                        ) : null
+                      } catch { return null }
+                    })()}
+                    {it.extras && it.extras.map((ex, i) => (
+                      <div key={i} className="text-[10px] ml-2 text-amber-600 dark:text-amber-400">
+                        + {ex.quantity}x {ex.extra?.name || (ex as any).nameSnapshot || (ex as any).name || 'Adicional'} {ex.price > 0 ? `(+${formatCurrency(ex.price)})` : ''}
+                      </div>
+                    ))}
+                    {it.complements?.map((cp, i) => (
+                      <div key={i} className="text-[10px] ml-2 text-teal-600 dark:text-teal-400">🧩 {cp.complement?.name || (cp as any).name || cp}</div>
+                    ))}
+                    {it.observations && <div className="text-[10px] ml-2 italic text-gray-400">Obs: {it.observations}</div>}
+                  </div>
+                ))}
+              </div>
+
+              {/* TOTAIS */}
+              <div className="pt-2 text-xs space-y-1">
+                <div className="flex justify-between">
+                  <span>Subtotal:</span>
+                  <span className="font-mono">{formatCurrency(printingOrder.subtotal)}</span>
+                </div>
+                {printingOrder.deliveryFee > 0 && (
+                  <div className="flex justify-between">
+                    <span>Taxa Entrega:</span>
+                    <span className="font-mono">{formatCurrency(printingOrder.deliveryFee)}</span>
+                  </div>
+                )}
+                <div className="flex justify-between font-black text-sm pt-1 border-t border-dashed border-gray-400 dark:border-gray-600">
+                  <span>TOTAL:</span>
+                  <span className="font-mono text-emerald-600 dark:text-emerald-400 font-black text-base">{formatCurrency(printingOrder.total)}</span>
+                </div>
+                <div className="flex justify-between text-[11px] pt-1 text-gray-600 dark:text-gray-400">
+                  <span>Pagamento:</span>
+                  <span className="uppercase font-bold">{getPaymentMethodLabel(printingOrder.paymentMethod)}</span>
+                </div>
+                {printingOrder.paymentMethod === 'dinheiro' && printingOrder.changeFor && (
+                  <div className="flex justify-between text-[11px] text-amber-700 dark:text-amber-400 font-bold">
+                    <span>Pago pelo Cliente:</span>
+                    <span className="font-mono">{formatCurrency(printingOrder.changeFor)}</span>
+                  </div>
+                )}
+                {printingOrder.changeFor && printingOrder.changeFor > printingOrder.total && (
+                  <div className="flex justify-between text-xs text-emerald-600 dark:text-emerald-400 font-bold pt-1 border-t border-dashed border-gray-400 dark:border-gray-600">
+                    <span>TROCO A DEVOLVER:</span>
+                    <span className="font-mono font-black">{formatCurrency(printingOrder.changeFor - printingOrder.total)}</span>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="flex gap-2 pt-2">
+              <button
+                onClick={() => setPrintingOrder(null)}
+                className="flex-1 btn-secondary py-2.5 text-xs font-bold"
+              >
+                Fechar
+              </button>
+              <button
+                onClick={() => {
+                  window.print()
+                }}
+                className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 px-4 rounded-xl transition text-xs shadow-md shadow-indigo-900/30 flex items-center justify-center gap-1.5"
+              >
+                <Printer className="w-4 h-4" />
+                <span>Imprimir</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Modal de Fechamento de Caixa */}
       {showCashierModal && (

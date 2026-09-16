@@ -561,7 +561,34 @@
     document.addEventListener('DOMContentLoaded', async () => {
       setupEvents()
       await loadCatalog()
+      setupRealtimeEvents()
     })
+
+    function setupRealtimeEvents() {
+      try {
+        const es = new EventSource('/api/local/events')
+        es.addEventListener('comanda_updated', async () => {
+          await loadCatalog()
+          if (selectedComanda && selectedComanda.id) {
+            await fetchComandaDetails(selectedComanda.id)
+          }
+        })
+        es.addEventListener('comanda_closed', async () => {
+          await loadCatalog()
+          if (selectedComanda && selectedComanda.id) {
+            await fetchComandaDetails(selectedComanda.id)
+          }
+        })
+        es.addEventListener('order_status_changed', async () => {
+          await loadCatalog()
+          if (selectedComanda && selectedComanda.id) {
+            await fetchComandaDetails(selectedComanda.id)
+          }
+        })
+      } catch (err) {
+        console.warn('Erro ao conectar SSE local no garçom:', err)
+      }
+    }
 
     function showToast(msg) {
       const t = document.getElementById('toast')
