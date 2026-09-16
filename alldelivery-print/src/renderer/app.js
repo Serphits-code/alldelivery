@@ -857,7 +857,7 @@ function createKanbanOrderCard(order) {
 
   // Badges de Pagamento
   let payBadgeHtml = ''
-  if (order.type !== 'local') {
+  if (order.type !== 'local' || order.status === 'entregue' || order.settled) {
     if (order.paymentMethod === 'pix') {
       payBadgeHtml = order.pixConfirmed
         ? `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-green-500/20 text-green-400">PIX</span>`
@@ -875,12 +875,13 @@ function createKanbanOrderCard(order) {
 
   // Badges de Tipo
   let typeBadgeHtml = ''
+  const mesaMatch = (order.customerName || '').match(/(?:Mesa|Comanda)\s*#?([0-9]+)/i)
   if (order.type === 'delivery') {
     typeBadgeHtml = `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-indigo-500/20 text-indigo-400">🛵 Delivery</span>`
   } else if (order.type === 'retirada') {
     typeBadgeHtml = `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-orange-500/20 text-orange-400">📦 Retirada</span>`
-  } else if (order.comanda || order.comandaId) {
-    const comNum = order.comanda?.number || order.comandaNumber || 'Mesa'
+  } else if (order.comanda || order.comandaId || mesaMatch) {
+    const comNum = order.comanda?.number || order.comandaNumber || (mesaMatch ? mesaMatch[1] : 'Mesa')
     typeBadgeHtml = `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-purple-500/20 text-purple-400">🍽️ Mesa #${comNum}</span>`
   } else if (order.type === 'local') {
     typeBadgeHtml = `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-800 text-slate-300">Local</span>`
@@ -2129,6 +2130,7 @@ function setupRealtimeListeners() {
   // Comandas Atualizadas em Tempo Real
   window.api.onComandasUpdated?.(() => {
     loadComandas()
+    loadLiveOrders()
   })
 }
 
@@ -2796,6 +2798,7 @@ async function handleReleaseDedicatedComanda(comandaId) {
     const res = await window.api.releaseComanda(targetId)
     if (res && res.ok) {
       await loadComandas()
+      await loadLiveOrders()
       if (selectedDedicatedComandaId) {
         showComandaDedicatedView(selectedDedicatedComandaId)
       }
@@ -3697,6 +3700,7 @@ async function handleConfirmComandaCheckout() {
       alert(`✅ Mesa #${selectedComandaForCheckout.number} finalizada com sucesso!`)
       closeComandaCheckoutModal()
       await loadComandas()
+      await loadLiveOrders()
       if (selectedDedicatedComandaId) {
         showComandaDedicatedView(selectedDedicatedComandaId)
       } else {

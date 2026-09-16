@@ -808,9 +808,35 @@ ipcMain.handle('close-comanda', async (event, payload) => {
     }
 
     const data = await res.json()
+
+    // Atualizar pedidos locais se houver
+    const localOrders = store.get('localOrders') || []
+    let modifiedLocal = false
+    localOrders.forEach((lo) => {
+      const matchComanda = lo.comandaId === comandaId ||
+        (data.comanda && String(lo.comandaNumber) === String(data.comanda.number)) ||
+        (data.comanda && lo.customerName && new RegExp(`Mesa\\s*#?${data.comanda.number}\\b`, 'i').test(lo.customerName))
+      if (matchComanda) {
+        lo.status = 'entregue'
+        lo.deliveredAt = new Date().toISOString()
+        lo.paymentMethod = paymentMethod || lo.paymentMethod || 'dinheiro'
+        lo.settled = true
+        modifiedLocal = true
+      }
+    })
+    if (modifiedLocal) {
+      store.set('localOrders', localOrders)
+    }
+
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send('comandas-updated', { comandaId })
+      mainWindow.webContents.send('live-orders-updated', { comandaId, comandaClosed: true })
     }
+    try {
+      localServer.broadcastEvent('comanda_updated', { comandaId })
+      localServer.broadcastEvent('comanda_closed', { comandaId })
+      localServer.broadcastEvent('order_status_changed', {})
+    } catch {}
     return { ok: true, data }
   } catch (err) {
     return { ok: false, error: err.message }

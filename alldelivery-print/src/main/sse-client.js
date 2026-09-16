@@ -82,6 +82,7 @@ class SSEClient {
           console.log(`[SSEClient] Comanda #${data.comandaNumber} fechada`)
           if (this.eventEmitter) {
             this.eventEmitter('comandas-updated', data)
+            this.eventEmitter('live-orders-updated', { comandaClosed: true, comandaNumber: data.comandaNumber })
           }
         } catch (err) {
           console.error('[SSEClient] Erro ao processar evento comanda_closed:', err)

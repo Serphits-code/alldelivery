@@ -335,10 +335,28 @@ class LocalServer {
           store.set('cachedCatalog', catalog)
         }
       }
+
+      // Atualizar pedidos locais dessa comanda para entregue
+      const localOrders = store.get('localOrders') || []
+      let modified = false
+      localOrders.forEach((lo) => {
+        if (lo.comandaId === id || String(lo.comandaNumber) === String(id)) {
+          lo.status = 'entregue'
+          lo.deliveredAt = new Date().toISOString()
+          lo.settled = true
+          modified = true
+        }
+      })
+      if (modified) {
+        store.set('localOrders', localOrders)
+      }
+
       this.broadcastEvent('comanda_updated', { comandaId: id })
       this.broadcastEvent('comanda_closed', { comandaId: id })
+      this.broadcastEvent('order_status_changed', {})
       if (this.eventEmitter) {
         this.eventEmitter('comandas-updated', { comandaId: id })
+        this.eventEmitter('live-orders-updated', { comandaId: id, comandaClosed: true })
       }
       res.json({ ok: true, message: 'Comanda liberada' })
     })

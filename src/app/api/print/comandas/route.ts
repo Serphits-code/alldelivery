@@ -531,6 +531,24 @@ export async function POST(req: NextRequest) {
   })
   printSSEBus.publish({ type: 'comanda_updated', comandaId })
 
+  // Disparar evento order_status_changed para cada pedido da mesa ir automaticamente para Entregues no Kanban
+  for (const o of activeOrders) {
+    printSSEBus.publish({
+      type: 'order_status_changed',
+      order: {
+        id: o.id,
+        orderNumber: o.orderNumber,
+        status: 'entregue',
+        type: o.type,
+        customerName: o.customerName || `Mesa #${comanda.number}`,
+        deliveredAt: now,
+        paymentMethod: parsedPayments ? parsedPayments[0]?.method : (paymentMethod || 'dinheiro'),
+      } as unknown as Record<string, unknown>,
+      newStatus: 'entregue',
+      previousStatus: o.status,
+    })
+  }
+
   return NextResponse.json({
     ok: true,
     comanda: updatedComanda,
