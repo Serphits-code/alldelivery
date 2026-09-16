@@ -832,8 +832,13 @@ export default function OrdersKanbanPage() {
     const movedOrder = orders.find((order) => order.id === orderId)
     if (!movedOrder) return
 
-    if (movedOrder.type === 'retirada' && ['em_rota', 'entregue'].includes(nextStatus)) {
-      toast.error('Pedidos de retirada vão para o Balcão')
+    if (movedOrder.type === 'retirada' && nextStatus === 'em_rota') {
+      toast.error('Pedidos de retirada não vão para rota de entrega')
+      return
+    }
+
+    if (movedOrder.type === 'retirada' && sourceStatus !== pickupDrop.key && nextStatus === 'entregue') {
+      toast.error('Pedidos de retirada devem ir primeiro para o Balcão')
       return
     }
 

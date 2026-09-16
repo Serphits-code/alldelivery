@@ -64,7 +64,9 @@ function formatReceiptHTML({
     const mMatch = order.reference ? order.reference.match(/Mesa\s*#?([0-9]+)/i) : null
     const mNum = order.comanda?.number || order.comandaNumber || (mMatch ? mMatch[1] : 'LOCAL')
     orderTypeLabel = `MESA #${mNum}`
-  } else if (order.type === 'retirada' || order.type === 'rapido') {
+  } else if (order.type === 'retirada') {
+    orderTypeLabel = 'RETIRADA NO BALCÃO'
+  } else if (order.type === 'rapido') {
     orderTypeLabel = 'BALCÃO / PEDIDO RÁPIDO'
   } else if (order.type === 'local' || order.comandaId) {
     orderTypeLabel = `MESA / COMANDA #${order.comanda?.number || order.comandaNumber || 'LOCAL'}`
@@ -74,7 +76,8 @@ function formatReceiptHTML({
   const customerAddress = order.customerAddress || order.address || ''
   const addressNumber = order.addressNumber || ''
   const reference = order.reference && !order.reference.startsWith('OFFLINE-') ? order.reference : ''
-  const isDelivery = order.type === 'delivery' || !!customerAddress
+  const isRetirada = order.type === 'retirada' || order.type === 'rapido'
+  const isDelivery = order.type === 'delivery' || (!isRetirada && !order.comandaId && order.type !== 'local' && !!customerAddress)
 
 
   let itemsHtml = ''
@@ -518,6 +521,11 @@ function formatReceiptHTML({
       <span class="order-date">${formattedDate}</span>
       ${customerPhone ? `<span class="order-phone">TEL: ${escapeHtml(formatPhone(customerPhone))}</span>` : ''}
     </div>
+    ${isRetirada ? `
+      <div style="border: 2px solid #000; background: #000; color: #fff; text-align: center; font-weight: 900; padding: 4px 2px; margin-top: 5px; font-size: ${is58mm ? '12px' : '14px'}; letter-spacing: 0.5px; border-radius: 2px;">
+        *** RETIRADA NO BALCÃO ***
+      </div>
+    ` : ''}
     ${(isDelivery && (customerAddress || reference)) ? `
       <div class="delivery-address-box">
         <div class="delivery-box-title">📍 DADOS DE ENTREGA:</div>

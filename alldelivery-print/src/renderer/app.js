@@ -1057,16 +1057,10 @@ function createKanbanOrderCard(order) {
           🛵 Despachar p/ Rota
         </button>
       `
-    } else if (order.type === 'retirada' && !isQuick) {
+    } else if (order.type === 'retirada') {
       advanceBtnHtml = `
         <button class="px-3 py-1.5 rounded-lg bg-orange-600 hover:bg-orange-500 text-white font-extrabold btn-order-advance flex items-center gap-1 text-xs shadow-sm" data-next="pronto_retirada">
           📦 Pronto p/ Retirada
-        </button>
-      `
-    } else if (isQuick) {
-      advanceBtnHtml = `
-        <button class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold btn-order-advance flex items-center gap-1 text-xs shadow-sm" data-next="entregue">
-          💳 Concluir / Baixa
         </button>
       `
     } else {
@@ -1077,7 +1071,14 @@ function createKanbanOrderCard(order) {
         </button>
       `
     }
-  } else if (order.status === 'pronto_retirada' || order.status === 'em_rota') {
+  } else if (order.status === 'pronto_retirada') {
+    const isSettled = order.settled || order.status === 'entregue'
+    advanceBtnHtml = `
+      <button class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold btn-order-advance flex items-center gap-1 text-xs shadow-sm" data-next="entregue">
+        ${isSettled ? '✅ Concluir e Entregar' : '💳 Concluir / Baixa'}
+      </button>
+    `
+  } else if (order.status === 'em_rota') {
     advanceBtnHtml = `
       <button class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold btn-order-advance flex items-center gap-1 text-xs shadow-sm" data-next="entregue">
         ✅ Concluir e Entregar
@@ -1195,8 +1196,9 @@ function createKanbanOrderCard(order) {
       const isQuick = (!order.comandaId && !order.comanda && order.type !== 'delivery') ||
         (order.observations || '').toLowerCase().includes('rápido') ||
         (order.observations || '').toLowerCase().includes('rapido')
+      const needsSettle = (order.type === 'retirada' || isQuick) && !order.settled && order.status !== 'entregue'
 
-      if (isQuick && nextSt === 'entregue' && (!order.settled && order.status !== 'entregue')) {
+      if (nextSt === 'entregue' && needsSettle) {
         openQuickOrderCheckout(order)
         return
       }
@@ -1605,7 +1607,9 @@ function renderReceiptPreviewInModal(order) {
     orderTypeLabel = `MESA #${mNum}`
   } else if (order.type === 'delivery') {
     orderTypeLabel = 'DELIVERY'
-  } else if (order.type === 'retirada' || order.type === 'rapido') {
+  } else if (order.type === 'retirada') {
+    orderTypeLabel = 'RETIRADA NO BALCÃO'
+  } else if (order.type === 'rapido') {
     orderTypeLabel = 'BALCÃO / PEDIDO RÁPIDO'
   }
 
@@ -1637,6 +1641,11 @@ function renderReceiptPreviewInModal(order) {
       ${addressLine ? `<div><span class="font-bold text-slate-400">END:</span> <span class="text-slate-200">${escapeHtml(addressLine)}</span></div>` : ''}
       ${order.reference ? `<div><span class="font-bold text-slate-400">REF:</span> <span class="text-slate-400">${escapeHtml(order.reference)}</span></div>` : ''}
       <div><span class="font-bold text-slate-400">TIPO:</span> <span class="text-white font-bold uppercase">${escapeHtml(orderTypeLabel)}</span></div>
+      ${order.type === 'retirada' ? `
+        <div class="bg-orange-500/20 text-orange-400 font-extrabold text-center py-1.5 rounded-lg border border-orange-500/30 uppercase tracking-wider text-xs my-1">
+          📦 PEDIDO PARA RETIRADA NO BALCÃO
+        </div>
+      ` : ''}
       <div><span class="font-bold text-slate-400">PAGAMENTO:</span> <span class="text-slate-200 uppercase font-bold">${escapeHtml(order.paymentMethod || 'Não informado')}</span></div>
       ${paymentsBreakdown ? `<div class="pt-0.5 pb-0.5 space-y-0.5 border-t border-dashed border-slate-800">${paymentsBreakdown}</div>` : ''}
       ${changeFor ? `<div class="text-amber-300 font-bold">VALOR RECEBIDO: R$ ${changeFor.toFixed(2).replace('.', ',')}</div>` : ''}
