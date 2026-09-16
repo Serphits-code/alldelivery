@@ -56,6 +56,39 @@ window.alert = function (msg) {
   showAppToast(String(msg || ''))
 }
 
+// Substituir confirm nativo para usar IPC do Electron e restaurar o foco
+const originalConfirm = window.confirm
+window.confirm = function (msg) {
+  if (window.api && window.api.showConfirm) {
+    return window.api.showConfirm(String(msg || ''))
+  }
+  // Fallback para navegador caso API não esteja disponível
+  return Promise.resolve(originalConfirm(msg))
+}
+
+// Controle de interação do usuário para evitar perda de foco durante re-renderizações
+let isUserInteractingWithForm = false
+let focusProtectionTimeout = null
+
+document.addEventListener('focusin', (e) => {
+  if (e.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) {
+    isUserInteractingWithForm = true
+    if (focusProtectionTimeout) clearTimeout(focusProtectionTimeout)
+  }
+})
+
+document.addEventListener('focusout', (e) => {
+  if (e.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) {
+    if (focusProtectionTimeout) clearTimeout(focusProtectionTimeout)
+    // Pequeno delay para garantir que cliques em botões dentro de formulários/modais não disparem a proteção
+    focusProtectionTimeout = setTimeout(() => {
+      if (!['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) {
+        isUserInteractingWithForm = false
+      }
+    }, 150)
+  }
+})
+
 // Auto-selecionar conteúdo de campos numéricos e inputs ao receber foco
 document.addEventListener('focusin', (e) => {
   if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) {
@@ -568,8 +601,8 @@ function attachCardEvents(el, card) {
     renderCards()
   })
 
-  el.querySelector('.btn-delete-card').addEventListener('click', () => {
-    if (confirm('Tem certeza que deseja excluir esta regra de impressão?')) {
+  el.querySelector('.btn-delete-card').addEventListener('click', async () => {
+    if (await window.confirm('Tem certeza que deseja excluir esta regra de impressão?')) {
       appConfig.cards = appConfig.cards.filter((c) => c.id !== card.id)
       saveCardsImmediate()
       renderCards()
@@ -726,6 +759,11 @@ async function loadLiveOrders() {
 }
 
 function filterAndRenderKanban() {
+  // Proteção contra perda de foco: se o usuário estiver digitando, não atualiza o DOM
+  if (isUserInteractingWithForm || ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) {
+    return
+  }
+
   let ordersToRender = currentLiveOrders
   if (kanbanSearchQuery) {
     const q = kanbanSearchQuery.replace(/^#/, '').toLowerCase()
@@ -1127,7 +1165,7 @@ function createKanbanOrderCard(order) {
   // Botão Cancelar Pedido
   el.querySelector('.btn-cancel-order')?.addEventListener('click', async (e) => {
     e.stopPropagation()
-    if (confirm(`Deseja realmente cancelar o pedido ${orderNum}?`)) {
+    if (await window.confirm(`Deseja realmente cancelar o pedido ${orderNum}?`)) {
       const targetId = order.id || order.localId
       if (targetId && window.api && window.api.updateOrderStatus) {
         await window.api.updateOrderStatus(targetId, 'cancelado')
@@ -2752,7 +2790,7 @@ function renderComandaDedicatedView(comanda) {
 }
 
 async function handleDeleteComandaItem(itemId) {
-  if (!confirm('Deseja realmente remover este item da comanda?')) return
+  if (!(await window.confirm('Deseja realmente remover este item da comanda?'))) return
   try {
     const res = await window.api.deleteComandaItem(itemId)
     if (res && res.ok) {
@@ -2792,7 +2830,7 @@ async function handleReleaseDedicatedComanda(comandaId) {
   const targetId = comandaId || selectedDedicatedComandaId
   if (!targetId) return
   const comanda = comandasData.find((c) => c.id === targetId)
-  if (!confirm(`Deseja realmente liberar a Mesa #${comanda?.number || ''}? Todos os pedidos ativos serão finalizados e desvinculados.`)) return
+  if (!(await window.confirm(`Deseja realmente liberar a Mesa #${comanda?.number || ''}? Todos os pedidos ativos serão finalizados e desvinculados.`))) return
 
   try {
     const res = await window.api.releaseComanda(targetId)
@@ -2833,7 +2871,7 @@ async function handleDeleteComanda(comandaId) {
   const targetId = comandaId || selectedDedicatedComandaId
   if (!targetId) return
   const comanda = comandasData.find((c) => c.id === targetId)
-  if (!confirm(`Deseja realmente EXCLUIR a Mesa #${comanda?.number || ''}? Esta ação não pode ser desfeita.`)) return
+  if (!(await window.confirm(`Deseja realmente EXCLUIR a Mesa #${comanda?.number || ''}? Esta ação não pode ser desfeita.`))) return
 
   try {
     const res = await window.api.deleteComanda(targetId)
@@ -3673,7 +3711,7 @@ async function handleConfirmComandaCheckout() {
     return
   }
 
-  const wantPrint = confirm('Deseja imprimir a conferência / cupom da comanda?')
+  const wantPrint = await window.confirm('Deseja imprimir a conferência / cupom da comanda?')
   if (wantPrint) {
     try {
       await handlePrintComandaBill(selectedComandaForCheckout.id)
@@ -3935,6 +3973,11 @@ function initQuickOrdersTab() {
 }
 
 function renderQuickOrdersTab() {
+  // Proteção contra perda de foco: se o usuário estiver digitando, não atualiza o DOM
+  if (isUserInteractingWithForm || ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) {
+    return
+  }
+
   const grid = document.getElementById('quickOrdersGrid')
   if (!grid) return
 
@@ -4083,7 +4126,7 @@ function createQuickOrderCard(order) {
 
   el.querySelector('.btn-cancel-quick-order')?.addEventListener('click', async (e) => {
     e.stopPropagation()
-    if (confirm(`Deseja realmente cancelar o pedido rápido ${orderNum}? Ele será cancelado e não entrará na baixa.`)) {
+    if (await window.confirm(`Deseja realmente cancelar o pedido rápido ${orderNum}? Ele será cancelado e não entrará na baixa.`)) {
       const targetId = order.id || order.localId
       if (targetId && window.api && window.api.updateOrderStatus) {
         await window.api.updateOrderStatus(targetId, 'cancelado')

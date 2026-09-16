@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, Menu } = require('electron')
+const { app, BrowserWindow, ipcMain, Menu, dialog } = require('electron')
 const path = require('path')
 const store = require('./store')
 const printerManager = require('./printer-manager')
@@ -50,8 +50,35 @@ function createWindow() {
     return false
   })
 
+  // Garantir restauração de foco quando a janela é ativada ou restaurada
+  mainWindow.on('focus', () => {
+    mainWindow.webContents.focus()
+  })
+  mainWindow.on('restore', () => {
+    mainWindow.webContents.focus()
+  })
+  mainWindow.on('show', () => {
+    mainWindow.webContents.focus()
+  })
+
   trayManager.init(mainWindow)
 }
+
+// IPC para confirm nativo que preserva o foco da janela principal
+ipcMain.handle('show-confirm', async (event, message) => {
+  if (!mainWindow) return false
+  const result = await dialog.showMessageBox(mainWindow, {
+    type: 'question',
+    buttons: ['Cancelar', 'Confirmar'],
+    defaultId: 1,
+    cancelId: 0,
+    title: 'Confirmação',
+    message: String(message || 'Tem certeza?'),
+  })
+  mainWindow.focus()
+  mainWindow.webContents.focus()
+  return result.response === 1
+})
 
 app.whenReady().then(async () => {
   createWindow()

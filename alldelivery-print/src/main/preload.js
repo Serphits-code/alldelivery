@@ -103,5 +103,8 @@ contextBridge.exposeInMainWorld('api', {
     ipcRenderer.on('comandas-updated', sub)
     return () => ipcRenderer.removeListener('comandas-updated', sub)
   },
+
+  // Utilitários
+  showConfirm: (message) => ipcRenderer.invoke('show-confirm', message),
 })
 
