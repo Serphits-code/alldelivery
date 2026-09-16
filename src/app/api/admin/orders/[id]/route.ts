@@ -178,5 +178,13 @@ export async function PATCH(
     previousStatus: existingOrder.status,
   })
 
+  const targetComandaId = updatedOrder.comandaId || existingOrder.comandaId
+  if (targetComandaId) {
+    printSSEBus.publish({
+      type: 'comanda_updated',
+      comandaId: targetComandaId,
+    })
+  }
+
   return NextResponse.json(updatedOrder)
 }

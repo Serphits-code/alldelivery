@@ -213,6 +213,14 @@ export async function PATCH(
     previousStatus,
   })
 
+  const targetComandaId = updatedOrder.comandaId || existingOrder.comandaId
+  if (targetComandaId) {
+    printSSEBus.publish({
+      type: 'comanda_updated',
+      comandaId: targetComandaId,
+    })
+  }
+
   if (statusChanged) {
     notifyCustomerOrderStatus(
       {

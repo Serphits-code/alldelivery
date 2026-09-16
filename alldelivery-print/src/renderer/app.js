@@ -1008,20 +1008,30 @@ function createKanbanOrderCard(order) {
       </button>
     `
   } else if (order.status === 'em_preparo') {
+    const isQuick = (!order.comandaId && !order.comanda && order.type !== 'delivery') ||
+      (order.observations || '').toLowerCase().includes('rápido') ||
+      (order.observations || '').toLowerCase().includes('rapido')
+
     if (order.type === 'delivery') {
       advanceBtnHtml = `
         <button class="px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white font-extrabold btn-order-advance flex items-center gap-1 text-xs shadow-sm" data-next="em_rota">
           🛵 Despachar p/ Rota
         </button>
       `
-    } else if (order.type === 'retirada') {
+    } else if (order.type === 'retirada' && !isQuick) {
       advanceBtnHtml = `
         <button class="px-3 py-1.5 rounded-lg bg-orange-600 hover:bg-orange-500 text-white font-extrabold btn-order-advance flex items-center gap-1 text-xs shadow-sm" data-next="pronto_retirada">
           📦 Pronto p/ Retirada
         </button>
       `
+    } else if (isQuick) {
+      advanceBtnHtml = `
+        <button class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold btn-order-advance flex items-center gap-1 text-xs shadow-sm" data-next="entregue">
+          💳 Concluir / Baixa
+        </button>
+      `
     } else {
-      // Pedido rápido / comanda / local -> direto entregue
+      // Comanda / local -> direto entregue
       advanceBtnHtml = `
         <button class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold btn-order-advance flex items-center gap-1 text-xs shadow-sm" data-next="entregue">
           ✅ Concluir e Entregar
@@ -1143,6 +1153,15 @@ function createKanbanOrderCard(order) {
       const targetBtn = e.target.closest('.btn-order-advance')
       const nextSt = targetBtn?.getAttribute('data-next')
       const targetId = order.id || order.localId
+      const isQuick = (!order.comandaId && !order.comanda && order.type !== 'delivery') ||
+        (order.observations || '').toLowerCase().includes('rápido') ||
+        (order.observations || '').toLowerCase().includes('rapido')
+
+      if (isQuick && nextSt === 'entregue' && (!order.settled && order.status !== 'entregue')) {
+        openQuickOrderCheckout(order)
+        return
+      }
+
       if (nextSt && targetId && window.api && window.api.updateOrderStatus) {
         await window.api.updateOrderStatus(targetId, nextSt)
         await loadLiveOrders()
@@ -1431,6 +1450,10 @@ async function saveOrderEditAction() {
       showAppToast('✓ Pedido e itens atualizados com sucesso!', 'success')
       closeOrderEditModal()
       await loadLiveOrders()
+      await loadComandas()
+      if (selectedDedicatedComandaId) {
+        showComandaDedicatedView(selectedDedicatedComandaId)
+      }
     } else {
       showAppToast(`Erro ao atualizar pedido: ${res?.error || 'Falha ao salvar dados'}`, 'error')
     }
@@ -4009,6 +4032,9 @@ function createQuickOrderCard(order) {
     <div class="flex items-center justify-between pb-2 border-b border-slate-800/80">
       <div class="flex items-center gap-2">
         <span class="font-black text-white text-base font-mono">${orderNum}</span>
+        ${!isSettled ? `
+          <button type="button" class="w-5 h-5 rounded-full bg-red-500/10 hover:bg-red-500 text-red-400 hover:text-white flex items-center justify-center font-bold text-xs transition-colors btn-cancel-quick-order" title="Cancelar Pedido Rápido">✕</button>
+        ` : ''}
         ${statusBadgeHtml}
       </div>
       <div class="flex items-center gap-1">
@@ -4049,6 +4075,18 @@ function createQuickOrderCard(order) {
 
   el.querySelector('.btn-open-quick-checkout')?.addEventListener('click', () => {
     openQuickOrderCheckout(order)
+  })
+
+  el.querySelector('.btn-cancel-quick-order')?.addEventListener('click', async (e) => {
+    e.stopPropagation()
+    if (confirm(`Deseja realmente cancelar o pedido rápido ${orderNum}? Ele será cancelado e não entrará na baixa.`)) {
+      const targetId = order.id || order.localId
+      if (targetId && window.api && window.api.updateOrderStatus) {
+        await window.api.updateOrderStatus(targetId, 'cancelado')
+        await loadLiveOrders()
+        renderQuickOrdersTab()
+      }
+    }
   })
 
   el.querySelector('.btn-print-quick')?.addEventListener('click', () => {

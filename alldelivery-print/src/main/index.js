@@ -422,8 +422,24 @@ ipcMain.handle('update-order', async (event, orderId, orderData) => {
         })
         if (res.ok) {
           const updated = await res.json()
+          // Atualiza também se existir no cache local localOrders
+          const localOrders = store.get('localOrders') || []
+          const matchIndex = localOrders.findIndex((o) => o.id === orderId || o.localId === orderId)
+          if (matchIndex !== -1) {
+            localOrders[matchIndex] = { ...localOrders[matchIndex], ...updated, updatedAt: new Date().toISOString() }
+            store.set('localOrders', localOrders)
+          }
+
           if (mainWindow && !mainWindow.isDestroyed()) {
             mainWindow.webContents.send('live-orders-updated', { order: updated })
+            if (updated.comandaId) {
+              mainWindow.webContents.send('comandas-updated', { comandaId: updated.comandaId })
+            }
+          }
+          if (updated.comandaId) {
+            try {
+              localServer.broadcastEvent('comanda_updated', { comandaId: updated.comandaId })
+            } catch {}
           }
           return { ok: true, order: updated }
         }
@@ -465,10 +481,25 @@ ipcMain.handle('settle-quick-order', async (event, orderId, payload) => {
         })
         if (res.ok) {
           const data = await res.json()
-          if (mainWindow && !mainWindow.isDestroyed()) {
-            mainWindow.webContents.send('live-orders-updated', {})
+          const settledOrder = data.order || {}
+
+          // Atualizar também no cache local localOrders se existir
+          const localOrders = store.get('localOrders') || []
+          const target = localOrders.find((o) => o.id === orderId || o.localId === orderId)
+          if (target) {
+            target.status = 'entregue'
+            target.deliveredAt = settledOrder.deliveredAt || new Date().toISOString()
+            if (payload.paymentMethod) target.paymentMethod = payload.paymentMethod
+            if (payload.changeFor) target.changeFor = payload.changeFor
+            target.settled = true
+            target.settledPayments = payload.payments
+            store.set('localOrders', localOrders)
           }
-          return { ok: true, order: data.order }
+
+          if (mainWindow && !mainWindow.isDestroyed()) {
+            mainWindow.webContents.send('live-orders-updated', { order: settledOrder })
+          }
+          return { ok: true, order: settledOrder }
         }
       } catch (err) {
         console.warn('Erro ao dar baixa via print API:', err.message)
