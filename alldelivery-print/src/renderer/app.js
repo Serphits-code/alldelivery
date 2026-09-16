@@ -1411,7 +1411,7 @@ async function saveOrderEditAction() {
   const changeVal = document.getElementById('editOrderChangeFor')?.value
   const payload = {
     customerName: (document.getElementById('editOrderCustomerName')?.value || '').trim() || 'Cliente Balcão',
-    customerPhone: (document.getElementById('editOrderCustomerPhone')?.value || '').trim() || null,
+    customerPhone: (document.getElementById('editOrderCustomerPhone')?.value || '').trim() || currentEditingOrder.customerPhone || currentEditingOrder.phone || '',
     status: document.getElementById('editOrderStatus')?.value || currentEditingOrder.status,
     customerAddress: (document.getElementById('editOrderAddress')?.value || '').trim() || null,
     addressNumber: (document.getElementById('editOrderAddressNumber')?.value || '').trim() || null,

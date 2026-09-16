@@ -49,8 +49,8 @@ export async function PATCH(
 
   const dataToUpdate: Record<string, unknown> = {}
 
-  if (body.customerName !== undefined) dataToUpdate.customerName = body.customerName
-  if (body.customerPhone !== undefined) dataToUpdate.customerPhone = body.customerPhone
+  if (body.customerName !== undefined) dataToUpdate.customerName = body.customerName || 'Cliente Balcão'
+  if (body.customerPhone !== undefined) dataToUpdate.customerPhone = body.customerPhone ?? ''
   if (body.customerAddress !== undefined) dataToUpdate.customerAddress = body.customerAddress
   if (body.addressNumber !== undefined) dataToUpdate.addressNumber = body.addressNumber
   if (body.reference !== undefined) dataToUpdate.reference = body.reference
