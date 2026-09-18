@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { AlertTriangle, Calendar, CheckCircle2, Phone, MapPin, Clock, ShoppingBag, CreditCard, ChefHat, XCircle } from 'lucide-react'
+import { AlertTriangle, Calendar, CheckCircle2, Phone, MapPin, Clock, ShoppingBag, CreditCard, ChefHat, XCircle, FileText } from 'lucide-react'
 import { formatCurrency, formatDate, formatPhone, getPaymentMethodLabel, getOrderStatusLabel } from '@/lib/utils'
 import { getLocalDateString } from '@/lib/date-utils'
 import toast from 'react-hot-toast'
@@ -204,6 +204,12 @@ export default function DailySummaryPage() {
                       <p className="mt-2 text-xs text-gray-500 dark:text-gray-500">
                         Pedido em {formatDate(order.createdAt)} • {order.items.length} item{order.items.length !== 1 ? 's' : ''} • {formatCurrency(order.total)}
                       </p>
+                      {order.observations && order.observations.replace(/\[LOCAL-ID:[^\]]+\]/g, '').trim() && (
+                        <div className="mt-2 rounded-lg border border-amber-300 bg-amber-100/70 dark:border-amber-800 dark:bg-amber-900/30 p-2 text-xs text-amber-900 dark:text-amber-200">
+                          <span className="font-semibold">Obs: </span>
+                          {order.observations.replace(/\[LOCAL-ID:[^\]]+\]/g, '').trim()}
+                        </div>
+                      )}
                     </div>
 
                     <div className="flex flex-col gap-2 sm:flex-row lg:flex-col xl:flex-row">
@@ -389,6 +395,9 @@ export default function DailySummaryPage() {
                 const mins = deliveryMinutes(order)
                 const isComandaOrder = Boolean(order.comandaId || order.comanda || order.customerName?.toLowerCase().includes('mesa'))
                 const comandaNum = order.comanda?.number || (order.customerName.match(/#(\d+)/)?.[1]) || null
+                const cleanObs = order.observations?.replace(/\[LOCAL-ID:[^\]]+\]/g, '').trim() || null
+                const itemsWithObs = order.items.filter((item) => item.observations && item.observations.trim())
+                const hasObservations = Boolean(cleanObs || itemsWithObs.length > 0)
 
                 return (
                   <div
@@ -464,6 +473,37 @@ export default function DailySummaryPage() {
                     )}
                   </div>
 
+                  {/* Observações sempre visíveis sem precisar abrir o card */}
+                  {hasObservations && (
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      className="mt-3 rounded-xl border border-amber-300/80 bg-amber-50/90 p-3 text-xs dark:border-amber-700/60 dark:bg-amber-950/40 cursor-text"
+                    >
+                      <div className="flex items-center gap-1.5 font-bold text-amber-900 dark:text-amber-200 mb-1">
+                        <FileText className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400 flex-shrink-0" />
+                        <span>Observações:</span>
+                      </div>
+                      {cleanObs && (
+                        <p className="text-sm text-amber-950 dark:text-amber-100 font-medium whitespace-pre-line leading-relaxed">
+                          {cleanObs}
+                        </p>
+                      )}
+                      {itemsWithObs.length > 0 && (
+                        <div className={`space-y-1 ${cleanObs ? 'mt-2 pt-2 border-t border-amber-200 dark:border-amber-800/60' : ''}`}>
+                          {itemsWithObs.map((item, idx) => (
+                            <p key={idx} className="text-xs text-amber-900 dark:text-amber-200 flex items-start gap-1.5">
+                              <ChefHat className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400 mt-0.5 flex-shrink-0" />
+                              <span>
+                                <strong className="font-semibold">{item.quantity}x {item.product.name}:</strong>{' '}
+                                <span className="italic">{item.observations}</span>
+                              </span>
+                            </p>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                   {/* Expanded details */}
                   {expanded && (
                     <div className="mt-4 pt-4 border-t border-gray-100 dark:border-gray-800 space-y-4">
@@ -520,14 +560,6 @@ export default function DailySummaryPage() {
                           <p className={`text-xs mt-0.5 ${order.pixConfirmed ? 'text-green-500' : 'text-red-400'}`}>{order.pixConfirmed ? '✓ PIX confirmado' : '⚠ PIX pendente'}</p>
                         )}
                       </div>
-
-                      {/* Observations */}
-                      {order.observations && (
-                        <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-xl p-2">
-                          <p className="text-xs font-semibold text-amber-700 dark:text-amber-400 mb-0.5">Observações</p>
-                          <p className="text-sm text-amber-800 dark:text-amber-300">{order.observations}</p>
-                        </div>
-                      )}
                     </div>
                   )}
 
