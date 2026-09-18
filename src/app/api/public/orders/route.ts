@@ -5,15 +5,6 @@ import { prepareOrderItems } from '@/lib/order-items'
 
 export async function POST(req: NextRequest) {
   try {
-  // Guard: delivery must be enabled
-  const [deliverySetting, pixModeSetting] = await Promise.all([
-    prisma.setting.findUnique({ where: { key: 'delivery_enabled' } }),
-    prisma.setting.findUnique({ where: { key: 'pix_mode' } }),
-  ])
-  if (deliverySetting?.value !== 'true') {
-    return NextResponse.json({ error: 'Delivery está fechado no momento' }, { status: 400 })
-  }
-
   const body = await req.json()
   const {
     customerName,
@@ -35,6 +26,29 @@ export async function POST(req: NextRequest) {
     changeFor,
   } = body
 
+  const orderType = type || 'delivery'
+  const isRetirada = orderType === 'retirada'
+
+  // Guards:
+  // - Retirada requer que a casa esteja aberta
+  // - Delivery requer que o serviço de entrega esteja ativo
+  const [deliverySetting, houseSetting, pixModeSetting] = await Promise.all([
+    prisma.setting.findUnique({ where: { key: 'delivery_enabled' } }),
+    prisma.setting.findUnique({ where: { key: 'house_enabled' } }),
+    prisma.setting.findUnique({ where: { key: 'pix_mode' } }),
+  ])
+
+  const deliveryOpen = deliverySetting?.value === 'true'
+  const houseOpen = houseSetting ? houseSetting.value === 'true' : true
+
+  if (isRetirada && !houseOpen) {
+    return NextResponse.json({ error: 'A casa está fechada para retirada no momento' }, { status: 400 })
+  }
+
+  if (!isRetirada && !deliveryOpen) {
+    return NextResponse.json({ error: 'Delivery está fechado no momento' }, { status: 400 })
+  }
+
   const lat = latitude ?? customerLat
   const lng = longitude ?? customerLng
 
@@ -45,7 +59,8 @@ export async function POST(req: NextRequest) {
 
   const { subtotal, orderItems } = preparedOrderItems
 
-  const total = subtotal + (deliveryFee || 0)
+  const actualDeliveryFee = isRetirada ? 0 : (deliveryFee || 0)
+  const total = subtotal + actualDeliveryFee
   const normalizedPaymentMethod = paymentMethod || 'pix'
   const parsedChangeFor = changeFor == null || changeFor === '' ? null : Number(changeFor)
 
@@ -63,17 +78,17 @@ export async function POST(req: NextRequest) {
     data: {
       customerName: customerName || 'Cliente',
       customerPhone: customerPhone || '',
-      customerAddress: customerAddress || '',
-      addressNumber: addressNumber || '',
-      reference: reference || '',
-      customerLat: lat != null ? parseFloat(String(lat)) : null,
-      customerLng: lng != null ? parseFloat(String(lng)) : null,
-      deliveryZoneId: deliveryZoneId || null,
-      type: type || 'delivery',
+      customerAddress: isRetirada ? '' : (customerAddress || ''),
+      addressNumber: isRetirada ? '' : (addressNumber || ''),
+      reference: isRetirada ? '' : (reference || ''),
+      customerLat: isRetirada ? null : (lat != null ? parseFloat(String(lat)) : null),
+      customerLng: isRetirada ? null : (lng != null ? parseFloat(String(lng)) : null),
+      deliveryZoneId: isRetirada ? null : (deliveryZoneId || null),
+      type: orderType,
       paymentMethod: normalizedPaymentMethod,
       pixConfirmed: shouldAutoConfirmPixOrder(normalizedPaymentMethod, pixModeSetting?.value),
       subtotal,
-      deliveryFee: deliveryFee || 0,
+      deliveryFee: actualDeliveryFee,
       total,
       status: 'novo',
       observations: observations || '',

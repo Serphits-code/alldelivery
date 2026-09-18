@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { Minus, Plus, Trash2, ArrowLeft, ShoppingBag, Bell, BellOff } from 'lucide-react'
+import { Minus, Plus, Trash2, ArrowLeft, ShoppingBag, Bell, BellOff, Store, ArrowRight } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useCartStore } from '@/store/cart'
@@ -25,6 +25,7 @@ export default function CartPage() {
   const subtotal = getSubtotal()
 
   const [deliveryOpen, setDeliveryOpen] = useState<boolean | null>(null)
+  const [houseOpen, setHouseOpen] = useState<boolean | null>(null)
   const [subscribed, setSubscribed] = useState(false)
   const [subscribing, setSubscribing] = useState(false)
   const [productImages, setProductImages] = useState<Record<string, string>>({})
@@ -46,12 +47,18 @@ export default function CartPage() {
       .catch(() => {})
   }, [items, productImages])
 
-  // Check delivery status
+  // Check delivery and house status
   useEffect(() => {
     fetch('/api/public/delivery-status')
       .then((r) => r.json())
-      .then((d) => setDeliveryOpen(d.open))
-      .catch(() => setDeliveryOpen(true)) // fallback: allow checkout
+      .then((d) => {
+        setDeliveryOpen(d.deliveryOpen ?? d.open)
+        setHouseOpen(d.houseOpen ?? true)
+      })
+      .catch(() => {
+        setDeliveryOpen(true)
+        setHouseOpen(true)
+      })
   }, [])
 
   async function handleNotifyMe() {
@@ -269,34 +276,74 @@ export default function CartPage() {
         </div>
 
         {/* Checkout button or notify */}
-        {deliveryOpen === false ? (
-          <div className="mt-4 space-y-3">
-            <div className="bg-red-50 dark:bg-red-900/30 border border-red-200 dark:border-red-800 rounded-xl p-4 text-center">
-              <p className="text-red-700 dark:text-red-300 font-semibold">
-                🔒 Delivery fechado no momento
+        {deliveryOpen === false && houseOpen === false ? (
+          <div className="mt-5 space-y-3">
+            <div className="bg-red-50 dark:bg-red-950/40 border-2 border-red-200 dark:border-red-800/80 rounded-2xl p-4 text-center">
+              <div className="flex items-center justify-center gap-2 text-red-700 dark:text-red-300 font-bold text-base">
+                <span>🔒 Estabelecimento fechado no momento</span>
+              </div>
+              <p className="text-xs text-red-600 dark:text-red-400 mt-1">
+                Atendimento presencial e delivery encerrados. Não é possível realizar pedidos agora.
               </p>
-              <p className="text-sm text-red-600 dark:text-red-400 mt-1">
-                Não é possível finalizar o pedido agora
+
+              <div className="mt-3">
+                {subscribed ? (
+                  <div className="inline-flex items-center justify-center gap-2 py-2 px-3.5 bg-green-100 dark:bg-green-950/60 border border-green-300 dark:border-green-800 rounded-xl text-xs text-green-800 dark:text-green-300 font-semibold">
+                    <BellOff className="w-4 h-4 text-green-600 dark:text-green-400" />
+                    <span>✅ Você será avisado quando abrirmos!</span>
+                  </div>
+                ) : (
+                  <button
+                    onClick={handleNotifyMe}
+                    disabled={subscribing}
+                    className="inline-flex items-center justify-center gap-2 py-2 px-4 bg-amber-500 hover:bg-amber-600 active:scale-95 disabled:bg-amber-400 text-white text-xs font-bold rounded-xl transition-all shadow-sm cursor-pointer"
+                  >
+                    <Bell className="w-4 h-4" />
+                    <span>{subscribing ? 'Ativando...' : '🔔 Me notifique quando abrir'}</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        ) : deliveryOpen === false ? (
+          <div className="mt-5 space-y-3">
+            {/* Aviso de delivery fechado com notificação */}
+            <div className="bg-red-50 dark:bg-red-950/40 border-2 border-red-200 dark:border-red-800/80 rounded-2xl p-4 text-center">
+              <div className="flex items-center justify-center gap-2 text-red-700 dark:text-red-300 font-bold text-base">
+                <span>🔒 Delivery fechado no momento</span>
+              </div>
+              <p className="text-xs text-red-600 dark:text-red-400 mt-1">
+                Envios no endereço pausados. Você ainda pode fazer seu pedido para <strong>Retirada no Balcão</strong>!
               </p>
+
+              <div className="mt-3">
+                {subscribed ? (
+                  <div className="inline-flex items-center justify-center gap-2 py-2 px-3.5 bg-green-100 dark:bg-green-950/60 border border-green-300 dark:border-green-800 rounded-xl text-xs text-green-800 dark:text-green-300 font-semibold">
+                    <BellOff className="w-4 h-4 text-green-600 dark:text-green-400" />
+                    <span>✅ Você será avisado quando abrir!</span>
+                  </div>
+                ) : (
+                  <button
+                    onClick={handleNotifyMe}
+                    disabled={subscribing}
+                    className="inline-flex items-center justify-center gap-2 py-2 px-4 bg-amber-500 hover:bg-amber-600 active:scale-95 disabled:bg-amber-400 text-white text-xs font-bold rounded-xl transition-all shadow-sm cursor-pointer"
+                  >
+                    <Bell className="w-4 h-4" />
+                    <span>{subscribing ? 'Ativando...' : '🔔 Me notifique quando o delivery abrir'}</span>
+                  </button>
+                )}
+              </div>
             </div>
 
-            {subscribed ? (
-              <div className="flex items-center justify-center gap-2 py-3 px-4 bg-green-50 dark:bg-green-900/30 border border-green-200 dark:border-green-800 rounded-xl">
-                <BellOff className="w-5 h-5 text-green-600 dark:text-green-400" />
-                <span className="text-green-700 dark:text-green-300 font-medium">
-                  ✅ Você será notificado quando abrir!
-                </span>
-              </div>
-            ) : (
-              <button
-                onClick={handleNotifyMe}
-                disabled={subscribing}
-                className="w-full flex items-center justify-center gap-2 py-3 px-4 bg-amber-500 hover:bg-amber-600 disabled:bg-amber-400 text-white font-semibold rounded-xl transition-colors"
-              >
-                <Bell className="w-5 h-5" />
-                {subscribing ? 'Ativando...' : '🔔 Me notifique quando abrir'}
-              </button>
-            )}
+            {/* Botão de Retirada Habilitado (Casa Aberta) */}
+            <Link
+              href="/checkout?type=retirada"
+              className="w-full py-4 px-4 bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white font-bold text-base rounded-2xl flex items-center justify-center gap-2 shadow-md hover:shadow-lg transition-all"
+            >
+              <Store className="w-5 h-5" />
+              <span>Continuar com Retirada no Balcão</span>
+              <ArrowRight className="w-5 h-5" />
+            </Link>
           </div>
         ) : (
           <Link

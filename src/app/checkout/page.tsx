@@ -6,7 +6,7 @@ import dynamic from 'next/dynamic'
 import toast from 'react-hot-toast'
 import {
   ArrowLeft, ArrowRight, MapPin, CreditCard, Navigation,
-  PenLine, Clock, X, ChevronRight, Phone, User, Store, Truck
+  PenLine, Clock, X, ChevronRight, Phone, User, Store, Truck, Bell, BellOff
 } from 'lucide-react'
 import { useCartStore } from '@/store/cart'
 import { useOrderHistoryStore } from '@/store/order-history'
@@ -15,6 +15,17 @@ import { useCustomerProfileStore } from '@/store/customer-profile'
 import { PublicLayout } from '@/components/public/public-layout'
 import { formatCurrency } from '@/lib/utils'
 import { normalizePixMode, pixUsesWhatsappConfirmation, type PixMode } from '@/lib/pix-mode'
+
+const VAPID_PUBLIC_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY || ''
+
+function urlBase64ToUint8Array(base64String: string) {
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4)
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/')
+  const raw = atob(base64)
+  const arr = new Uint8Array(raw.length)
+  for (let i = 0; i < raw.length; i++) arr[i] = raw.charCodeAt(i)
+  return arr
+}
 
 const PinConfirmMap = dynamic(() => import('@/components/public/PinConfirmMap'), { ssr: false })
 
@@ -54,9 +65,86 @@ export default function CheckoutPage() {
 
   const [stage, setStage] = useState<Stage>('orderType')
   const [orderType, setOrderType] = useState<OrderTypeChoice>('delivery')
+  const [deliveryOpen, setDeliveryOpen] = useState<boolean | null>(null)
+  const [houseOpen, setHouseOpen] = useState<boolean | null>(null)
+  const [subscribed, setSubscribed] = useState(false)
+  const [subscribing, setSubscribing] = useState(false)
   const [addressMode, setAddressMode] = useState<AddressMode>('select')
   const [loading, setLoading] = useState(false)
   const [pinLoading, setPinLoading] = useState(false)
+
+  // Status de delivery e preferência inicial
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const urlParams = new URLSearchParams(window.location.search)
+      if (urlParams.get('type') === 'retirada') {
+        setOrderType('retirada')
+      }
+    }
+
+    fetch('/api/public/delivery-status')
+      .then((r) => r.json())
+      .then((d) => {
+        const dOpen = Boolean(d.deliveryOpen ?? d.open)
+        const hOpen = Boolean(d.houseOpen ?? true)
+        setDeliveryOpen(dOpen)
+        setHouseOpen(hOpen)
+        if (!dOpen && hOpen) {
+          setOrderType('retirada')
+        }
+      })
+      .catch(() => {
+        setDeliveryOpen(true)
+        setHouseOpen(true)
+      })
+  }, [])
+
+  async function handleNotifyMe() {
+    if (subscribing) return
+    if (!VAPID_PUBLIC_KEY) {
+      toast.error('Notificações push não configuradas neste dispositivo.')
+      return
+    }
+    setSubscribing(true)
+    try {
+      if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+        toast.error('Seu navegador não suporta notificações push.')
+        return
+      }
+
+      const permission = await Notification.requestPermission()
+      if (permission !== 'granted') {
+        toast.error('Permita as notificações no navegador para ser avisado.')
+        return
+      }
+
+      const reg = await navigator.serviceWorker.register('/sw.js')
+      await navigator.serviceWorker.ready
+
+      const sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
+      })
+
+      const subJson = sub.toJSON()
+      await fetch('/api/public/push-subscribe', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          endpoint: subJson.endpoint,
+          keys: subJson.keys,
+        }),
+      })
+
+      setSubscribed(true)
+      toast.success('Pronto! Você será avisado quando o delivery abrir.')
+    } catch (err) {
+      console.error('Push subscription error:', err)
+      toast.error('Não foi possível ativar as notificações.')
+    } finally {
+      setSubscribing(false)
+    }
+  }
 
   // Identificação
   const [phone, setPhone] = useState('')
@@ -305,6 +393,18 @@ export default function CheckoutPage() {
       }
     }
 
+    if (orderType === 'delivery' && deliveryOpen === false) {
+      toast.error('O Delivery está fechado no momento. Selecione Retirada.')
+      setStage('orderType')
+      return
+    }
+
+    if (orderType === 'retirada' && houseOpen === false) {
+      toast.error('A casa está fechada para retirada no momento.')
+      setStage('orderType')
+      return
+    }
+
     setLoading(true)
     try {
       const res = await fetch('/api/public/orders', {
@@ -472,31 +572,157 @@ export default function CheckoutPage() {
                 <Store className="w-5 h-5 text-primary-600" />
                 Como você quer receber?
               </h2>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <button
-                  onClick={() => { setOrderType('delivery'); setStage('identify') }}
-                  className="flex items-center gap-4 p-5 rounded-xl border-2 border-dashed border-primary-300 dark:border-primary-700 bg-primary-50 dark:bg-gray-800 hover:bg-primary-100 dark:hover:bg-gray-700 hover:border-primary-500 transition-colors text-left"
-                >
-                  <div className="w-12 h-12 rounded-full bg-primary-600 flex items-center justify-center shrink-0">
-                    <Truck className="w-6 h-6 text-white" />
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {/* Opção Entrega / Delivery */}
+                {deliveryOpen === false ? (
+                  <div className="flex flex-col justify-between p-5 rounded-2xl border-2 border-red-300 dark:border-red-800/80 bg-red-50/80 dark:bg-red-950/40 text-left transition-all relative shadow-sm">
+                    <div className="flex items-start gap-3.5">
+                      <div className="w-12 h-12 rounded-2xl bg-red-100 dark:bg-red-900/50 text-red-600 dark:text-red-400 flex items-center justify-center shrink-0 mt-0.5 border border-red-200 dark:border-red-800">
+                        <Truck className="w-6 h-6" />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="text-base font-bold text-gray-900 dark:text-gray-100">Entrega</span>
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-black bg-red-600 text-white tracking-wider uppercase">
+                            Fechado
+                          </span>
+                        </div>
+                        <p className="text-sm font-bold text-red-700 dark:text-red-400 mt-1">
+                          Delivery fechado no momento
+                        </p>
+                        <p className="text-xs text-red-600/90 dark:text-red-300/80 mt-0.5">
+                          Envios no endereço temporariamente pausados
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Notificação push quando abrir */}
+                    <div className="mt-4 pt-3 border-t border-red-200/80 dark:border-red-800/60">
+                      {subscribed ? (
+                        <div className="flex items-center gap-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-100/90 dark:bg-emerald-950/50 px-3 py-2 rounded-xl border border-emerald-300 dark:border-emerald-800">
+                          <BellOff className="w-4 h-4 text-emerald-600 shrink-0" />
+                          <span>✅ Você será avisado quando abrir!</span>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            handleNotifyMe()
+                          }}
+                          disabled={subscribing}
+                          className="w-full flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 active:scale-95 disabled:bg-amber-400 text-white text-xs font-bold transition-all shadow-sm cursor-pointer"
+                        >
+                          <Bell className="w-4 h-4 shrink-0" />
+                          <span>{subscribing ? 'Ativando...' : '🔔 Me notifique quando abrir'}</span>
+                        </button>
+                      )}
+                    </div>
                   </div>
-                  <div>
-                    <p className="text-base font-bold text-primary-700 dark:text-primary-300">Entrega</p>
-                    <p className="text-sm text-primary-500 dark:text-primary-400">Receber no meu endereço</p>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => { setOrderType('delivery'); setStage('identify') }}
+                    className="flex items-center gap-4 p-5 rounded-2xl border-2 border-dashed border-primary-300 dark:border-primary-700 bg-primary-50 dark:bg-gray-800 hover:bg-primary-100 dark:hover:bg-gray-700 hover:border-primary-500 transition-colors text-left cursor-pointer"
+                  >
+                    <div className="w-12 h-12 rounded-2xl bg-primary-600 flex items-center justify-center shrink-0 text-white shadow-sm">
+                      <Truck className="w-6 h-6" />
+                    </div>
+                    <div>
+                      <p className="text-base font-bold text-primary-700 dark:text-primary-300">Entrega</p>
+                      <p className="text-sm text-primary-500 dark:text-primary-400">Receber no meu endereço</p>
+                    </div>
+                  </button>
+                )}
+
+                {/* Opção Retirada */}
+                {houseOpen === false ? (
+                  <div className="flex flex-col justify-between p-5 rounded-2xl border-2 border-red-300 dark:border-red-800/80 bg-red-50/80 dark:bg-red-950/40 text-left transition-all relative shadow-sm">
+                    <div className="flex items-start gap-3.5">
+                      <div className="w-12 h-12 rounded-2xl bg-red-100 dark:bg-red-900/50 text-red-600 dark:text-red-400 flex items-center justify-center shrink-0 mt-0.5 border border-red-200 dark:border-red-800">
+                        <Store className="w-6 h-6" />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="text-base font-bold text-gray-900 dark:text-gray-100">Retirada</span>
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-black bg-red-600 text-white tracking-wider uppercase">
+                            Fechado
+                          </span>
+                        </div>
+                        <p className="text-sm font-bold text-red-700 dark:text-red-400 mt-1">
+                          Casa fechada no momento
+                        </p>
+                        <p className="text-xs text-red-600/90 dark:text-red-300/80 mt-0.5">
+                          Atendimento no balcão encerrado
+                        </p>
+                      </div>
+                    </div>
                   </div>
-                </button>
-                <button
-                  onClick={() => { setOrderType('retirada'); setStage('identify') }}
-                  className="flex items-center gap-4 p-5 rounded-xl border-2 border-dashed border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-800/80 hover:bg-gray-100 dark:hover:bg-gray-700 hover:border-gray-400 transition-colors text-left"
-                >
-                  <div className="w-12 h-12 rounded-full bg-gray-600 dark:bg-gray-500 flex items-center justify-center shrink-0">
-                    <Store className="w-6 h-6 text-white" />
-                  </div>
-                  <div>
-                    <p className="text-base font-bold text-gray-700 dark:text-gray-200">Retirada</p>
-                    <p className="text-sm text-gray-500 dark:text-gray-400">Vou buscar no local</p>
-                  </div>
-                </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => { setOrderType('retirada'); setStage('identify') }}
+                    className={`flex flex-col justify-between p-5 rounded-2xl border-2 transition-all text-left cursor-pointer shadow-sm ${
+                      deliveryOpen === false
+                        ? 'border-emerald-500 bg-emerald-50/70 hover:bg-emerald-100/90 dark:border-emerald-500 dark:bg-emerald-950/30 dark:hover:bg-emerald-950/50 ring-2 ring-emerald-400/30'
+                        : 'border-dashed border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-800/80 hover:bg-gray-100 dark:hover:bg-gray-700 hover:border-gray-400'
+                    }`}
+                  >
+                    <div className="flex items-start gap-3.5">
+                      <div
+                        className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 mt-0.5 text-white shadow-sm ${
+                          deliveryOpen === false ? 'bg-emerald-600' : 'bg-gray-600 dark:bg-gray-500'
+                        }`}
+                      >
+                        <Store className="w-6 h-6" />
+                      </div>
+                      <div className="flex-1">
+                        <div className="flex items-center gap-2">
+                          <p
+                            className={`text-base font-bold ${
+                              deliveryOpen === false
+                                ? 'text-emerald-950 dark:text-emerald-100'
+                                : 'text-gray-700 dark:text-gray-200'
+                            }`}
+                          >
+                            Retirada
+                          </p>
+                          {deliveryOpen === false && (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-black bg-emerald-600 text-white tracking-wider uppercase">
+                              Disponível
+                            </span>
+                          )}
+                        </div>
+                        <p
+                          className={`text-sm mt-1 ${
+                            deliveryOpen === false
+                              ? 'font-semibold text-emerald-800 dark:text-emerald-300'
+                              : 'text-gray-500 dark:text-gray-400'
+                          }`}
+                        >
+                          Vou buscar no local
+                        </p>
+                        <p
+                          className={`text-xs mt-0.5 ${
+                            deliveryOpen === false
+                              ? 'text-emerald-700/80 dark:text-emerald-400/80'
+                              : 'text-gray-400 dark:text-gray-500'
+                          }`}
+                        >
+                          Sem taxa de entrega • Retirada rápida no balcão
+                        </p>
+                      </div>
+                    </div>
+
+                    {deliveryOpen === false && (
+                      <div className="mt-4 pt-3 border-t border-emerald-200 dark:border-emerald-800/60 flex items-center justify-between text-xs font-bold text-emerald-700 dark:text-emerald-300">
+                        <span>Continuar com Retirada</span>
+                        <ArrowRight className="w-4 h-4" />
+                      </div>
+                    )}
+                  </button>
+                )}
               </div>
             </div>
           </div>
