@@ -5,6 +5,7 @@ const path = require('path')
 const QRCode = require('qrcode')
 const store = require('./store')
 const router = require('./router')
+const localDb = require('./local-db')
 
 class LocalServer {
   constructor() {
@@ -476,6 +477,14 @@ class LocalServer {
             synced: false,
           })
           store.set('offlineQueue', queue)
+        }
+
+        // Gravar no banco permanente SQLite
+        if (localDb.isInitialized) {
+          localDb.upsertOrder(localOrder, isAlreadySynced ? 'synced' : 'pending')
+          if (!isAlreadySynced) {
+            localDb.addPendingAction('CREATE_ORDER', localId, localOrder)
+          }
         }
 
         // 3. Salvar no histórico de pedidos locais

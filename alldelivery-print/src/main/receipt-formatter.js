@@ -624,7 +624,10 @@ function formatComandaBillHTML({
       }
     }
 
-    const itemTotal = (unitPrice * Number(item.quantity || 1)) + extrasTotal
+    const qty = Number(item.quantity || 1)
+    const itemTotal = item.totalPrice !== undefined && item.totalPrice !== null && Number(item.totalPrice) > 0
+      ? Number(item.totalPrice)
+      : (unitPrice + extrasTotal) * qty
     itemsTotal += itemTotal
 
     itemsHtml += `

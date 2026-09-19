@@ -25,10 +25,11 @@ class SSEClient {
       return
     }
 
-    const baseUrl = serverUrl.replace(/\/+$/, '')
-    const eventsUrl = `${baseUrl}/events?password=${encodeURIComponent(apiPassword)}`
+    const root = serverUrl.replace(/\/api\/print.*$/i, '').replace(/\/+$/, '')
+    const printApiUrl = `${root}/api/print`
+    const eventsUrl = `${printApiUrl}/events?password=${encodeURIComponent(apiPassword)}`
 
-    console.log(`[SSEClient] Conectando a ${baseUrl}/events...`)
+    console.log(`[SSEClient] Conectando a ${printApiUrl}/events...`)
 
     try {
       this.es = new EventSource(eventsUrl)
@@ -37,6 +38,9 @@ class SSEClient {
         console.log('[SSEClient] Conexão SSE estabelecida com sucesso!')
         this.isConnected = true
         this._updateStatus(true, 'Conectado ao fluxo de eventos em tempo real')
+        if (this.eventEmitter) {
+          this.eventEmitter('sse-alive', {})
+        }
       }
 
       this.es.addEventListener('order_status_changed', async (e) => {
@@ -137,6 +141,9 @@ class SSEClient {
 
       this.es.addEventListener('ping', () => {
         this._updateStatus(true, 'Heartbeat recebido')
+        if (this.eventEmitter) {
+          this.eventEmitter('sse-alive', {})
+        }
       })
 
       this.es.onerror = (err) => {

@@ -8,6 +8,7 @@ const localServer = require('./local-server')
 const syncWorker = require('./sync-worker')
 const sseClient = require('./sse-client')
 const trayManager = require('./tray')
+const localDb = require('./local-db')
 
 let mainWindow = null
 app.isQuitting = false
@@ -28,37 +29,36 @@ function createWindow() {
     minHeight: 640,
     title: 'AllDelivery Print — Sistema de Impressão e Ponte Local',
     autoHideMenuBar: true,
+    backgroundColor: '#0f172a',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       nodeIntegration: false,
       contextIsolation: true,
     },
-    icon: path.join(__dirname, '..', '..', 'assets', 'icon.png'),
-    backgroundColor: '#0f172a',
+    icon: path.join(__dirname, '../../assets/icon.png'),
   })
 
-  // Desativa o menu da aplicação para evitar captura acidental de foco com tecla Alt
-  Menu.setApplicationMenu(null)
+  mainWindow.loadFile(path.join(__dirname, '../renderer/index.html'))
 
-  mainWindow.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'))
-
-  mainWindow.on('close', (e) => {
+  mainWindow.on('close', (event) => {
     if (!app.isQuitting) {
-      e.preventDefault()
+      event.preventDefault()
       mainWindow.hide()
+      return false
     }
-    return false
   })
 
-  // Garantir restauração de foco quando a janela é ativada ou restaurada
-  mainWindow.on('focus', () => {
-    mainWindow.webContents.focus()
+  // Atalho de desenvolvimento: F12 abre DevTools
+  mainWindow.webContents.on('before-input-event', (event, input) => {
+    if (input.key === 'F12' && input.type === 'keyDown') {
+      mainWindow.webContents.toggleDevTools()
+    }
   })
-  mainWindow.on('restore', () => {
-    mainWindow.webContents.focus()
-  })
-  mainWindow.on('show', () => {
-    mainWindow.webContents.focus()
+
+  // Redireciona links externos para o navegador padrão
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    require('electron').shell.openExternal(url)
+    return { action: 'deny' }
   })
 
   trayManager.init(mainWindow)
@@ -66,7 +66,6 @@ function createWindow() {
 
 // IPC para confirm nativo que preserva o foco da janela principal
 ipcMain.handle('show-confirm', async (event, message) => {
-  if (!mainWindow) return false
   const result = await dialog.showMessageBox(mainWindow, {
     type: 'question',
     buttons: ['Cancelar', 'Confirmar'],
@@ -81,6 +80,12 @@ ipcMain.handle('show-confirm', async (event, message) => {
 })
 
 app.whenReady().then(async () => {
+  try {
+    await localDb.init()
+  } catch (dbErr) {
+    console.error('[Main] Falha ao inicializar SQLite localDb:', dbErr.message)
+  }
+
   createWindow()
 
   const broadcastToRenderer = (channel, data) => {
@@ -121,7 +126,13 @@ app.whenReady().then(async () => {
       trayManager.updateStatus(data.online ? '🟢 Conectado à Nuvem' : '🟡 Modo Local / Offline')
     }
   })
-  sseClient.setEventEmitter(broadcastToRenderer)
+  sseClient.setEventEmitter((channel, data) => {
+    if (channel === 'sse-alive') {
+      syncWorker.notifySseAlive()
+      return
+    }
+    broadcastToRenderer(channel, data)
+  })
 
   // Iniciar servidor ponte local
   localServer.setSyncWorker(syncWorker)
@@ -346,11 +357,28 @@ ipcMain.handle('get-live-orders', async () => {
         .map((q) => ({ ...q.order, isLocalOffline: true })),
     ]
 
-    // Mesclar sem duplicatas
-    const vpsIds = new Set(vpsOrders.map((o) => o.id))
-    const uniqueLocals = localOrders.filter((lo) => !vpsIds.has(lo.id) && !vpsIds.has(lo.localId))
+    // Mesclar sem duplicatas, dando precedência para pedidos locais com baixas/atualizações mais recentes
+    const localOrdersMap = new Map()
+    localOrders.forEach((lo) => {
+      if (lo.id) localOrdersMap.set(lo.id, lo)
+      if (lo.localId) localOrdersMap.set(lo.localId, lo)
+    })
 
-    const allOrders = [...uniqueLocals, ...vpsOrders]
+    const mergedVpsOrders = vpsOrders.map((vo) => {
+      const localMatch = localOrdersMap.get(vo.id) || (vo.reference ? localOrdersMap.get(vo.reference) : null)
+      if (localMatch) {
+        // Se a versão local tiver sido baixada ou modificada após o status da VPS
+        if (localMatch.settled || localMatch.status === 'entregue' || (localMatch.updatedAt && new Date(localMatch.updatedAt) > new Date(vo.updatedAt || vo.createdAt || 0))) {
+          return { ...vo, ...localMatch }
+        }
+      }
+      return vo
+    })
+
+    const mergedVpsIds = new Set(mergedVpsOrders.map((o) => o.id))
+    const uniqueLocals = localOrders.filter((lo) => !mergedVpsIds.has(lo.id) && !mergedVpsIds.has(lo.localId))
+
+    const allOrders = [...uniqueLocals, ...mergedVpsOrders]
     // Ordenar sempre o mais recente em cima, o mais antigo em baixo
     allOrders.sort((a, b) => {
       const timeA = new Date(a.createdAt || a.created_at || 0).getTime()
@@ -372,43 +400,30 @@ ipcMain.handle('update-order-status', async (event, orderId, newStatus) => {
   try {
     const serverUrl = store.get('serverUrl')
     const apiPassword = store.get('apiPassword')
+    let syncedOnVps = false
 
     if (serverUrl && apiPassword) {
-      const baseUrl = serverUrl.replace(/\/+$/, '')
+      const rootUrl = serverUrl.replace(/\/api\/print.*$/i, '').replace(/\/+$/, '')
+      const printApiUrl = `${rootUrl}/api/print`
       try {
-        const res = await fetch(`${baseUrl}/orders/${orderId}/status?password=${encodeURIComponent(apiPassword)}`, {
+        const res = await fetch(`${printApiUrl}/orders/${orderId}/status?password=${encodeURIComponent(apiPassword)}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'x-api-password': apiPassword },
           body: JSON.stringify({ status: newStatus }),
         })
         if (res.ok) {
-          return { ok: true }
+          syncedOnVps = true
         }
       } catch (e) {
         console.warn('Falha no update-order-status via print API:', e.message)
       }
-
-      // Fallback
-      try {
-        const rootUrl = serverUrl.replace(/\/api\/print.*$/i, '')
-        const fRes = await fetch(`${rootUrl}/api/print/orders/${orderId}/status?password=${encodeURIComponent(apiPassword)}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'x-api-password': apiPassword },
-          body: JSON.stringify({ status: newStatus }),
-        })
-        if (fRes.ok) {
-          return { ok: true }
-        }
-      } catch (e) {
-        console.warn('Falha no update-order-status fallback:', e.message)
-      }
     }
 
-    // Atualizar localmente se for offline
+    // Atualizar localmente no cache da sessão
     const localOrders = store.get('localOrders') || []
     const target = localOrders.find((o) => o.id === orderId || o.localId === orderId)
+    const now = new Date().toISOString()
     if (target) {
-      const now = new Date().toISOString()
       target.status = newStatus
       target.updatedAt = now
       if (newStatus === 'em_preparo') target.preparedAt = now
@@ -418,6 +433,14 @@ ipcMain.handle('update-order-status', async (event, orderId, newStatus) => {
       store.set('localOrders', localOrders)
     }
 
+    // Atualizar no banco SQLite permanente e enfileirar ação se não sincronizou
+    if (localDb.isInitialized) {
+      localDb.updateOrderStatus(orderId, newStatus)
+      if (!syncedOnVps) {
+        localDb.addPendingAction('UPDATE_STATUS', orderId, { status: newStatus })
+        syncWorker.runCycle().catch(() => {})
+      }
+    }
 
     return { ok: true }
   } catch (e) {
@@ -497,62 +520,77 @@ ipcMain.handle('settle-quick-order', async (event, orderId, payload) => {
   try {
     const serverUrl = store.get('serverUrl')
     const apiPassword = store.get('apiPassword')
+    let syncedOnVps = false
+    let settledOrder = null
 
     if (serverUrl && apiPassword) {
       const rootUrl = serverUrl.replace(/\/api\/print.*$/i, '').replace(/\/+$/, '')
+      const printApiUrl = `${rootUrl}/api/print`
       try {
-        const res = await fetch(`${rootUrl}/api/print/orders/${orderId}/settle?password=${encodeURIComponent(apiPassword)}`, {
+        const res = await fetch(`${printApiUrl}/orders/${orderId}/settle?password=${encodeURIComponent(apiPassword)}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'x-api-password': apiPassword },
           body: JSON.stringify(payload),
         })
         if (res.ok) {
           const data = await res.json()
-          const settledOrder = data.order || {}
-
-          // Atualizar também no cache local localOrders se existir
-          const localOrders = store.get('localOrders') || []
-          const target = localOrders.find((o) => o.id === orderId || o.localId === orderId)
-          if (target) {
-            target.status = 'entregue'
-            target.deliveredAt = settledOrder.deliveredAt || new Date().toISOString()
-            if (payload.paymentMethod) target.paymentMethod = payload.paymentMethod
-            if (payload.changeFor) target.changeFor = payload.changeFor
-            target.settled = true
-            target.settledPayments = payload.payments
-            store.set('localOrders', localOrders)
-          }
-
-          if (mainWindow && !mainWindow.isDestroyed()) {
-            mainWindow.webContents.send('live-orders-updated', { order: settledOrder })
-          }
-          return { ok: true, order: settledOrder }
+          settledOrder = data.order || {}
+          syncedOnVps = true
         }
       } catch (err) {
         console.warn('Erro ao dar baixa via print API:', err.message)
       }
     }
 
-    // Atualização local
+    // Atualizar no cache da sessão
     const localOrders = store.get('localOrders') || []
     const target = localOrders.find((o) => o.id === orderId || o.localId === orderId)
+    const now = new Date().toISOString()
     if (target) {
       target.status = 'entregue'
-      target.deliveredAt = new Date().toISOString()
+      target.deliveredAt = (settledOrder && settledOrder.deliveredAt) || now
       if (payload.paymentMethod) target.paymentMethod = payload.paymentMethod
       if (payload.changeFor) target.changeFor = payload.changeFor
       target.settled = true
       target.settledPayments = payload.payments
+      target.updatedAt = now
       store.set('localOrders', localOrders)
-      if (mainWindow && !mainWindow.isDestroyed()) {
-        mainWindow.webContents.send('live-orders-updated', { order: target })
-      }
-      return { ok: true, order: target }
     }
 
-    return { ok: true }
+    // Atualizar no banco SQLite permanente e enfileirar caso não tenha sincronizado
+    if (localDb.isInitialized) {
+      localDb.updateOrderStatus(orderId, 'entregue', {
+        settled: true,
+        payments: payload.payments,
+        paymentMethod: payload.paymentMethod,
+        changeFor: payload.changeFor,
+      })
+
+      if (!syncedOnVps) {
+        localDb.addPendingAction('SETTLE_ORDER', orderId, payload)
+        syncWorker.runCycle().catch(() => {})
+      }
+    }
+
+    const finalOrder = settledOrder || target || { id: orderId, status: 'entregue', settled: true }
+
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('live-orders-updated', { order: finalOrder })
+    }
+
+    return { ok: true, order: finalOrder }
   } catch (e) {
     return { ok: false, error: e.message }
+  }
+})
+
+ipcMain.handle('get-historical-orders', async (event, filters) => {
+  try {
+    if (!localDb.isInitialized) return []
+    return localDb.queryHistoricalOrders(filters || {})
+  } catch (err) {
+    console.error('[Main] Erro ao consultar pedidos históricos:', err.message)
+    return []
   }
 })
 
@@ -689,6 +727,14 @@ ipcMain.handle('submit-quick-order', async (event, orderData) => {
         synced: false,
       })
       store.set('offlineQueue', queue)
+    }
+
+    // Gravar no SQLite permanente (histórico e ação pendente)
+    if (localDb.isInitialized) {
+      localDb.upsertOrder(fullOrder, isAlreadySynced ? 'synced' : 'pending')
+      if (!isAlreadySynced) {
+        localDb.addPendingAction('CREATE_ORDER', localId, fullOrder)
+      }
     }
 
     // 3. Salvar no histórico de pedidos locais

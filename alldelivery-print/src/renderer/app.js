@@ -1757,8 +1757,15 @@ function initQuickOrder() {
   btnSubmit?.addEventListener('click', submitQuickOrderAction)
 }
 
+function getQuickItemTotal(item) {
+  if (!item) return 0
+  const extrasSum = (item.extras || []).reduce((sum, e) => sum + Number(e.price || e.priceSnapshot || 0) * Number(e.quantity || 1), 0)
+  const unit = Number(item.unitPrice || item.price || 0)
+  return (unit + extrasSum) * Number(item.quantity || 1)
+}
+
 function updateQuickChangeReturn() {
-  const total = quickCart.reduce((s, c) => s + c.unitPrice * c.quantity, 0)
+  const total = quickCart.reduce((s, c) => s + getQuickItemTotal(c), 0)
   const inputChangeFor = document.getElementById('quickChangeFor')
   const returnBox = document.getElementById('quickChangeReturnBox')
   const returnVal = document.getElementById('quickChangeReturnVal')
@@ -1957,7 +1964,7 @@ function renderQuickCart() {
   if (!list || !countBadge || !totalVal) return
 
   const count = quickCart.reduce((s, c) => s + c.quantity, 0)
-  const total = quickCart.reduce((s, c) => s + c.unitPrice * c.quantity, 0)
+  const total = quickCart.reduce((s, c) => s + getQuickItemTotal(c), 0)
 
   countBadge.textContent = count
   totalVal.textContent = `R$ ${total.toFixed(2)}`
@@ -1991,11 +1998,13 @@ function renderQuickCart() {
       obsHtml = `<div class="text-slate-400 text-[10px] italic">Obs: ${escapeHtml(item.observations)}</div>`
     }
 
+    const rowTotal = getQuickItemTotal(item)
+
     row.innerHTML = `
       <div class="flex items-center justify-between">
         <div class="flex-1 truncate pr-2">
           <div class="font-bold text-white truncate">${escapeHtml(item.name)}</div>
-          <div class="text-slate-400 text-[11px]">R$ ${(item.unitPrice * item.quantity).toFixed(2).replace('.', ',')}</div>
+          <div class="text-slate-400 text-[11px]">R$ ${rowTotal.toFixed(2).replace('.', ',')}</div>
         </div>
         <div class="flex items-center gap-1.5">
           <button class="w-6 h-6 rounded bg-slate-800 text-slate-200 font-bold hover:bg-slate-700" onclick="changeQuickQty(${index}, -1)">-</button>
@@ -2038,7 +2047,7 @@ async function submitQuickOrderAction() {
   const autoPrint = document.getElementById('quickAutoPrint')?.checked ?? true
   const observations = (document.getElementById('quickObs')?.value || '').trim()
   const changeForInput = document.getElementById('quickChangeFor')
-  const total = quickCart.reduce((s, c) => s + c.unitPrice * c.quantity, 0)
+  const total = quickCart.reduce((s, c) => s + getQuickItemTotal(c), 0)
   const changeFor = quickPaymentMethod === 'dinheiro' && changeForInput?.value ? parseFloat(changeForInput.value) : null
 
   const orderData = {
@@ -3067,7 +3076,11 @@ function updateComandaCatalogCartSummary() {
   const summaryEl = document.getElementById('catalogCartSummary')
   const btnClear = document.getElementById('btnClearCatalogCart')
   const totalCount = comandaDraftCart.reduce((s, c) => s + c.quantity, 0)
-  const totalSum = comandaDraftCart.reduce((s, c) => s + (c.price || 0) * c.quantity, 0)
+  const totalSum = comandaDraftCart.reduce((s, c) => {
+    const extrasSum = (c.extras || []).reduce((sum, e) => sum + Number(e.price || e.priceSnapshot || 0) * Number(e.quantity || 1), 0)
+    const unit = Number(c.unitPrice || c.price || 0)
+    return s + (unit + extrasSum) * Number(c.quantity || 1)
+  }, 0)
 
   if (summaryEl) {
     summaryEl.textContent = `${totalCount} item(s) • R$ ${totalSum.toFixed(2).replace('.', ',')}`
@@ -4381,6 +4394,15 @@ async function confirmQuickCheckoutAction() {
   if (!selectedQuickOrderForCheckout) return
   if (quickCheckoutPayments.length === 0) {
     alert('Adicione pelo menos um pagamento para dar baixa no pedido.')
+    return
+  }
+
+  const total = Number(selectedQuickOrderForCheckout.total || 0)
+  const totalPaid = quickCheckoutPayments.reduce((s, p) => s + Number(p.amount || 0), 0)
+  const remaining = Math.max(0, Number((total - totalPaid).toFixed(2)))
+
+  if (remaining > 0.001) {
+    alert(`⚠️ Ainda resta um saldo de R$ ${remaining.toFixed(2).replace('.', ',')} a pagar! Complete o valor antes de finalizar a baixa.`)
     return
   }
 

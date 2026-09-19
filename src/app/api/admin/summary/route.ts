@@ -62,12 +62,34 @@ export async function GET(req: NextRequest) {
     .filter((o) => o.type === 'delivery')
     .reduce((s, o) => s + (o.deliveryFee || 0), 0)
 
-  // Discriminação por Forma de Pagamento (Dinheiro, PIX, Cartão Débito, Cartão Crédito)
+  // Discriminação por Forma de Pagamento (Dinheiro, PIX, Cartão Débito, Cartão Crédito) com suporte a baixas múltiplas
   const paymentBreakdown = billableOrders.reduce<Record<string, { count: number; total: number }>>((acc, o) => {
+    if (o.observations && o.observations.includes('Baixa Múltipla:')) {
+      const matchSection = o.observations.split('Baixa Múltipla:')[1]
+      const regex = /R\$\s*([\d.]+)\s*\[([^\]]+)\]/g
+      let mMatch
+      let hasParsed = false
+      while ((mMatch = regex.exec(matchSection)) !== null) {
+        const amount = parseFloat(mMatch[1])
+        const rawMethod = mMatch[2].toLowerCase()
+        let normMethod = 'dinheiro'
+        if (rawMethod.includes('pix')) normMethod = 'pix'
+        else if (rawMethod.includes('crédito') || rawMethod.includes('credito')) normMethod = 'cartao_credito'
+        else if (rawMethod.includes('débito') || rawMethod.includes('debito')) normMethod = 'cartao_debito'
+        else if (rawMethod.includes('dinheiro')) normMethod = 'dinheiro'
+
+        if (!acc[normMethod]) acc[normMethod] = { count: 0, total: 0 }
+        acc[normMethod].count += 1
+        acc[normMethod].total = Math.round((acc[normMethod].total + amount) * 100) / 100
+        hasParsed = true
+      }
+      if (hasParsed) return acc
+    }
+
     const m = o.paymentMethod || 'dinheiro'
     if (!acc[m]) acc[m] = { count: 0, total: 0 }
     acc[m].count += 1
-    acc[m].total += o.total
+    acc[m].total = Math.round((acc[m].total + o.total) * 100) / 100
     return acc
   }, {})
 

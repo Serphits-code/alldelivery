@@ -24,6 +24,7 @@ contextBridge.exposeInMainWorld('api', {
   updateOrder: (orderId, orderData) => ipcRenderer.invoke('update-order', orderId, orderData),
   submitQuickOrder: (orderData) => ipcRenderer.invoke('submit-quick-order', orderData),
   settleQuickOrder: (orderId, payload) => ipcRenderer.invoke('settle-quick-order', orderId, payload),
+  getHistoricalOrders: (filters) => ipcRenderer.invoke('get-historical-orders', filters),
   printOrderDirect: (order, printerName, paperWidth) => ipcRenderer.invoke('print-order-direct', order, printerName, paperWidth),
 
   // Gestão de Comandas / Mesas
