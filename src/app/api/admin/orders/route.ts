@@ -5,6 +5,7 @@ import { authOptions } from '@/lib/auth'
 import { printSSEBus } from '@/lib/print-events'
 import { shouldAutoConfirmPixOrder } from '@/lib/pix-mode'
 import { prepareOrderItems } from '@/lib/order-items'
+import { roundMoney } from '@/lib/utils'
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url)
@@ -24,12 +25,17 @@ export async function GET(req: NextRequest) {
     }
   }
 
-  // Only show orders from the current cashier session (after last cashier close)
+  // Only show orders from the current cashier session (after last cashier close or active orders)
   if (!phone) {
     const cashierClosed = await prisma.setting.findUnique({ where: { key: 'cashier_last_closed_at' } })
     const lastClosedSetting = cashierClosed || await prisma.setting.findUnique({ where: { key: 'delivery_last_closed_at' } })
     if (lastClosedSetting?.value) {
-      where.createdAt = { gte: new Date(lastClosedSetting.value) }
+      const shiftStart = new Date(lastClosedSetting.value)
+      where.OR = [
+        { createdAt: { gte: shiftStart } },
+        { deliveredAt: { gte: shiftStart } },
+        { status: { in: ['novo', 'em_preparo', 'em_rota'] } },
+      ]
     }
   }
 
@@ -78,8 +84,8 @@ export async function POST(req: NextRequest) {
   }
 
   const { subtotal, orderItems } = preparedOrderItems
-
-  const total = subtotal + (deliveryFee || 0)
+  const fee = roundMoney(deliveryFee || 0)
+  const total = roundMoney(subtotal + fee)
 
   const pixModeSetting = await prisma.setting.findUnique({ where: { key: 'pix_mode' } })
   const normalizedPaymentMethod = paymentMethod || 'pix'
@@ -97,7 +103,7 @@ export async function POST(req: NextRequest) {
       paymentMethod: normalizedPaymentMethod,
       pixConfirmed: shouldAutoConfirmPixOrder(normalizedPaymentMethod, pixModeSetting?.value),
       subtotal,
-      deliveryFee: deliveryFee || 0,
+      deliveryFee: fee,
       total,
       status: (type === 'local' || comandaId) ? 'em_preparo' : 'novo',
       observations: observations || '',

@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, Menu, dialog } = require('electron')
+const { app, BrowserWindow, ipcMain, Menu, dialog, shell } = require('electron')
 const path = require('path')
 const store = require('./store')
 const printerManager = require('./printer-manager')
@@ -498,7 +498,12 @@ ipcMain.handle('update-order', async (event, orderId, orderData) => {
       }
     }
 
-    // Atualização local
+    // Atualização local e enfileiramento de contingência para nuvem
+    if (localDb.isInitialized) {
+      localDb.addPendingAction('UPDATE_ORDER', orderId, orderData)
+      if (syncWorker) syncWorker.runCycle().catch(() => {})
+    }
+
     const localOrders = store.get('localOrders') || []
     const target = localOrders.find((o) => o.id === orderId || o.localId === orderId)
     if (target) {
@@ -629,27 +634,40 @@ ipcMain.handle('submit-quick-order', async (event, orderData) => {
     store.set('offlineCounter', offlineSeq)
     const localId = `OFFLINE-${Date.now()}-${String(offlineSeq).padStart(3, '0')}`
 
+    const roundMoney = (v) => Math.round((Number(v || 0) + Number.EPSILON) * 100) / 100
+
     let subtotal = 0
     orderData.items.forEach((it) => {
-      let unit = Number(it.unitPrice || it.price || 0)
+      let unit = roundMoney(it.unitPrice || it.price || 0)
       let extras = 0
       if (it.extras && it.extras.length > 0) {
         it.extras.forEach((ex) => {
-          extras += Number(ex.price || 0) * Number(ex.quantity || 1)
+          extras = roundMoney(extras + (Number(ex.price ?? ex.priceSnapshot ?? 0) * Number(ex.quantity || 1)))
         })
       }
-      subtotal += (unit + extras) * Number(it.quantity || 1)
+      const lineTotal = roundMoney((unit + extras) * Number(it.quantity || 1))
+      subtotal = roundMoney(subtotal + lineTotal)
     })
 
-    const total = subtotal + Number(orderData.deliveryFee || 0)
+    const total = roundMoney(subtotal + Number(orderData.deliveryFee || 0))
 
     const cachedCatalog = store.get('cachedCatalog') || {}
     const enrichedItems = (orderData.items || []).map((it) => {
       const pId = it.productId || it.product?.id
       const foundProd = (cachedCatalog.products || []).find((p) => p.id === pId)
+      const unit = roundMoney(it.unitPrice || it.price || 0)
+      let extras = 0
+      if (it.extras && it.extras.length > 0) {
+        it.extras.forEach((ex) => {
+          extras = roundMoney(extras + (Number(ex.price ?? ex.priceSnapshot ?? 0) * Number(ex.quantity || 1)))
+        })
+      }
+      const itemTotal = roundMoney((unit + extras) * Number(it.quantity || 1))
       return {
         ...it,
         productId: pId,
+        unitPrice: unit,
+        totalPrice: itemTotal,
         categoryId: it.categoryId || foundProd?.categoryId,
         product: {
           id: pId,
@@ -667,8 +685,16 @@ ipcMain.handle('submit-quick-order', async (event, orderData) => {
       localSeq: offlineSeq,
       displayId: `OFF-${String(offlineSeq).padStart(3, '0')}`,
       orderNumber: null,
-      customerName: orderData.customerName || 'Balcão',
-      type: 'retirada',
+      customerName: orderData.customerName || (orderData.type === 'delivery' ? 'Cliente Delivery' : 'Balcão'),
+      customerPhone: orderData.customerPhone || null,
+      customerAddress: orderData.customerAddress || null,
+      addressNumber: orderData.addressNumber || null,
+      reference: orderData.reference || null,
+      customerLat: orderData.customerLat || null,
+      customerLng: orderData.customerLng || null,
+      deliveryZoneId: orderData.deliveryZoneId || null,
+      deliveryFee: roundMoney(Number(orderData.deliveryFee || 0)),
+      type: orderData.type || 'retirada',
       status: 'em_preparo',
       items: enrichedItems,
       changeFor: orderData.changeFor ? Number(orderData.changeFor) : null,
@@ -754,6 +780,181 @@ ipcMain.handle('submit-quick-order', async (event, orderData) => {
     }
 
     return { ok: true, order: fullOrder }
+  } catch (e) {
+    return { ok: false, error: e.message }
+  }
+})
+
+ipcMain.handle('get-delivery-zones', async () => {
+  try {
+    const cached = store.get('cachedCatalog') || {}
+    if (cached.deliveryZones && cached.deliveryZones.length > 0) {
+      return { ok: true, zones: cached.deliveryZones }
+    }
+    const serverUrl = store.get('serverUrl')
+    if (serverUrl) {
+      const rootUrl = serverUrl.replace(/\/api\/print.*$/i, '')
+      const res = await fetch(`${rootUrl}/api/public/delivery-zones`)
+      if (res.ok) {
+        const data = await res.json()
+        const zones = Array.isArray(data) ? data : (data.zones || [])
+        cached.deliveryZones = zones
+        store.set('cachedCatalog', cached)
+        return { ok: true, zones }
+      }
+    }
+    return { ok: true, zones: cached.deliveryZones || [] }
+  } catch (e) {
+    const cached = store.get('cachedCatalog') || {}
+    return { ok: false, error: e.message, zones: cached.deliveryZones || [] }
+  }
+})
+
+ipcMain.handle('get-city-coords', async () => {
+  try {
+    const serverUrl = store.get('serverUrl')
+    if (serverUrl) {
+      const rootUrl = serverUrl.replace(/\/api\/print.*$/i, '')
+      const res = await fetch(`${rootUrl}/api/public/city`)
+      if (res.ok) {
+        const data = await res.json()
+        const lat = parseFloat(data.lat)
+        const lng = parseFloat(data.lng)
+        if (!isNaN(lat) && !isNaN(lng)) {
+          return { ok: true, lat, lng, cityName: data.city_name, cityState: data.city_state }
+        }
+      }
+    }
+    return { ok: true, lat: -8.485794, lng: -36.236579, cityName: 'Cachoeirinha', cityState: 'PE' }
+  } catch (e) {
+    return { ok: true, lat: -8.485794, lng: -36.236579, error: e.message }
+  }
+})
+
+ipcMain.handle('geocode-address', async (event, address) => {
+  try {
+    const serverUrl = store.get('serverUrl')
+    if (serverUrl) {
+      const rootUrl = serverUrl.replace(/\/api\/print.*$/i, '')
+      const res = await fetch(`${rootUrl}/api/public/geocode?address=${encodeURIComponent(address)}`)
+      if (res.ok) {
+        const data = await res.json()
+        if (data && data.lat && data.lng) {
+          return { ok: true, lat: parseFloat(data.lat), lng: parseFloat(data.lng), display: data.display || address }
+        }
+      }
+      const err = await res.json().catch(() => ({}))
+      return { ok: false, error: err.error || 'Endereço não localizado' }
+    }
+    return { ok: false, error: 'Servidor indisponível' }
+  } catch (e) {
+    return { ok: false, error: e.message }
+  }
+})
+
+ipcMain.handle('check-delivery-zone-coords', async (event, lat, lng) => {
+  try {
+    const nLat = parseFloat(lat)
+    const nLng = parseFloat(lng)
+    if (isNaN(nLat) || isNaN(nLng)) {
+      return { ok: false, found: false, error: 'Coordenadas inválidas' }
+    }
+
+    const serverUrl = store.get('serverUrl')
+    if (serverUrl) {
+      try {
+        const rootUrl = serverUrl.replace(/\/api\/print.*$/i, '')
+        const controller = new AbortController()
+        const timeout = setTimeout(() => controller.abort(), 3000)
+        const res = await fetch(`${rootUrl}/api/public/delivery-zone?lat=${nLat}&lng=${nLng}`, { signal: controller.signal })
+        clearTimeout(timeout)
+        if (res.ok) {
+          const data = await res.json()
+          return { ok: true, found: !!data.found, zone: data.zone || null, message: data.message }
+        }
+      } catch (err) {
+        // Fallback local abaixo
+      }
+    }
+
+    // Fallback: calcular zona via polígonos em cachedCatalog.deliveryZones
+    const cached = store.get('cachedCatalog') || {}
+    const zones = cached.deliveryZones || []
+    for (const z of zones) {
+      if (!z.geometry) continue
+      try {
+        const poly = JSON.parse(z.geometry)
+        if (!Array.isArray(poly) || poly.length < 3) continue
+        let inside = false
+        for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+          const [xi, yi] = poly[i]
+          const [xj, yj] = poly[j]
+          const intersect = ((yi > nLat) !== (yj > nLat)) && (nLng < ((xj - xi) * (nLat - yi)) / (yj - yi) + xi)
+          if (intersect) inside = !inside
+        }
+        if (inside) {
+          return {
+            ok: true,
+            found: true,
+            zone: { id: z.id, name: z.name, fee: Number(z.fee || 0) },
+          }
+        }
+      } catch (pe) {
+        continue
+      }
+    }
+
+    return { ok: true, found: false, message: 'Fora da área de entrega' }
+  } catch (e) {
+    return { ok: false, found: false, error: e.message }
+  }
+})
+
+ipcMain.handle('customer-lookup', async (event, phone) => {
+  try {
+    const cleanPhone = String(phone || '').replace(/\D/g, '')
+    if (!cleanPhone || cleanPhone.length < 8) {
+      return { ok: true, found: false }
+    }
+    const serverUrl = store.get('serverUrl')
+    if (serverUrl) {
+      const rootUrl = serverUrl.replace(/\/api\/print.*$/i, '')
+      const res = await fetch(`${rootUrl}/api/public/customer-lookup?phone=${encodeURIComponent(cleanPhone)}`)
+      if (res.ok) {
+        const data = await res.json()
+        return data
+      }
+    }
+    // Fallback: busca em pedidos locais
+    const localOrders = store.get('localOrders') || []
+    const match = localOrders.find((o) => String(o.customerPhone || '').replace(/\D/g, '').endsWith(cleanPhone.slice(-8)))
+    if (match) {
+      return {
+        ok: true,
+        found: true,
+        customerName: match.customerName || null,
+        recentAddresses: match.customerAddress ? [{
+          address: match.customerAddress,
+          number: match.addressNumber || '',
+          reference: match.reference || '',
+          lat: match.customerLat || null,
+          lng: match.customerLng || null,
+        }] : [],
+      }
+    }
+    return { ok: true, found: false }
+  } catch (e) {
+    return { ok: false, error: e.message }
+  }
+})
+
+ipcMain.handle('open-external-url', async (event, url) => {
+  try {
+    if (url && typeof url === 'string') {
+      await shell.openExternal(url)
+      return { ok: true }
+    }
+    return { ok: false, error: 'URL inválida' }
   } catch (e) {
     return { ok: false, error: e.message }
   }

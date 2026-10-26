@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>AllDelivery Print — Central de Impressão & Rede Local</title>
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="leaflet/leaflet.css">
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col antialiased">
 
@@ -479,11 +480,106 @@
             <div class="text-center py-8 text-xs text-slate-500">Nenhum produto adicionado</div>
           </div>
 
+          <!-- Seleção de Modalidade: Balcão / Retirada vs Delivery -->
+          <div class="grid grid-cols-2 gap-2 bg-slate-950 p-1.5 rounded-xl border border-slate-800">
+            <button type="button" id="btnQuickTypeBalcao" class="py-2 px-3 rounded-lg text-xs font-black transition flex items-center justify-center gap-1.5 bg-indigo-600 text-white shadow">
+              ⚡ Balcão / Retirada
+            </button>
+            <button type="button" id="btnQuickTypeDelivery" class="py-2 px-3 rounded-lg text-xs font-black transition flex items-center justify-center gap-1.5 text-slate-400 hover:text-white hover:bg-slate-800/50">
+              🛵 Delivery
+            </button>
+          </div>
+
           <!-- Dados do Cliente e Pagamento -->
-          <div class="space-y-3 pt-3 border-t border-slate-800 text-xs">
-            <div>
+          <div class="space-y-3 pt-1 border-t border-slate-800 text-xs">
+            <!-- Balcão: Nome Simples Opcional -->
+            <div id="quickCustomerNameBox">
               <label class="block font-semibold text-slate-300 mb-1">Nome do Cliente (Opcional)</label>
               <input type="text" id="quickCustomerName" class="input w-full" placeholder="Ex: Balcão, Cliente 1">
+            </div>
+
+            <!-- Delivery: Campos Completos com Auto-busca por Telefone -->
+            <div id="quickDeliveryFieldsBox" class="space-y-3 hidden">
+              <!-- Telefone / WhatsApp do Cliente com Auto-busca -->
+              <div>
+                <div class="flex items-center justify-between mb-1">
+                  <label class="block font-bold text-slate-300">WhatsApp / Telefone *</label>
+                  <span id="quickPhoneLookupStatus" class="text-[11px] text-indigo-400 font-bold hidden">Buscando...</span>
+                </div>
+                <input type="tel" id="quickCustomerPhone" class="input w-full font-mono text-white" placeholder="(00) 00000-0000">
+                <!-- Endereços Anteriores Salvos do Cliente -->
+                <div id="quickSavedAddressesBox" class="mt-2 space-y-1.5 hidden bg-slate-950 p-2.5 rounded-xl border border-slate-800">
+                  <span class="text-[11px] text-emerald-400 font-bold block">✨ Cliente encontrado! Endereços salvos (clique para preencher):</span>
+                  <div id="quickSavedAddressesList" class="flex flex-wrap gap-1.5"></div>
+                </div>
+              </div>
+
+              <!-- Nome do Cliente -->
+              <div>
+                <label class="block font-bold text-slate-300 mb-1">Nome do Cliente *</label>
+                <input type="text" id="quickDeliveryCustomerName" class="input w-full" placeholder="Nome completo ou primeiro nome">
+              </div>
+
+              <!-- Endereço com botão Localizar no Mapa -->
+              <div>
+                <div class="flex items-center justify-between mb-1">
+                  <label class="block font-bold text-slate-300">Rua / Logradouro *</label>
+                  <button type="button" id="btnQuickGeocodeAddress" class="text-[11px] font-bold text-indigo-400 hover:text-indigo-300 flex items-center gap-1 cursor-pointer transition">
+                    <span>🔍</span> <span>Localizar no Mapa</span>
+                  </button>
+                </div>
+                <input type="text" id="quickDeliveryAddress" class="input w-full" placeholder="Ex: Rua das Flores">
+              </div>
+
+              <!-- Número e Complemento / Referência -->
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="block font-bold text-slate-300 mb-1">Número *</label>
+                  <input type="text" id="quickDeliveryNumber" class="input w-full" placeholder="Ex: 123">
+                </div>
+                <div>
+                  <label class="block font-bold text-slate-300 mb-1">Bairro / Ref.</label>
+                  <input type="text" id="quickDeliveryReference" class="input w-full" placeholder="Ex: Apto 101, próx. praça">
+                </div>
+              </div>
+
+              <!-- Mapa Interativo com Pin Arrastável para Cálculo da Entrega -->
+              <div class="space-y-1.5 pt-1">
+                <div class="flex items-center justify-between">
+                  <label class="block font-bold text-slate-300 text-xs flex items-center gap-1.5">
+                    <span class="text-rose-500">📍</span> Ponto de Entrega no Mapa
+                  </label>
+                  <span class="text-[10px] text-slate-400">Arraste o pin ou clique no mapa</span>
+                </div>
+
+                <div class="relative w-full rounded-xl overflow-hidden border border-slate-700 bg-slate-900 shadow-inner" style="height: 230px;">
+                  <div id="quickDeliveryMap" class="w-full h-full z-0"></div>
+                  <!-- Overlay de carregamento -->
+                  <div id="quickMapLoading" class="absolute inset-0 bg-slate-950/70 backdrop-blur-[2px] flex items-center justify-center text-xs text-indigo-300 font-bold z-[1000] hidden">
+                    <span class="animate-spin mr-2">⚙️</span> Localizando endereço...
+                  </div>
+                </div>
+
+                <!-- Status da Zona e Taxa Calculada pelo Mapa -->
+                <div id="quickMapZoneBadge" class="p-2.5 rounded-xl border border-slate-800 bg-slate-900/90 text-xs flex items-center justify-between transition-all">
+                  <div class="flex items-center gap-2">
+                    <span id="quickZoneIcon" class="text-base">📍</span>
+                    <div>
+                      <div id="quickZoneTitle" class="font-bold text-slate-200">Aguardando localização</div>
+                      <div id="quickZoneSub" class="text-[11px] text-slate-400">Arraste o marcador ou digite o endereço</div>
+                    </div>
+                  </div>
+                  <div class="text-right">
+                    <div class="text-[10px] text-slate-400 font-medium">Taxa de Entrega</div>
+                    <div id="quickZoneFeeDisplay" class="font-mono font-black text-sm text-indigo-400">R$ 0,00</div>
+                  </div>
+                </div>
+
+                <!-- Hidden inputs com latitude, longitude e id da zona -->
+                <input type="hidden" id="quickCustomerLat" value="">
+                <input type="hidden" id="quickCustomerLng" value="">
+                <input type="hidden" id="quickDeliveryZoneId" value="">
+              </div>
             </div>
 
             <div>
@@ -520,8 +616,16 @@
           </div>
 
           <!-- Total & Botão -->
-          <div class="pt-3 border-t border-slate-800 space-y-3">
-            <div class="flex items-center justify-between font-black text-sm text-white">
+          <div class="pt-3 border-t border-slate-800 space-y-2">
+            <div id="quickSubtotalRow" class="flex items-center justify-between text-xs text-slate-400 hidden">
+              <span>Subtotal Itens:</span>
+              <span id="quickSubtotalValue" class="font-mono text-white font-bold">R$ 0,00</span>
+            </div>
+            <div id="quickDeliveryFeeRow" class="flex items-center justify-between text-xs text-slate-400 hidden">
+              <span>Taxa de Entrega:</span>
+              <span id="quickDeliveryFeeValue" class="font-mono text-indigo-400 font-bold">R$ 0,00</span>
+            </div>
+            <div class="flex items-center justify-between font-black text-sm text-white pt-1">
               <span>TOTAL DO PEDIDO:</span>
               <span id="quickTotalValue" class="text-xl text-emerald-400 font-mono">R$ 0,00</span>
             </div>
@@ -1194,6 +1298,47 @@
     </div>
   </div>
 
+  <!-- MODAL: SUCESSO DO PEDIDO RÁPIDO COM COPIAR WHATSAPP -->
+  <div id="modalQuickSuccessWhatsapp" class="modal-backdrop hidden">
+    <div class="modal-box max-w-lg space-y-4">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+        <h3 class="font-bold text-base text-white flex items-center gap-2">
+          🎉 Pedido Criado com Sucesso!
+        </h3>
+        <button id="btnCloseQuickSuccessModal" class="text-slate-400 hover:text-white text-lg">✕</button>
+      </div>
+
+      <div class="p-3 bg-emerald-500/10 border border-emerald-500/20 rounded-xl text-xs text-emerald-300">
+        O pedido foi registrado no sistema e enviado para impressão conforme as regras.
+      </div>
+
+      <div class="space-y-1.5">
+        <label class="block font-bold text-xs text-slate-300">Texto formatado para enviar no WhatsApp do Cliente:</label>
+        <textarea id="quickWhatsappFormattedText" class="input w-full text-xs font-mono h-48 resize-none bg-slate-950 text-slate-200" readonly></textarea>
+      </div>
+
+      <div class="space-y-2 pt-2">
+        <!-- Botão Principal de Envio Direto -->
+        <button id="btnOpenQuickWhatsappWeb" class="w-full py-3.5 rounded-xl font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-600/30 transition cursor-pointer">
+          🟢 Enviar Mensagem no WhatsApp (com Link)
+        </button>
+
+        <div class="grid grid-cols-2 gap-2 pt-1">
+          <button id="btnCopyQuickWhatsappText" class="btn-secondary py-2.5 text-xs font-bold flex items-center justify-center gap-1.5 text-slate-200">
+            📋 Copiar Texto
+          </button>
+          <button id="btnDismissQuickSuccessModal" class="btn-secondary py-2.5 text-xs font-bold">
+            Novo Pedido
+          </button>
+        </div>
+        <div id="quickCopyFeedback" class="text-center text-xs font-bold text-emerald-400 hidden">
+          ✅ Texto copiado com o link de acompanhamento!
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="leaflet/leaflet.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

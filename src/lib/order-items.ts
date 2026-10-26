@@ -1,6 +1,7 @@
 import type { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/db'
 import { getAvailableFlavors } from '@/lib/product-availability'
+import { roundMoney } from '@/lib/utils'
 
 interface IncomingOrderItemExtra {
   extraId: string
@@ -19,6 +20,120 @@ interface IncomingOrderItem {
 type PreparedOrderItemsResult =
   | { subtotal: number; orderItems: Prisma.OrderItemCreateWithoutOrderInput[] }
   | { error: string }
+
+interface SnapshotOrderItemExtra {
+  extraId?: string | null
+  id?: string | null
+  name?: string | null
+  nameSnapshot?: string | null
+  price?: number | string | null
+  priceSnapshot?: number | string | null
+  quantity?: number | string | null
+}
+
+interface SnapshotOrderItem {
+  productId?: string | null
+  product?: { id?: string | null } | null
+  quantity?: number | string | null
+  unitPrice?: number | string | null
+  price?: number | string | null
+  totalPrice?: number | string | null
+  observations?: string | null
+  flavors?: string[] | string | null
+  extras?: SnapshotOrderItemExtra[] | null
+  complements?: Array<string | { name?: string | null }> | null
+  ingredientsSnapshot?: string | null
+}
+
+/**
+ * Reconstrói os itens de um pedido já precificado localmente (Electron/garçom offline),
+ * confiando no preço registrado no momento da venda em vez de recalcular pelo catálogo atual.
+ * Garante que o total do cabeçalho do pedido sempre bata com a soma dos itens gravados.
+ */
+export async function buildOrderItemsFromSnapshot(
+  items: SnapshotOrderItem[]
+): Promise<{ subtotal: number; orderItems: Prisma.OrderItemCreateWithoutOrderInput[] }> {
+  let subtotal = 0
+  const orderItems: Prisma.OrderItemCreateWithoutOrderInput[] = []
+
+  for (const item of items || []) {
+    const productId = item.productId || item.product?.id
+    if (!productId) continue
+
+    const product = await prisma.product.findUnique({
+      where: { id: productId },
+      include: { ingredients: { select: { ingredient: { select: { name: true } } } } },
+    })
+    if (!product) continue
+
+    const unitPrice = roundMoney(Number(item.unitPrice ?? item.price ?? product.price ?? 0))
+    const itemQuantity = Math.max(1, parseInt(String(item.quantity || 1)))
+
+    const extraCreates: Prisma.OrderItemExtraCreateWithoutOrderItemInput[] = []
+    let extrasTotal = 0
+
+    for (const selectedExtra of item.extras || []) {
+      const extraId = selectedExtra.extraId || selectedExtra.id
+      const extraQuantity = Math.max(1, parseInt(String(selectedExtra.quantity || 1)))
+      const price = roundMoney(Number(selectedExtra.price ?? selectedExtra.priceSnapshot ?? 0))
+      const name = selectedExtra.nameSnapshot || selectedExtra.name || null
+
+      const extraRecord = extraId
+        ? await prisma.extra.findUnique({ where: { id: extraId }, select: { id: true, name: true, price: true } })
+        : null
+
+      if (extraRecord) {
+        const finalPrice = price || extraRecord.price
+        extraCreates.push({
+          extra: { connect: { id: extraRecord.id } },
+          quantity: extraQuantity,
+          price: finalPrice,
+          nameSnapshot: name || extraRecord.name,
+        })
+        extrasTotal = roundMoney(extrasTotal + finalPrice * extraQuantity)
+      } else {
+        // Adicional removido do catálogo: preserva o valor já cobrado sem criar vínculo relacional
+        extrasTotal = roundMoney(extrasTotal + price * extraQuantity)
+      }
+    }
+
+    const complementCreates: Prisma.OrderItemComplementCreateWithoutOrderItemInput[] = []
+    for (const raw of item.complements || []) {
+      const name = typeof raw === 'string' ? raw : raw?.name
+      if (!name) continue
+      const complement = await prisma.complement.findFirst({ where: { name } })
+      if (complement) {
+        complementCreates.push({ complement: { connect: { id: complement.id } } })
+      }
+    }
+
+    let flavorsStr: string | null = null
+    if (item.flavors) {
+      flavorsStr = typeof item.flavors === 'string' ? item.flavors : JSON.stringify(item.flavors)
+    }
+
+    const computedItemTotal = roundMoney((unitPrice + extrasTotal) * itemQuantity)
+    const itemTotal = item.totalPrice != null && Number(item.totalPrice) > 0
+      ? roundMoney(Number(item.totalPrice))
+      : computedItemTotal
+
+    subtotal = roundMoney(subtotal + itemTotal)
+
+    orderItems.push({
+      product: { connect: { id: product.id } },
+      quantity: itemQuantity,
+      unitPrice,
+      totalPrice: itemTotal,
+      observations: item.observations || '',
+      flavors: flavorsStr,
+      ingredientsSnapshot: item.ingredientsSnapshot || JSON.stringify(product.ingredients.map((entry) => entry.ingredient.name)),
+      extras: extraCreates.length ? { create: extraCreates } : undefined,
+      complements: complementCreates.length ? { create: complementCreates } : undefined,
+    })
+  }
+
+  return { subtotal: roundMoney(subtotal), orderItems }
+}
 
 export async function prepareOrderItems(items: IncomingOrderItem[]): Promise<PreparedOrderItemsResult> {
   let subtotal = 0
@@ -66,15 +181,19 @@ export async function prepareOrderItems(items: IncomingOrderItem[]): Promise<Pre
       }
     }
 
-    let itemPrice = basePrice
+    let itemPrice = roundMoney(basePrice)
     const extras: Prisma.OrderItemExtraCreateWithoutOrderItemInput[] = []
 
     for (const selectedExtra of item.extras || []) {
-      const extra = await prisma.extra.findUnique({ where: { id: selectedExtra.extraId } })
+      const extraQuantity = parseInt(String(selectedExtra.quantity || 1))
+      if (!Number.isFinite(extraQuantity) || extraQuantity <= 0) continue
+
+      const extra = await prisma.extra.findFirst({
+        where: { id: selectedExtra.extraId, active: true },
+      })
       if (!extra) continue
 
-      const extraQuantity = selectedExtra.quantity || 1
-      itemPrice += extra.price * extraQuantity
+      itemPrice = roundMoney(itemPrice + (extra.price * extraQuantity))
       extras.push({
         extra: { connect: { id: extra.id } },
         quantity: extraQuantity,
@@ -93,13 +212,14 @@ export async function prepareOrderItems(items: IncomingOrderItem[]): Promise<Pre
       complementCreates.push({ complement: { connect: { id: complement.id } } })
     }
 
-    const itemTotal = itemPrice * item.quantity
-    subtotal += itemTotal
+    const itemQuantity = Math.max(1, parseInt(String(item.quantity || 1)))
+    const itemTotal = roundMoney(itemPrice * itemQuantity)
+    subtotal = roundMoney(subtotal + itemTotal)
 
     orderItems.push({
       product: { connect: { id: product.id } },
-      quantity: item.quantity,
-      unitPrice: basePrice,
+      quantity: itemQuantity,
+      unitPrice: roundMoney(basePrice),
       totalPrice: itemTotal,
       observations: item.observations || '',
       flavors: selectedFlavors.length ? JSON.stringify(selectedFlavors) : null,
@@ -109,5 +229,5 @@ export async function prepareOrderItems(items: IncomingOrderItem[]): Promise<Pre
     })
   }
 
-  return { subtotal, orderItems }
+  return { subtotal: roundMoney(subtotal), orderItems }
 }

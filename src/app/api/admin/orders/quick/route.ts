@@ -4,6 +4,7 @@ import { findDeliveryZoneForPoint } from '@/lib/delivery-zones'
 import { printSSEBus } from '@/lib/print-events'
 import { shouldAutoConfirmPixOrder } from '@/lib/pix-mode'
 import { prepareOrderItems } from '@/lib/order-items'
+import { roundMoney } from '@/lib/utils'
 
 // Quick order creation from WhatsApp panel
 export async function POST(req: NextRequest) {
@@ -29,28 +30,43 @@ export async function POST(req: NextRequest) {
   let deliveryFee = 0
 
   if (orderType === 'delivery') {
-    if (normalizedLat == null || normalizedLng == null) {
-      return NextResponse.json(
-        { error: 'Ajuste e confirme o pin no mapa para calcular a taxa de entrega.' },
-        { status: 400 }
-      )
-    }
-
     const zones = await prisma.deliveryZone.findMany({
       where: { active: true },
       orderBy: { priority: 'asc' },
     })
 
-    const matchedZone = findDeliveryZoneForPoint(normalizedLat, normalizedLng, zones)
-    if (!matchedZone) {
+    if (body.deliveryZoneId) {
+      const selectedZone = zones.find((z) => z.id === body.deliveryZoneId)
+      if (selectedZone) {
+        deliveryZoneId = selectedZone.id
+        deliveryFee = selectedZone.fee
+      }
+    }
+
+    if (!deliveryZoneId && normalizedLat != null && normalizedLng != null) {
+      const matchedZone = findDeliveryZoneForPoint(normalizedLat, normalizedLng, zones)
+      if (matchedZone) {
+        deliveryZoneId = matchedZone.id
+        deliveryFee = matchedZone.fee
+      }
+    }
+
+    if (!deliveryZoneId && body.deliveryFee != null && Number(body.deliveryFee) >= 0) {
+      deliveryFee = roundMoney(Number(body.deliveryFee))
+    }
+
+    if (!deliveryZoneId && deliveryFee === 0 && !body.allowFreeDelivery) {
+      if (normalizedLat == null || normalizedLng == null) {
+        return NextResponse.json(
+          { error: 'Selecione a zona de entrega ou ajuste o pin no mapa para calcular a taxa.' },
+          { status: 400 }
+        )
+      }
       return NextResponse.json(
-        { error: 'O pin selecionado está fora da área de entrega.' },
+        { error: 'O endereço selecionado está fora da área de entrega.' },
         { status: 400 }
       )
     }
-
-    deliveryZoneId = matchedZone.id
-    deliveryFee = matchedZone.fee
   }
 
   const preparedOrderItems = await prepareOrderItems(items)
@@ -59,8 +75,8 @@ export async function POST(req: NextRequest) {
   }
 
   const { subtotal, orderItems } = preparedOrderItems
-
-  const total = subtotal + deliveryFee
+  const fee = roundMoney(deliveryFee || 0)
+  const total = roundMoney(subtotal + fee)
   const pixModeSetting = await prisma.setting.findUnique({ where: { key: 'pix_mode' } })
   const normalizedPaymentMethod = paymentMethod || 'pix'
 
@@ -79,10 +95,10 @@ export async function POST(req: NextRequest) {
       pixConfirmed: shouldAutoConfirmPixOrder(normalizedPaymentMethod, pixModeSetting?.value),
       changeFor: body.changeFor ? parseFloat(String(body.changeFor)) : null,
       subtotal,
-      deliveryFee,
+      deliveryFee: fee,
       total,
       status: 'em_preparo',
-      observations: body.observations || 'Pedido Rápido (Balcão)',
+      observations: body.observations || (orderType === 'delivery' ? 'Pedido Rápido (Delivery)' : 'Pedido Rápido (Balcão)'),
       items: { create: orderItems },
     },
     include: {
@@ -112,5 +128,20 @@ export async function POST(req: NextRequest) {
     previousStatus: '',
   })
 
-  return NextResponse.json({ orderNumber: order.orderNumber, total: order.total })
+  return NextResponse.json({
+    id: order.id,
+    orderNumber: order.orderNumber,
+    total: order.total,
+    subtotal: order.subtotal,
+    deliveryFee: order.deliveryFee,
+    customerName: order.customerName,
+    customerPhone: order.customerPhone,
+    customerAddress: order.customerAddress,
+    addressNumber: order.addressNumber,
+    reference: order.reference,
+    paymentMethod: order.paymentMethod,
+    changeFor: order.changeFor,
+    type: order.type,
+    order,
+  })
 }

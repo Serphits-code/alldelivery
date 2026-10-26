@@ -199,6 +199,7 @@ class SyncWorker {
           categories: data.categories || [],
           products: data.products || [],
           comandas: data.comandas || [],
+          deliveryZones: data.deliveryZones || [],
           updatedAt: new Date().toISOString(),
         })
 
@@ -342,7 +343,7 @@ class SyncWorker {
               body: JSON.stringify(act.payload),
             })
 
-            if (statusRes.ok || statusRes.status === 404) {
+            if (statusRes.ok) {
               localDb.completeAction(act.id)
               console.log(`[SyncWorker] Status do pedido ${targetId} sincronizado na VPS:`, act.payload?.status)
             } else {
@@ -379,7 +380,7 @@ class SyncWorker {
               body: JSON.stringify(act.payload),
             })
 
-            if (settleRes.ok || settleRes.status === 404) {
+            if (settleRes.ok) {
               localDb.completeAction(act.id)
               console.log(`[SyncWorker] Baixa do pedido ${targetId} sincronizada com sucesso na VPS`)
             } else {
@@ -387,6 +388,71 @@ class SyncWorker {
             }
           } catch (setErr) {
             localDb.failAction(act.id, setErr.message)
+          }
+        }
+      }
+
+      // ==========================================
+      // FASE 4: PROCESSAR EDIÇÕES DE PEDIDOS PENDENTES
+      // ==========================================
+      if (localDb.isInitialized) {
+        const updateActions = localDb.getPendingActions('pending').filter((a) => a.action_type === 'UPDATE_ORDER')
+
+        for (const act of updateActions) {
+          let targetId = act.target_id
+          if (targetId.startsWith('OFFLINE-')) {
+            const registered = localDb.getOrder(targetId)
+            if (registered && registered.id && !registered.id.startsWith('OFFLINE-')) {
+              targetId = registered.id
+            } else {
+              continue
+            }
+          }
+
+          try {
+            const updateUrl = `${printApiUrl}/orders/${targetId}?password=${encodeURIComponent(apiPassword)}`
+            const updateRes = await fetch(updateUrl, {
+              method: 'PATCH',
+              headers: { 'Content-Type': 'application/json', 'x-api-password': apiPassword },
+              body: JSON.stringify(act.payload),
+            })
+
+            if (updateRes.ok) {
+              localDb.completeAction(act.id)
+              console.log(`[SyncWorker] Edição do pedido ${targetId} sincronizada com sucesso na VPS`)
+            } else {
+              localDb.failAction(act.id, `Status ${updateRes.status}`)
+            }
+          } catch (upErr) {
+            localDb.failAction(act.id, upErr.message)
+          }
+        }
+      }
+
+      // ==========================================
+      // FASE 5: PROCESSAR LIBERAÇÃO DE COMANDAS PENDENTES
+      // ==========================================
+      if (localDb.isInitialized) {
+        const releaseActions = localDb.getPendingActions('pending').filter((a) => a.action_type === 'RELEASE_COMANDA')
+
+        for (const act of releaseActions) {
+          const comandaId = act.target_id || act.payload?.comandaId
+          try {
+            const relUrl = `${printApiUrl}/comandas?password=${encodeURIComponent(apiPassword)}`
+            const relRes = await fetch(relUrl, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'x-api-password': apiPassword },
+              body: JSON.stringify({ action: 'release', comandaId }),
+            })
+
+            if (relRes.ok) {
+              localDb.completeAction(act.id)
+              console.log(`[SyncWorker] Liberação da comanda ${comandaId} sincronizada com sucesso na VPS`)
+            } else {
+              localDb.failAction(act.id, `Status ${relRes.status}`)
+            }
+          } catch (relErr) {
+            localDb.failAction(act.id, relErr.message)
           }
         }
       }

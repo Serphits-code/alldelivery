@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
 import { printSSEBus } from '@/lib/print-events'
+import { roundMoney } from '@/lib/utils'
 
 export async function GET(
   req: NextRequest,
@@ -65,16 +66,18 @@ export async function PATCH(
       dataToUpdate.preparedAt = new Date()
     } else if (body.status === 'em_rota' && !existingOrder.sentAt) {
       dataToUpdate.sentAt = new Date()
-    } else if (body.status === 'pronto_retirada' && !existingOrder.readyForPickupAt) {
-      dataToUpdate.readyForPickupAt = new Date()
-    } else if (body.status === 'entregue' && !existingOrder.deliveredAt) {
-      dataToUpdate.deliveredAt = new Date()
+    } else if (body.status === 'pronto_retirada') {
+      if (!existingOrder.readyForPickupAt) dataToUpdate.readyForPickupAt = new Date()
+      dataToUpdate.pixConfirmed = true
+    } else if (body.status === 'entregue') {
+      if (!existingOrder.deliveredAt) dataToUpdate.deliveredAt = new Date()
+      dataToUpdate.pixConfirmed = true
     }
   }
 
-  if (body.subtotal !== undefined) dataToUpdate.subtotal = parseFloat(String(body.subtotal))
-  if (body.deliveryFee !== undefined) dataToUpdate.deliveryFee = parseFloat(String(body.deliveryFee))
-  if (body.total !== undefined) dataToUpdate.total = parseFloat(String(body.total))
+  if (body.subtotal !== undefined) dataToUpdate.subtotal = roundMoney(parseFloat(String(body.subtotal)))
+  if (body.deliveryFee !== undefined) dataToUpdate.deliveryFee = roundMoney(parseFloat(String(body.deliveryFee)))
+  if (body.total !== undefined) dataToUpdate.total = roundMoney(parseFloat(String(body.total)))
 
   // Atualização completa de itens do pedido (se fornecido)
   if (Array.isArray(body.items)) {
@@ -90,8 +93,8 @@ export async function PATCH(
         const productId = item.productId || item.product?.id
         if (!productId) continue
 
-        const unitPrice = parseFloat(String(item.unitPrice || item.price || item.product?.price || 0))
-        const qty = parseInt(String(item.quantity || 1))
+        const unitPrice = roundMoney(parseFloat(String(item.unitPrice || item.price || item.product?.price || 0)))
+        const qty = Math.max(1, parseInt(String(item.quantity || 1)))
 
         let extraTotal = 0
         const extrasToCreate: Array<{ extraId: string; quantity: number; price: number; nameSnapshot: string | null }> = []
@@ -99,9 +102,9 @@ export async function PATCH(
           for (const ex of item.extras) {
             const exId = ex.extraId || ex.extra?.id || ex.id
             if (!exId) continue
-            const exQty = parseInt(String(ex.quantity || 1))
-            const exPrice = parseFloat(String(ex.price || ex.extra?.price || 0))
-            extraTotal += exPrice * exQty
+            const exQty = Math.max(1, parseInt(String(ex.quantity || 1)))
+            const exPrice = roundMoney(parseFloat(String(ex.price || ex.extra?.price || 0)))
+            extraTotal = roundMoney(extraTotal + (exPrice * exQty))
             extrasToCreate.push({
               extraId: exId,
               quantity: exQty,
@@ -119,8 +122,8 @@ export async function PATCH(
           }
         }
 
-        const itemTotalPrice = parseFloat(String(item.totalPrice || (unitPrice + extraTotal) * qty))
-        computedSubtotal += itemTotalPrice
+        const itemTotalPrice = roundMoney((unitPrice + extraTotal) * qty)
+        computedSubtotal = roundMoney(computedSubtotal + itemTotalPrice)
 
         let flavorsStr: string | null = null
         if (item.flavors) {
@@ -143,13 +146,9 @@ export async function PATCH(
         })
       }
 
-      if (body.subtotal === undefined) {
-        dataToUpdate.subtotal = computedSubtotal
-      }
-      if (body.total === undefined) {
-        const fee = dataToUpdate.deliveryFee !== undefined ? (dataToUpdate.deliveryFee as number) : (existingOrder.deliveryFee || 0)
-        dataToUpdate.total = (dataToUpdate.subtotal as number) + fee
-      }
+      dataToUpdate.subtotal = computedSubtotal
+      const fee = dataToUpdate.deliveryFee !== undefined ? Number(dataToUpdate.deliveryFee) : Number(existingOrder.deliveryFee || 0)
+      dataToUpdate.total = roundMoney(computedSubtotal + fee)
     })
   }
 

@@ -35,10 +35,12 @@ export function getOrderStatusUpdateData(
     data.sentAt = null
     data.deliveredAt = null
     data.driverId = null
+    data.pixConfirmed = true
   }
 
-  if (status === 'entregue' && changed) {
-    data.deliveredAt = now
+  if (status === 'entregue') {
+    if (changed || !data.deliveredAt) data.deliveredAt = now
+    data.pixConfirmed = true
   }
 
   if (status === 'cancelado') {

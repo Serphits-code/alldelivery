@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
 import { PaymentMethod } from '@prisma/client'
 import { printSSEBus } from '@/lib/print-events'
+import { roundMoney } from '@/lib/utils'
 
 export async function POST(
   req: NextRequest,
@@ -36,7 +37,7 @@ export async function POST(
     return NextResponse.json({ error: 'Pedido não encontrado' }, { status: 404 })
   }
 
-  const payments = Array.isArray(body.payments) && body.payments.length > 0 ? body.payments : null
+  const rawPayments = Array.isArray(body.payments) && body.payments.length > 0 ? body.payments : null
   const validMethods: PaymentMethod[] = ['dinheiro', 'pix', 'cartao_debito', 'cartao_credito']
   const now = new Date()
 
@@ -44,16 +45,43 @@ export async function POST(
   let changeFor: number | null = null
   let paymentSummary = ''
 
-  if (payments && payments.length > 0) {
-    const p0 = payments[0]
-    primaryMethod = validMethods.includes(p0.method) ? p0.method : 'dinheiro'
+  if (rawPayments && rawPayments.length > 0) {
+    const orderTotal = roundMoney(order.total)
+    const parsedPayments = rawPayments.map((p: any) => {
+      const rawAmt = typeof p.amount === 'string' ? parseFloat(p.amount.replace(',', '.')) : Number(p.amount)
+      return {
+        method: validMethods.includes(p.method) ? (p.method as PaymentMethod) : 'dinheiro',
+        amount: roundMoney(rawAmt || 0),
+        changeFor: p.changeFor ? Number(p.changeFor) : null,
+      }
+    })
+
+    const paymentsSum = roundMoney(parsedPayments.reduce((s: number, p: { amount: number }) => s + p.amount, 0))
+    const diff = roundMoney(orderTotal - paymentsSum)
+
+    if (Math.abs(diff) > 0.05) {
+      return NextResponse.json(
+        { error: `O valor pago (R$ ${paymentsSum.toFixed(2)}) não confere com o total do pedido (R$ ${orderTotal.toFixed(2)})` },
+        { status: 400 }
+      )
+    }
+
+    // Reconciliar micro diferença de centavo se houver no último pagamento
+    if (diff !== 0 && parsedPayments.length > 0) {
+      parsedPayments[parsedPayments.length - 1].amount = roundMoney(
+        parsedPayments[parsedPayments.length - 1].amount + diff
+      )
+    }
+
+    const p0 = parsedPayments[0]
+    primaryMethod = p0.method
     if (p0.changeFor) changeFor = Number(p0.changeFor)
 
-    if (payments.length > 1) {
-      paymentSummary = ' | Baixa Múltipla: ' + payments.map((p: any) => {
+    if (parsedPayments.length > 1) {
+      paymentSummary = ' | Baixa Múltipla: ' + parsedPayments.map((p: { method: PaymentMethod; amount: number; changeFor: number | null }) => {
         const m = p.method === 'pix' ? 'PIX' : p.method === 'dinheiro' ? 'Dinheiro' : p.method === 'cartao_credito' ? 'Crédito' : 'Débito'
         const tr = p.changeFor ? ` (Troco p/ R$ ${Number(p.changeFor).toFixed(2)})` : ''
-        return `R$ ${Number(p.amount).toFixed(2)} [${m}${tr}]`
+        return `R$ ${p.amount.toFixed(2)} [${m}${tr}]`
       }).join(' + ')
     }
   } else if (body.paymentMethod) {
@@ -61,8 +89,9 @@ export async function POST(
     if (body.changeFor) changeFor = Number(body.changeFor)
   }
 
-  const existingObs = order.observations || ''
-  const updatedObs = paymentSummary ? `${existingObs.trim()}${paymentSummary}` : existingObs
+  // Limpar qualquer Baixa Múltipla prévia para evitar duplicidade
+  const cleanObs = (order.observations || '').replace(/\s*\|\s*Baixa Múltipla:.*$/i, '').trim()
+  const updatedObs = paymentSummary ? `${cleanObs}${paymentSummary}` : cleanObs
 
   const updatedOrder = await prisma.order.update({
     where: { id },

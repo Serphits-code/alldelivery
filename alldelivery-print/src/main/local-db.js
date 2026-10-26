@@ -322,6 +322,14 @@ class LocalDatabase {
         orderData.id = String(newTargetId)
         orderData.localId = String(oldTargetId)
         this.upsertOrder(orderData, 'synced')
+
+        if (String(oldTargetId) !== String(newTargetId)) {
+          try {
+            const delStmt = this.db.prepare(`DELETE FROM orders WHERE id = ?`)
+            delStmt.run([String(oldTargetId)])
+            delStmt.free()
+          } catch {}
+        }
       }
 
       this._scheduleSave()

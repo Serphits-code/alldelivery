@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import type { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/db'
 import { getLocalDatePeriod, getLocalDateRange } from '@/lib/date-utils'
+import { roundMoney } from '@/lib/utils'
 
 function minutesBetween(start?: Date | null, end?: Date | null) {
   if (!start || !end) return null
@@ -107,6 +108,7 @@ export async function GET(req: NextRequest) {
         status: true,
         type: true,
         paymentMethod: true,
+        observations: true,
         total: true,
         deliveryFee: true,
         createdAt: true,
@@ -119,7 +121,7 @@ export async function GET(req: NextRequest) {
     }),
     prisma.orderItem.groupBy({
       by: ['productId'],
-      _sum: { quantity: true },
+      _sum: { quantity: true, totalPrice: true },
       where: { order: salesWhere },
       orderBy: { _sum: { quantity: 'desc' } },
       take: 6,
@@ -158,9 +160,9 @@ export async function GET(req: NextRequest) {
   ])
 
   const billableOrders = orders.filter((order) => order.status !== 'cancelado')
-  const totalSales = billableOrders.reduce((s, o) => s + o.total, 0)
+  const totalSales = roundMoney(billableOrders.reduce((s, o) => s + roundMoney(o.total), 0))
   const totalOrders = billableOrders.length
-  const avgTicket = totalOrders > 0 ? totalSales / totalOrders : 0
+  const avgTicket = totalOrders > 0 ? roundMoney(totalSales / totalOrders) : 0
   const now = new Date()
 
   const statusCounts = orders.reduce<Record<string, number>>((acc, order) => {
@@ -171,16 +173,58 @@ export async function GET(req: NextRequest) {
   const typeBreakdown = billableOrders.reduce<Record<string, { count: number; revenue: number }>>((acc, order) => {
     acc[order.type] = acc[order.type] || { count: 0, revenue: 0 }
     acc[order.type].count += 1
-    acc[order.type].revenue += order.total
+    acc[order.type].revenue = roundMoney(acc[order.type].revenue + roundMoney(order.total))
     return acc
   }, {})
 
-  const paymentBreakdown = billableOrders.reduce<Record<string, { count: number; revenue: number }>>((acc, order) => {
-    acc[order.paymentMethod] = acc[order.paymentMethod] || { count: 0, revenue: 0 }
-    acc[order.paymentMethod].count += 1
-    acc[order.paymentMethod].revenue += order.total
-    return acc
-  }, {})
+  const paymentBreakdown: Record<string, { count: number; revenue: number }> = {}
+
+  for (const o of billableOrders) {
+    const orderTotal = roundMoney(o.total)
+    let parsed = false
+
+    if (o.observations && o.observations.includes('Baixa Múltipla:')) {
+      const matchSection = o.observations.split('Baixa Múltipla:')[1]
+      const regex = /R\$\s*([\d.,]+)\s*\[([^\]]+)\]/g
+      let mMatch
+      const slices: Array<{ amount: number; method: string }> = []
+
+      while ((mMatch = regex.exec(matchSection)) !== null) {
+        const rawAmt = mMatch[1].replace(',', '.')
+        const amount = roundMoney(parseFloat(rawAmt) || 0)
+        const rawMethod = mMatch[2].toLowerCase()
+        let normMethod = 'dinheiro'
+        if (rawMethod.includes('pix')) normMethod = 'pix'
+        else if (rawMethod.includes('crédito') || rawMethod.includes('credito')) normMethod = 'cartao_credito'
+        else if (rawMethod.includes('débito') || rawMethod.includes('debito')) normMethod = 'cartao_debito'
+        else if (rawMethod.includes('dinheiro')) normMethod = 'dinheiro'
+
+        slices.push({ amount, method: normMethod })
+      }
+
+      const slicesSum = roundMoney(slices.reduce((s, sl) => s + sl.amount, 0))
+      if (slices.length > 0 && slicesSum > 0) {
+        const diff = roundMoney(orderTotal - slicesSum)
+        if (Math.abs(diff) <= 0.05 && diff !== 0) {
+          slices[slices.length - 1].amount = roundMoney(slices[slices.length - 1].amount + diff)
+        }
+
+        for (const sl of slices) {
+          if (!paymentBreakdown[sl.method]) paymentBreakdown[sl.method] = { count: 0, revenue: 0 }
+          paymentBreakdown[sl.method].count += 1
+          paymentBreakdown[sl.method].revenue = roundMoney(paymentBreakdown[sl.method].revenue + sl.amount)
+        }
+        parsed = true
+      }
+    }
+
+    if (!parsed) {
+      const m = o.paymentMethod || 'dinheiro'
+      if (!paymentBreakdown[m]) paymentBreakdown[m] = { count: 0, revenue: 0 }
+      paymentBreakdown[m].count += 1
+      paymentBreakdown[m].revenue = roundMoney(paymentBreakdown[m].revenue + orderTotal)
+    }
+  }
 
   const weekdayOccurrences = countWeekdayOccurrences(periodStart, periodEnd)
   const weekdayTotals = Array.from({ length: 7 }, (_, weekday) => ({ weekday, totalOrders: 0, totalRevenue: 0 }))
@@ -188,7 +232,7 @@ export async function GET(req: NextRequest) {
   billableOrders.forEach((order) => {
     const current = weekdayTotals[order.createdAt.getDay()]
     current.totalOrders += 1
-    current.totalRevenue += order.total
+    current.totalRevenue = roundMoney(current.totalRevenue + roundMoney(order.total))
   })
 
   const weekdaySales = weekdayOrder.map((weekday) => {
@@ -287,7 +331,7 @@ export async function GET(req: NextRequest) {
     return {
       name: prod?.name || 'Desconhecido',
       totalSold: qty,
-      revenue: qty * (prod?.price || 0),
+      revenue: tp._sum.totalPrice != null ? roundMoney(tp._sum.totalPrice) : roundMoney(qty * (prod?.price || 0)),
     }
   })
 

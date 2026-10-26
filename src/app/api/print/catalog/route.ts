@@ -23,8 +23,8 @@ export async function GET(req: NextRequest) {
 
   const storeNameSetting = await prisma.setting.findUnique({ where: { key: 'store_name' } })
 
-  // Fetch categories, products, extras, complements, comandas
-  const [categories, products, comandas] = await Promise.all([
+  // Fetch categories, products, extras, complements, comandas, deliveryZones
+  const [categories, products, comandas, deliveryZones] = await Promise.all([
     prisma.category.findMany({
       where: { active: true },
       orderBy: { order: 'asc' },
@@ -59,6 +59,17 @@ export async function GET(req: NextRequest) {
         responsibleName: true,
       },
     }),
+    prisma.deliveryZone.findMany({
+      where: { active: true },
+      orderBy: { priority: 'desc' },
+      select: {
+        id: true,
+        name: true,
+        fee: true,
+        color: true,
+        priority: true,
+      },
+    }),
   ])
 
   return NextResponse.json({
@@ -67,5 +78,6 @@ export async function GET(req: NextRequest) {
     categories,
     products,
     comandas,
+    deliveryZones,
   })
 }

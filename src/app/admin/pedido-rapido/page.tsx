@@ -27,6 +27,9 @@ import { AdminLayout } from '@/components/admin/admin-layout'
 import { formatCurrency } from '@/lib/utils'
 import { getAvailableComplements, getAvailableFlavors } from '@/lib/product-availability'
 import toast from 'react-hot-toast'
+import DeliveryAddressFormWithMap, { type DeliveryFormData } from '@/components/delivery/DeliveryAddressFormWithMap'
+import OrderCreatedModalWithWhatsapp from '@/components/delivery/OrderCreatedModalWithWhatsapp'
+import { type OrderDataForWhatsapp } from '@/lib/order-whatsapp'
 
 interface Category {
   id: string
@@ -81,6 +84,9 @@ export default function PedidoRapidoPage() {
   const [loading, setLoading] = useState(false)
   const [submitting, setSubmitting] = useState(false)
 
+  // Modalidade de Pedido: Balcão vs Delivery
+  const [orderType, setOrderType] = useState<'retirada' | 'delivery'>('retirada')
+
   const toggleCategory = (catId: string) => {
     setOpenCategories((prev) => ({ ...prev, [catId]: !prev[catId] }))
   }
@@ -88,12 +94,26 @@ export default function PedidoRapidoPage() {
   // Carrinho
   const [cart, setCart] = useState<CartItem[]>([])
 
-  // Dados do pedido
+  // Dados do pedido (Balcão)
   const [customerName, setCustomerName] = useState('')
   const [customerPhone, setCustomerPhone] = useState('')
   const [paymentMethod, setPaymentMethod] = useState<'dinheiro' | 'pix' | 'cartao_credito' | 'cartao_debito'>('dinheiro')
   const [changeFor, setChangeFor] = useState('')
   const [observations, setObservations] = useState('')
+
+  // Dados de Entrega (Delivery)
+  const [deliveryData, setDeliveryData] = useState<DeliveryFormData>({
+    customerName: '',
+    customerPhone: '',
+    customerAddress: '',
+    addressNumber: '',
+    reference: '',
+    customerLat: null,
+    customerLng: null,
+    deliveryZoneId: null,
+    deliveryZoneName: null,
+    deliveryFee: 0,
+  })
 
   // Modal de Customização de Produto
   const [modalProduct, setModalProduct] = useState<Product | null>(null)
@@ -103,8 +123,10 @@ export default function PedidoRapidoPage() {
   const [modalComplements, setModalComplements] = useState<string[]>([])
   const [modalObs, setModalObs] = useState('')
 
-  // Sucesso
+  // Sucesso com WhatsApp
   const [lastCreatedOrder, setLastCreatedOrder] = useState<{ orderNumber: number; total: number } | null>(null)
+  const [orderModalWhatsappData, setOrderModalWhatsappData] = useState<OrderDataForWhatsapp | null>(null)
+  const [showWhatsappModal, setShowWhatsappModal] = useState(false)
 
   useEffect(() => {
     fetchData()
@@ -187,7 +209,17 @@ export default function PedidoRapidoPage() {
       extrasTotal += ex.price * ex.quantity
     })
 
-    const unitPrice = modalProduct.price + extrasTotal
+    let basePrice = modalProduct.price
+    if (modalProduct.type === 'variavel' && modalFlavors.length > 0 && Array.isArray(modalProduct.flavors)) {
+      const flavorPrices = modalProduct.flavors
+        .filter((fl) => modalFlavors.includes(fl.name) && fl.price != null)
+        .map((fl) => Number(fl.price))
+      if (flavorPrices.length > 0) {
+        basePrice = Math.max(...flavorPrices)
+      }
+    }
+
+    const unitPrice = basePrice + extrasTotal
     const totalPrice = unitPrice * modalQty
 
     setCart([
@@ -229,6 +261,29 @@ export default function PedidoRapidoPage() {
   }
 
   const cartTotal = cart.reduce((acc, item) => acc + item.totalPrice, 0)
+  const currentDeliveryFee = orderType === 'delivery' ? deliveryData.deliveryFee : 0
+  const grandTotal = cartTotal + currentDeliveryFee
+
+  const resetAllForms = () => {
+    setShowWhatsappModal(false)
+    setCart([])
+    setCustomerName('')
+    setCustomerPhone('')
+    setChangeFor('')
+    setObservations('')
+    setDeliveryData({
+      customerName: '',
+      customerPhone: '',
+      customerAddress: '',
+      addressNumber: '',
+      reference: '',
+      customerLat: null,
+      customerLng: null,
+      deliveryZoneId: null,
+      deliveryZoneName: null,
+      deliveryFee: 0,
+    })
+  }
 
   const handleSubmit = async () => {
     if (cart.length === 0) {
@@ -236,9 +291,25 @@ export default function PedidoRapidoPage() {
       return
     }
 
+    if (orderType === 'delivery') {
+      const cleanPhone = (deliveryData.customerPhone || '').replace(/\D/g, '')
+      if (cleanPhone.length < 8) {
+        toast.error('Informe o telefone/WhatsApp do cliente para a entrega.')
+        return
+      }
+      if (!deliveryData.customerName || !deliveryData.customerName.trim()) {
+        toast.error('Informe o nome do cliente.')
+        return
+      }
+      if (!deliveryData.customerAddress || !deliveryData.customerAddress.trim()) {
+        toast.error('Informe o endereço de entrega do cliente.')
+        return
+      }
+    }
+
     if (paymentMethod === 'dinheiro' && changeFor) {
       const changeVal = parseFloat(changeFor)
-      if (changeVal < cartTotal) {
+      if (changeVal < grandTotal) {
         toast.error('O valor para troco não pode ser menor que o total do pedido.')
         return
       }
@@ -246,13 +317,27 @@ export default function PedidoRapidoPage() {
 
     setSubmitting(true)
     try {
+      const isDelivery = orderType === 'delivery'
+      const payloadCustomerName = isDelivery ? deliveryData.customerName.trim() : (customerName.trim() || 'Balcão')
+      const payloadCustomerPhone = isDelivery ? deliveryData.customerPhone.trim() : (customerPhone.trim() || '')
+      const payloadAddress = isDelivery ? deliveryData.customerAddress.trim() : ''
+      const payloadAddressNumber = isDelivery ? deliveryData.addressNumber.trim() : null
+      const payloadReference = isDelivery ? deliveryData.reference.trim() : null
+
       const payload = {
-        customerName: customerName.trim() || 'Balcão',
-        customerPhone: customerPhone.trim() || '',
-        type: 'retirada',
+        customerName: payloadCustomerName,
+        customerPhone: payloadCustomerPhone,
+        customerAddress: payloadAddress,
+        addressNumber: payloadAddressNumber,
+        reference: payloadReference,
+        customerLat: isDelivery ? deliveryData.customerLat : null,
+        customerLng: isDelivery ? deliveryData.customerLng : null,
+        deliveryZoneId: isDelivery ? deliveryData.deliveryZoneId : null,
+        deliveryFee: isDelivery ? deliveryData.deliveryFee : 0,
+        type: orderType,
         paymentMethod,
         changeFor: paymentMethod === 'dinheiro' && changeFor ? parseFloat(changeFor) : null,
-        observations: observations.trim() || 'Pedido Rápido (Balcão)',
+        observations: observations.trim() || (isDelivery ? 'Pedido Rápido (Delivery)' : 'Pedido Rápido (Balcão)'),
         items: cart.map((item) => ({
           productId: item.product.id,
           quantity: item.quantity,
@@ -272,12 +357,36 @@ export default function PedidoRapidoPage() {
       if (res.ok) {
         const data = await res.json()
         setLastCreatedOrder(data)
-        // Reset formulário
-        setCart([])
-        setCustomerName('')
-        setCustomerPhone('')
-        setChangeFor('')
-        setObservations('')
+
+        const whatsappData: OrderDataForWhatsapp = {
+          id: data.id,
+          orderNumber: data.orderNumber,
+          customerName: payloadCustomerName,
+          customerPhone: payloadCustomerPhone,
+          customerAddress: payloadAddress,
+          addressNumber: payloadAddressNumber,
+          reference: payloadReference,
+          items: cart.map((it) => ({
+            name: it.product.name,
+            quantity: it.quantity,
+            price: it.unitPrice,
+            flavors: it.flavors,
+            extras: it.extras,
+            complements: it.complements,
+            observations: it.observations,
+          })),
+          subtotal: cartTotal,
+          deliveryFee: isDelivery ? deliveryData.deliveryFee : 0,
+          total: data.total || grandTotal,
+          paymentMethod,
+          changeFor: payload.changeFor,
+          observations: payload.observations,
+          type: orderType,
+          deliveryZoneName: deliveryData.deliveryZoneName,
+        }
+
+        setOrderModalWhatsappData(whatsappData)
+        setShowWhatsappModal(true)
         toast.success(`Pedido #${data.orderNumber} criado e enviado para a cozinha!`, { duration: 4000 })
       } else {
         const err = await res.json()
@@ -310,7 +419,33 @@ export default function PedidoRapidoPage() {
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-3">
+            {/* Seletor de Modalidade: Balcão vs Delivery */}
+            <div className="flex items-center p-1 rounded-xl bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700">
+              <button
+                type="button"
+                onClick={() => setOrderType('retirada')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 ${
+                  orderType === 'retirada'
+                    ? 'bg-amber-500 text-white shadow-sm'
+                    : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white'
+                }`}
+              >
+                <span>⚡</span> Balcão / Retirada
+              </button>
+              <button
+                type="button"
+                onClick={() => setOrderType('delivery')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 ${
+                  orderType === 'delivery'
+                    ? 'bg-indigo-600 text-white shadow-sm'
+                    : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white'
+                }`}
+              >
+                <span>🛵</span> Delivery
+              </button>
+            </div>
+
             <button
               onClick={() => router.push('/admin/pedidos')}
               className="px-4 py-2 text-xs font-bold rounded-xl border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 transition"
@@ -598,18 +733,40 @@ export default function PedidoRapidoPage() {
 
               {/* Informações do Cliente & Pagamento */}
               <div className="space-y-3 pt-3 border-t border-gray-100 dark:border-gray-800 text-xs">
-                <div>
-                  <label className="block font-bold text-gray-700 dark:text-gray-300 mb-1">
-                    Nome do Cliente (Opcional)
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="Ex: João, Balcão 1"
-                    value={customerName}
-                    onChange={(e) => setCustomerName(e.target.value)}
-                    className="w-full px-3 py-2 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl text-xs text-gray-900 dark:text-white outline-none focus:border-primary-500"
+                {orderType === 'delivery' ? (
+                  <DeliveryAddressFormWithMap
+                    data={deliveryData}
+                    onChange={(upd) => setDeliveryData((prev) => ({ ...prev, ...upd }))}
+                    disabled={submitting}
                   />
-                </div>
+                ) : (
+                  <div className="space-y-3">
+                    <div>
+                      <label className="block font-bold text-gray-700 dark:text-gray-300 mb-1">
+                        Nome do Cliente (Opcional)
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="Ex: João, Balcão 1"
+                        value={customerName}
+                        onChange={(e) => setCustomerName(e.target.value)}
+                        className="w-full px-3 py-2 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl text-xs text-gray-900 dark:text-white outline-none focus:border-primary-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-bold text-gray-700 dark:text-gray-300 mb-1">
+                        Telefone / WhatsApp (Opcional)
+                      </label>
+                      <input
+                        type="tel"
+                        placeholder="Ex: (51) 99999-9999"
+                        value={customerPhone}
+                        onChange={(e) => setCustomerPhone(e.target.value)}
+                        className="w-full px-3 py-2 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl text-xs text-gray-900 dark:text-white outline-none focus:border-primary-500 font-mono"
+                      />
+                    </div>
+                  </div>
+                )}
 
                 {/* Forma de Pagamento */}
                 <div>
@@ -657,11 +814,11 @@ export default function PedidoRapidoPage() {
                       onChange={(e) => setChangeFor(e.target.value)}
                       className="w-full px-3 py-2 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl text-xs text-gray-900 dark:text-white outline-none focus:border-primary-500"
                     />
-                    {changeFor && parseFloat(changeFor) > cartTotal && (
+                    {changeFor && parseFloat(changeFor) > grandTotal && (
                       <div className="mt-2 p-2.5 rounded-xl bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800/60 text-xs flex justify-between items-center font-bold">
                         <span className="text-amber-700 dark:text-amber-400">Troco a devolver:</span>
                         <span className="text-sm font-black text-amber-900 dark:text-amber-300">
-                          {formatCurrency(parseFloat(changeFor) - cartTotal)}
+                          {formatCurrency(parseFloat(changeFor) - grandTotal)}
                         </span>
                       </div>
                     )}
@@ -685,10 +842,25 @@ export default function PedidoRapidoPage() {
 
               {/* Total & Botão Finalizar */}
               <div className="pt-3 border-t border-gray-100 dark:border-gray-800 space-y-3">
+                {orderType === 'delivery' && (
+                  <div className="space-y-1 text-xs text-gray-600 dark:text-gray-400 pb-1">
+                    <div className="flex justify-between">
+                      <span>Subtotal Itens:</span>
+                      <span className="font-semibold text-gray-900 dark:text-white">{formatCurrency(cartTotal)}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span>Taxa de Entrega:</span>
+                      <span className="font-semibold text-amber-600 dark:text-amber-400">
+                        {formatCurrency(currentDeliveryFee)}
+                      </span>
+                    </div>
+                  </div>
+                )}
+
                 <div className="flex items-center justify-between text-base font-black text-gray-900 dark:text-white">
                   <span>TOTAL:</span>
                   <span className="text-xl text-primary-600 dark:text-primary-400">
-                    {formatCurrency(cartTotal)}
+                    {formatCurrency(grandTotal)}
                   </span>
                 </div>
 
@@ -703,7 +875,7 @@ export default function PedidoRapidoPage() {
                     </>
                   ) : (
                     <>
-                      <Zap className="w-4 h-4 fill-white" /> Lançar Pedido Rápido
+                      <Zap className="w-4 h-4 fill-white" /> Lançar Pedido ({orderType === 'delivery' ? 'Delivery' : 'Balcão'})
                     </>
                   )}
                 </button>
@@ -920,6 +1092,14 @@ export default function PedidoRapidoPage() {
             </div>
           </div>
         )}
+
+        {/* Modal de Sucesso & WhatsApp */}
+        <OrderCreatedModalWithWhatsapp
+          order={orderModalWhatsappData}
+          isOpen={showWhatsappModal}
+          onClose={() => setShowWhatsappModal(false)}
+          onNewOrder={resetAllForms}
+        />
       </div>
     </AdminLayout>
   )

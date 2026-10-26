@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import { useRouter } from 'next/navigation'
 import {
   LogOut,
   ShoppingBag,
@@ -18,7 +19,9 @@ import {
   Check,
   ChevronLeft,
   Printer,
-  CreditCard
+  CreditCard,
+  Zap,
+  UtensilsCrossed,
 } from 'lucide-react'
 import { signOut } from 'next-auth/react'
 import { getAvailableComplements, getAvailableFlavors, isProductSoldOut } from '@/lib/product-availability'
@@ -104,6 +107,7 @@ interface CartItem {
 }
 
 export default function GarcomComponent({ isAdminView = false }: { isAdminView?: boolean }) {
+  const router = useRouter()
   const [categories, setCategories] = useState<Category[]>([])
   const [products, setProducts] = useState<Product[]>([])
   const [comandas, setComandas] = useState<Comanda[]>([])
@@ -474,10 +478,23 @@ export default function GarcomComponent({ isAdminView = false }: { isAdminView?:
     })
   }
 
+  const getItemBasePrice = (item: CartItem) => {
+    let base = Number(item.product.price || 0)
+    if (item.product.type === 'variavel' && item.flavors?.length && Array.isArray(item.product.flavors)) {
+      const flavorPrices = item.product.flavors
+        .filter((fl) => item.flavors.includes(fl.name) && fl.price != null)
+        .map((fl) => Number(fl.price))
+      if (flavorPrices.length > 0) {
+        base = Math.max(...flavorPrices)
+      }
+    }
+    return base
+  }
+
   // Cart elements totals computation
   const cartSubtotal = cart.reduce((sum, item) => {
     const itemExtrasPrice = item.extras.reduce((total, ext) => total + ext.price * ext.quantity, 0)
-    return sum + (item.product.price + itemExtrasPrice) * item.quantity
+    return sum + (getItemBasePrice(item) + itemExtrasPrice) * item.quantity
   }, 0)
 
   const handleSendOrder = async () => {
@@ -576,6 +593,27 @@ export default function GarcomComponent({ isAdminView = false }: { isAdminView?:
             </button>
           </div>
         </header>
+      )}
+
+      {/* Switch Navegação Garçom */}
+      {!isAdminView && (
+        <div className="bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 px-4 py-2">
+          <div className="max-w-md mx-auto flex items-center gap-2">
+            <button
+              type="button"
+              className="flex-1 py-1.5 px-3 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 bg-primary-600 text-white shadow-sm"
+            >
+              <UtensilsCrossed className="w-3.5 h-3.5" /> Mesas & Comandas
+            </button>
+            <button
+              type="button"
+              onClick={() => router.push('/garcom/pedido-rapido')}
+              className="flex-1 py-1.5 px-3 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700"
+            >
+              <Zap className="w-3.5 h-3.5 text-amber-500 fill-amber-500" /> Pedido Rápido & Delivery
+            </button>
+          </div>
+        </div>
       )}
 
       {/* Main Content Area */}
@@ -1024,7 +1062,7 @@ export default function GarcomComponent({ isAdminView = false }: { isAdminView?:
                 <div className="space-y-3">
                   {cart.map((item, index) => {
                     const itemExtrasPrice = item.extras.reduce((total, ext) => total + ext.price * ext.quantity, 0)
-                    const itemTotal = (item.product.price + itemExtrasPrice) * item.quantity
+                    const itemTotal = (getItemBasePrice(item) + itemExtrasPrice) * item.quantity
 
                     return (
                       <div key={index} className="bg-white dark:bg-gray-900 rounded-2xl p-4 flex items-center gap-4.5 border border-gray-100 dark:border-gray-800 shadow-sm relative">

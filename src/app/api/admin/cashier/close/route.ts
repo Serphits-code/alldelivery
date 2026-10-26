@@ -1,28 +1,33 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
+import { processCashierClose } from '@/lib/cashier'
 
-// Processar fechamento de caixa (encerra o turno, limpa kanban e consolida resumo diário)
+// Processar fechamento de caixa (encerra o turno, limpa kanban, congela snapshot do caixa e consolida resumo)
 export async function POST(req: NextRequest) {
-  const closedAt = new Date().toISOString()
-
-  await prisma.setting.upsert({
-    where: { key: 'cashier_last_closed_at' },
-    update: { value: closedAt },
-    create: { key: 'cashier_last_closed_at', value: closedAt },
-  })
-
   try {
-    const { printSSEBus } = await import('@/lib/print-events')
-    printSSEBus.publish({
-      type: 'cashier_closed',
-      closedAt,
-    })
-  } catch {}
-
-  return NextResponse.json({ ok: true, closedAt })
+    const result = await processCashierClose()
+    return NextResponse.json(result)
+  } catch (err: any) {
+    return NextResponse.json({ error: err?.message || 'Erro ao fechar caixa' }, { status: 500 })
+  }
 }
 
 export async function GET() {
-  const setting = await prisma.setting.findUnique({ where: { key: 'cashier_last_closed_at' } })
-  return NextResponse.json({ ok: true, closedAt: setting?.value || null })
+  const [closedSetting, lastSummarySetting] = await Promise.all([
+    prisma.setting.findUnique({ where: { key: 'cashier_last_closed_at' } }),
+    prisma.setting.findUnique({ where: { key: 'cashier_last_session_summary' } }),
+  ])
+
+  let lastSummary = null
+  if (lastSummarySetting?.value) {
+    try {
+      lastSummary = JSON.parse(lastSummarySetting.value)
+    } catch {}
+  }
+
+  return NextResponse.json({
+    ok: true,
+    closedAt: closedSetting?.value || null,
+    lastSummary,
+  })
 }

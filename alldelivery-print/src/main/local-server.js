@@ -158,6 +158,11 @@ class LocalServer {
     this.app.use(cors())
     this.app.use(express.json({ limit: '10mb' }))
 
+    // Servir arquivos do Leaflet para os celulares dos garçons
+    const leafletStaticPath = path.join(__dirname, '..', 'renderer', 'leaflet')
+    this.app.use('/leaflet', express.static(leafletStaticPath))
+    this.app.use('/garcom/leaflet', express.static(leafletStaticPath))
+
     // Servir aplicação web do Garçom
     const garcomStaticPath = path.join(__dirname, '..', 'web-garcom')
     this.app.use('/garcom', express.static(garcomStaticPath))
@@ -241,6 +246,189 @@ class LocalServer {
         ...catalog,
       })
     })
+
+    // Helper point-in-polygon
+    const isPointInPolygon = (point, polygon) => {
+      const [x, y] = point
+      let inside = false
+      for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+        const [xi, yi] = polygon[i]
+        const [xj, yj] = polygon[j]
+        const intersect = ((yi > y) !== (yj > y)) && (x < ((xj - xi) * (y - yi)) / (yj - yi) + xi)
+        if (intersect) inside = !inside
+      }
+      return inside
+    }
+
+    // Coordenadas da Cidade / Loja
+    const handleCityCoords = async (req, res) => {
+      try {
+        const serverUrl = store.get('serverUrl')
+        if (serverUrl) {
+          const rootUrl = serverUrl.replace(/\/api\/print.*$/i, '')
+          const vpsRes = await fetch(`${rootUrl}/api/public/city`)
+          if (vpsRes.ok) {
+            const data = await vpsRes.json()
+            return res.json(data)
+          }
+        }
+      } catch (err) {}
+      return res.json({
+        city_name: 'Cachoeirinha',
+        city_state: 'PE',
+        lat: -8.485794,
+        lng: -36.236579,
+      })
+    }
+    this.app.get('/api/public/city', handleCityCoords)
+    this.app.get('/api/local/city', handleCityCoords)
+
+    // Consulta de Zonas de Entrega
+    const handleDeliveryZones = async (req, res) => {
+      const cached = store.get('cachedCatalog') || {}
+      if (cached.deliveryZones && cached.deliveryZones.length > 0) {
+        return res.json(cached.deliveryZones)
+      }
+      try {
+        const serverUrl = store.get('serverUrl')
+        if (serverUrl) {
+          const rootUrl = serverUrl.replace(/\/api\/print.*$/i, '')
+          const vpsRes = await fetch(`${rootUrl}/api/public/delivery-zones`)
+          if (vpsRes.ok) {
+            const data = await vpsRes.json()
+            const zones = Array.isArray(data) ? data : (data.zones || [])
+            cached.deliveryZones = zones
+            store.set('cachedCatalog', cached)
+            return res.json(zones)
+          }
+        }
+      } catch (err) {}
+      return res.json([])
+    }
+    this.app.get('/api/public/delivery-zones', handleDeliveryZones)
+    this.app.get('/api/local/delivery-zones', handleDeliveryZones)
+
+    // Consulta de Zona de Entrega por Coordenadas
+    const handleDeliveryZoneByCoords = async (req, res) => {
+      const lat = parseFloat(req.query.lat)
+      const lng = parseFloat(req.query.lng)
+      if (isNaN(lat) || isNaN(lng)) {
+        return res.status(400).json({ error: 'lat and lng required' })
+      }
+
+      // Tenta VPS primeiro
+      try {
+        const serverUrl = store.get('serverUrl')
+        if (serverUrl) {
+          const rootUrl = serverUrl.replace(/\/api\/print.*$/i, '')
+          const controller = new AbortController()
+          const timeout = setTimeout(() => controller.abort(), 2500)
+          const vpsRes = await fetch(`${rootUrl}/api/public/delivery-zone?lat=${lat}&lng=${lng}`, { signal: controller.signal })
+          clearTimeout(timeout)
+          if (vpsRes.ok) {
+            const data = await vpsRes.json()
+            return res.json(data)
+          }
+        }
+      } catch (err) {}
+
+      // Fallback local com polígonos
+      const cached = store.get('cachedCatalog') || {}
+      const zones = cached.deliveryZones || []
+      for (const z of zones) {
+        if (!z.geometry) continue
+        try {
+          const poly = typeof z.geometry === 'string' ? JSON.parse(z.geometry) : z.geometry
+          if (Array.isArray(poly) && poly.length >= 3) {
+            if (isPointInPolygon([lat, lng], poly)) {
+              return res.json({
+                found: true,
+                zone: { id: z.id, name: z.name, fee: Number(z.fee || 0) },
+              })
+            }
+          }
+        } catch (pe) {}
+      }
+
+      return res.json({ found: false, message: 'Fora da área de entrega' })
+    }
+    this.app.get('/api/public/delivery-zone', handleDeliveryZoneByCoords)
+    this.app.get('/api/local/delivery-zone', handleDeliveryZoneByCoords)
+
+    // Geocodificação de Endereço
+    const handleGeocode = async (req, res) => {
+      const address = req.query.address
+      if (!address) return res.status(400).json({ error: 'address required' })
+      try {
+        const serverUrl = store.get('serverUrl')
+        if (serverUrl) {
+          const rootUrl = serverUrl.replace(/\/api\/print.*$/i, '')
+          const vpsRes = await fetch(`${rootUrl}/api/public/geocode?address=${encodeURIComponent(address)}`)
+          if (vpsRes.ok) {
+            const data = await vpsRes.json()
+            return res.json(data)
+          }
+        }
+        // Fallback direto OpenStreetMap
+        const osmRes = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(address + ', Cachoeirinha, PE, Brasil')}&limit=1`, {
+          headers: { 'User-Agent': 'AllDelivery-Garcom/1.0' }
+        })
+        if (osmRes.ok) {
+          const items = await osmRes.json()
+          if (items.length > 0) {
+            return res.json({
+              lat: parseFloat(items[0].lat),
+              lng: parseFloat(items[0].lon),
+              display: items[0].display_name,
+            })
+          }
+        }
+      } catch (err) {}
+      return res.status(404).json({ error: 'Endereço não localizado' })
+    }
+    this.app.get('/api/public/geocode', handleGeocode)
+    this.app.get('/api/local/geocode', handleGeocode)
+
+    // Lookup de Cliente por Telefone
+    const handleCustomerLookup = async (req, res) => {
+      const phone = req.query.phone
+      const cleanPhone = String(phone || '').replace(/\D/g, '')
+      if (!cleanPhone || cleanPhone.length < 8) {
+        return res.json({ found: false })
+      }
+      try {
+        const serverUrl = store.get('serverUrl')
+        if (serverUrl) {
+          const rootUrl = serverUrl.replace(/\/api\/print.*$/i, '')
+          const vpsRes = await fetch(`${rootUrl}/api/public/customer-lookup?phone=${encodeURIComponent(cleanPhone)}`)
+          if (vpsRes.ok) {
+            const data = await vpsRes.json()
+            return res.json(data)
+          }
+        }
+      } catch (err) {}
+
+      // Fallback pedidos locais
+      const localOrders = store.get('localOrders') || []
+      const match = localOrders.find((o) => String(o.customerPhone || '').replace(/\D/g, '').endsWith(cleanPhone.slice(-8)))
+      if (match) {
+        return res.json({
+          found: true,
+          customerName: match.customerName || null,
+          recentAddresses: match.customerAddress ? [{
+            address: match.customerAddress,
+            number: match.addressNumber || '',
+            reference: match.reference || '',
+            lat: match.customerLat || null,
+            lng: match.customerLng || null,
+          }] : [],
+        })
+      }
+
+      return res.json({ found: false })
+    }
+    this.app.get('/api/public/customer-lookup', handleCustomerLookup)
+    this.app.get('/api/local/customer-lookup', handleCustomerLookup)
 
     // Lista de comandas com status atualizado
     this.app.get('/api/local/comandas', (req, res) => {
@@ -344,12 +532,33 @@ class LocalServer {
         if (lo.comandaId === id || String(lo.comandaNumber) === String(id)) {
           lo.status = 'entregue'
           lo.deliveredAt = new Date().toISOString()
+          lo.pixConfirmed = true
           lo.settled = true
           modified = true
         }
       })
       if (modified) {
         store.set('localOrders', localOrders)
+      }
+
+      // Enfileira ação de liberação permanente para sincronizar com a nuvem
+      if (localDb.isInitialized) {
+        localDb.addPendingAction('RELEASE_COMANDA', id, { comandaId: id })
+        if (this.syncWorker) {
+          this.syncWorker.runCycle().catch(() => {})
+        }
+      }
+
+      // Tenta envio imediato para VPS caso online
+      const serverUrl = store.get('serverUrl')
+      const apiPassword = store.get('apiPassword')
+      if (serverUrl && apiPassword) {
+        const rootUrl = serverUrl.replace(/\/api\/print.*$/i, '').replace(/\/+$/, '')
+        fetch(`${rootUrl}/api/print/comandas?password=${encodeURIComponent(apiPassword)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-api-password': apiPassword },
+          body: JSON.stringify({ action: 'release', comandaId: id }),
+        }).catch(() => {})
       }
 
       this.broadcastEvent('comanda_updated', { comandaId: id })
@@ -375,28 +584,41 @@ class LocalServer {
         store.set('offlineCounter', offlineSeq)
         const localId = `OFFLINE-${Date.now()}-${String(offlineSeq).padStart(3, '0')}`
 
+        const roundMoney = (v) => Math.round((Number(v || 0) + Number.EPSILON) * 100) / 100
+
         // Calcular valores
         let subtotal = 0
         orderData.items.forEach((item) => {
-          let itemUnit = Number(item.unitPrice || item.price || 0)
+          let itemUnit = roundMoney(item.unitPrice || item.price || 0)
           let extrasTotal = 0
           if (item.extras && item.extras.length > 0) {
             item.extras.forEach((ex) => {
-              extrasTotal += Number(ex.price || 0) * Number(ex.quantity || 1)
+              extrasTotal = roundMoney(extrasTotal + (Number(ex.price || 0) * Number(ex.quantity || 1)))
             })
           }
-          subtotal += (itemUnit + extrasTotal) * Number(item.quantity || 1)
+          const lineTotal = roundMoney((itemUnit + extrasTotal) * Number(item.quantity || 1))
+          subtotal = roundMoney(subtotal + lineTotal)
         })
 
-        const total = subtotal + Number(orderData.deliveryFee || 0)
+        const total = roundMoney(subtotal + Number(orderData.deliveryFee || 0))
 
         const cachedCat = store.get('cachedCatalog') || {}
         const enrichedItems = (orderData.items || []).map((it) => {
           const pId = it.productId || it.product?.id
           const foundProd = (cachedCat.products || []).find((p) => p.id === pId)
+          const itemUnit = roundMoney(it.unitPrice || it.price || 0)
+          let extrasTotal = 0
+          if (it.extras && it.extras.length > 0) {
+            it.extras.forEach((ex) => {
+              extrasTotal = roundMoney(extrasTotal + (Number(ex.price || 0) * Number(ex.quantity || 1)))
+            })
+          }
+          const itemTotal = roundMoney((itemUnit + extrasTotal) * Number(it.quantity || 1))
           return {
             ...it,
             productId: pId,
+            unitPrice: itemUnit,
+            totalPrice: itemTotal,
             categoryId: it.categoryId || foundProd?.categoryId,
             product: {
               id: pId,

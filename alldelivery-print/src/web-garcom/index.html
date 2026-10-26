@@ -4,6 +4,14 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>AllDelivery — Garçom & Balcão Local (Wi-Fi)</title>
+  <link rel="stylesheet" href="/leaflet/leaflet.css">
+  <script src="/leaflet/leaflet.js"></script>
+  <script>
+    if (typeof L === 'undefined') {
+      document.write('<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">');
+      document.write('<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"><\/script>');
+    }
+  </script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; -webkit-tap-highlight-color: transparent; }
     body { background-color: #0b0f19; color: #f8fafc; min-height: 100vh; display: flex; flex-direction: column; }
@@ -475,13 +483,23 @@
     <div class="modal-content">
       <div class="modal-header">
         <div>
-          <h3 style="font-size: 16px; font-weight: 900; color: #fff;">⚡ Finalizar Pedido Balcão</h3>
+          <h3 id="wgQuickModalTitle" style="font-size: 16px; font-weight: 900; color: #fff;">⚡ Finalizar Pedido Balcão</h3>
           <span id="modalQuickTotalDisplay" style="font-size: 13px; font-weight: 800; color: #10b981;">Total: R$ 0,00</span>
         </div>
         <button id="btnCloseQuickCheckout" style="background: transparent; border: none; color: #94a3b8; font-size: 20px; cursor: pointer;">✕</button>
       </div>
 
       <div class="modal-body">
+        <!-- Toggle Modalidade: Balcão vs Delivery -->
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px; background: #090d16; padding: 4px; border-radius: 10px; border: 1px solid #1e293b; margin-bottom: 12px;">
+          <button type="button" id="btnWgTypeBalcao" style="padding: 8px; border-radius: 8px; border: none; font-size: 11px; font-weight: 900; background: #4f46e5; color: #fff; cursor: pointer;">
+            ⚡ Balcão
+          </button>
+          <button type="button" id="btnWgTypeDelivery" style="padding: 8px; border-radius: 8px; border: none; font-size: 11px; font-weight: 900; background: transparent; color: #94a3b8; cursor: pointer;">
+            🛵 Delivery
+          </button>
+        </div>
+
         <!-- Revisão e Edição dos Itens -->
         <div style="border-bottom: 1px solid #1e293b; padding-bottom: 12px; margin-bottom: 12px;">
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
@@ -493,9 +511,86 @@
           </div>
         </div>
 
-        <div>
+        <div id="wgBalcaoNameBox">
           <label style="font-size: 12px; font-weight: 800; color: #fff; display: block; margin-bottom: 4px;">Nome do Cliente (opcional)</label>
           <input type="text" id="inputQuickCustomerName" class="search-box" placeholder="Ex: Balcão / João">
+        </div>
+
+        <!-- Campos Delivery Garçom -->
+        <div id="wgDeliveryFieldsBox" style="display: none; flex-direction: column; gap: 10px; margin-bottom: 12px; padding: 10px; background: #0b1120; border-radius: 10px; border: 1px solid #1e293b;">
+          <div>
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+              <label style="font-size: 12px; font-weight: 800; color: #fff;">WhatsApp / Telefone *</label>
+              <span id="wgPhoneLookupStatus" style="font-size: 10px; color: #818cf8; font-weight: 700; display: none;">Buscando...</span>
+            </div>
+            <input type="tel" id="inputWgPhone" class="search-box" placeholder="(00) 00000-0000">
+            <div id="wgSavedAddressesBox" style="display: none; margin-top: 6px; flex-direction: column; gap: 4px;">
+              <span style="font-size: 10px; color: #34d399; font-weight: 700;">Endereços salvos (toque para preencher):</span>
+              <div id="wgSavedAddressesList" style="display: flex; flex-wrap: wrap; gap: 4px;"></div>
+            </div>
+          </div>
+
+          <div>
+            <label style="font-size: 12px; font-weight: 800; color: #fff; display: block; margin-bottom: 4px;">Nome do Cliente *</label>
+            <input type="text" id="inputWgDeliveryCustomerName" class="search-box" placeholder="Nome completo">
+          </div>
+
+          <div>
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+              <label style="font-size: 12px; font-weight: 800; color: #fff;">Rua / Logradouro *</label>
+              <button type="button" id="btnWgGeocodeAddress" style="font-size: 11px; font-weight: 700; color: #818cf8; background: transparent; border: none; cursor: pointer;">
+                🔍 Localizar no Mapa
+              </button>
+            </div>
+            <input type="text" id="inputWgAddress" class="search-box" placeholder="Rua, Avenida...">
+          </div>
+
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+            <div>
+              <label style="font-size: 12px; font-weight: 800; color: #fff; display: block; margin-bottom: 4px;">Número *</label>
+              <input type="text" id="inputWgNumber" class="search-box" placeholder="123">
+            </div>
+            <div>
+              <label style="font-size: 12px; font-weight: 800; color: #fff; display: block; margin-bottom: 4px;">Bairro / Ref.</label>
+              <input type="text" id="inputWgReference" class="search-box" placeholder="Apto, praça...">
+            </div>
+          </div>
+
+          <!-- Mapa Interativo Garçom com Pin Arrastável -->
+          <div style="display: flex; flex-direction: column; gap: 6px;">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+              <label style="font-size: 12px; font-weight: 800; color: #fff; display: flex; align-items: center; gap: 4px;">
+                <span style="color: #ef4444;">📍</span> Ponto de Entrega no Mapa
+              </label>
+              <span style="font-size: 10px; color: #94a3b8;">Arraste o pin ou clique no mapa</span>
+            </div>
+
+            <div style="position: relative; width: 100%; height: 210px; border-radius: 10px; overflow: hidden; border: 1px solid #334155; background: #0f172a;">
+              <div id="wgDeliveryMap" style="width: 100%; height: 100%; z-index: 0;"></div>
+              <div id="wgMapLoading" style="display: none; position: absolute; inset: 0; background: rgba(15, 23, 42, 0.7); backdrop-filter: blur(2px); align-items: center; justify-content: center; font-size: 12px; color: #a5b4fc; font-weight: 800; z-index: 1000;">
+                <span style="margin-right: 6px;">⚙️</span> Localizando endereço...
+              </div>
+            </div>
+
+            <!-- Status da Zona e Taxa Calculada -->
+            <div id="wgMapZoneBadge" style="padding: 10px; border-radius: 10px; border: 1px solid #1e293b; background: #0f172a; font-size: 12px; display: flex; justify-content: space-between; align-items: center; transition: all 0.2s;">
+              <div style="display: flex; align-items: center; gap: 8px;">
+                <span id="wgZoneIcon" style="font-size: 16px;">📍</span>
+                <div>
+                  <div id="wgZoneTitle" style="font-weight: 800; color: #f8fafc;">Aguardando localização</div>
+                  <div id="wgZoneSub" style="font-size: 10px; color: #94a3b8;">Arraste o marcador ou digite o endereço</div>
+                </div>
+              </div>
+              <div style="text-align: right;">
+                <div style="font-size: 10px; color: #94a3b8; font-weight: 600;">Taxa de Entrega</div>
+                <div id="wgZoneFeeDisplay" style="font-family: monospace; font-weight: 900; font-size: 14px; color: #818cf8;">R$ 0,00</div>
+              </div>
+            </div>
+
+            <input type="hidden" id="inputWgCustomerLat" value="">
+            <input type="hidden" id="inputWgCustomerLng" value="">
+            <input type="hidden" id="inputWgDeliveryZoneId" value="">
+          </div>
         </div>
 
         <div>
@@ -531,6 +626,38 @@
     </div>
   </div>
 
+  <!-- MODAL: SUCESSO DO PEDIDO RÁPIDO COM WHATSAPP (GARÇOM WI-FI) -->
+  <div id="quickWhatsappSuccessModal" class="modal-backdrop">
+    <div class="modal-content">
+      <div class="modal-header">
+        <div>
+          <h3 style="font-size: 16px; font-weight: 900; color: #fff;">🎉 Pedido Criado com Sucesso!</h3>
+          <span style="font-size: 12px; font-weight: 700; color: #10b981;">Pedido enviado para impressão e registrado</span>
+        </div>
+        <button id="btnCloseQuickWaModal" style="background: transparent; border: none; color: #94a3b8; font-size: 20px; cursor: pointer;">✕</button>
+      </div>
+
+      <div class="modal-body" style="display: flex; flex-direction: column; gap: 10px;">
+        <label style="font-size: 12px; font-weight: 800; color: #fff;">Texto formatado para WhatsApp:</label>
+        <a id="btnOpenQuickWa" target="_blank" class="btn-primary" style="padding: 15px; background: linear-gradient(135deg, #059669, #10b981); color: #fff; text-decoration: none; text-align: center; font-size: 13px; font-weight: 900; display: flex; align-items: center; justify-content: center; gap: 8px; border-radius: 10px;">
+          🟢 Enviar Mensagem no WhatsApp (com Link)
+        </a>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+          <button type="button" id="btnCopyQuickWa" class="btn-primary" style="padding: 12px; background: #1e293b; color: #cbd5e1; font-size: 12px; font-weight: 700; border-radius: 10px;">
+            📋 Copiar Texto
+          </button>
+          <button type="button" id="btnDismissQuickWa" class="btn-primary" style="padding: 12px; background: #334155; color: #fff; font-size: 12px; font-weight: 800; border-radius: 10px;">
+            Novo Pedido
+          </button>
+        </div>
+        <div id="quickWaCopyToast" style="text-align: center; color: #34d399; font-size: 12px; font-weight: 800; display: none;">
+          ✅ Texto copiado com o link de acompanhamento!
+        </div>
+        <textarea id="txtQuickWaOutput" class="search-box" style="height: 110px; font-family: monospace; font-size: 11px; resize: none; background: #0b1120; margin-top: 4px;" readonly></textarea>
+      </div>
+    </div>
+  </div>
+
   <script>
     // Estado Global
     let categories = []
@@ -545,6 +672,16 @@
     let cart = [] // Comanda
     let quickCart = [] // Pedido Rápido Balcão
     let quickPaymentMethod = 'dinheiro'
+    let wgQuickType = 'retirada' // 'retirada' | 'delivery'
+    let wgQuickDeliveryFee = 0
+    let wgDeliveryZones = []
+    let wgQuickSelectedZone = null
+    let wgCustomerLat = null
+    let wgCustomerLng = null
+    let wgMapInstance = null
+    let wgMapMarker = null
+    let wgMapZonePolygons = []
+    let wgLastQuickOrder = null
 
     // Sanfonas abertas manualmente
     let openMenuCategories = {}
@@ -630,9 +767,14 @@
           categories = data.categories || []
           products = data.products || []
           comandas = data.comandas || []
+          wgDeliveryZones = data.deliveryZones || []
           renderComandasGrid()
           renderAccordion('menu')
           renderAccordion('quick')
+
+          if (wgMapInstance) {
+            drawWgZonePolygons()
+          }
         }
       } catch (e) {
         showToast('Erro ao carregar catálogo local')
@@ -952,6 +1094,18 @@
       document.querySelectorAll('#modalFlavorsList .modal-chip').forEach(el => {
         el.classList.toggle('selected', modalSelectedFlavors.includes(el.textContent))
       })
+
+      if (activeModalProduct?.type === 'variavel' && Array.isArray(activeModalProduct.flavors)) {
+        let currentBase = Number(activeModalProduct.price || 0)
+        const flavorPrices = activeModalProduct.flavors
+          .filter(fl => modalSelectedFlavors.includes(fl.name) && fl.price != null)
+          .map(fl => Number(fl.price))
+        if (flavorPrices.length > 0) {
+          currentBase = Math.max(...flavorPrices)
+        }
+        const baseEl = document.getElementById('modalProdBasePrice')
+        if (baseEl) baseEl.textContent = `Base: ${formatBrl(currentBase)}`
+      }
     }
 
     function toggleComplement(name) {
@@ -989,7 +1143,19 @@
       if (!activeModalProduct) return
 
       let unitExtras = modalSelectedExtras.reduce((s, ex) => s + (ex.price * ex.quantity), 0)
-      let unitPrice = Number(activeModalProduct.price || 0) + unitExtras
+      let basePrice = Number(activeModalProduct.price || 0)
+
+      if (activeModalProduct.type === 'variavel' && modalSelectedFlavors.length > 0 && Array.isArray(activeModalProduct.flavors)) {
+        const flavorPrices = activeModalProduct.flavors
+          .filter(fl => modalSelectedFlavors.includes(fl.name) && fl.price != null)
+          .map(fl => Number(fl.price))
+        if (flavorPrices.length > 0) {
+          basePrice = Math.max(...flavorPrices)
+        }
+      }
+
+      let unitPrice = basePrice
+      let totalPrice = (unitPrice + unitExtras) * modalQty
 
       const targetCart = modalMode === 'quick' ? quickCart : cart
 
@@ -1000,7 +1166,7 @@
         categoryId: activeModalProduct.categoryId,
         quantity: modalQty,
         unitPrice,
-        totalPrice: unitPrice * modalQty,
+        totalPrice,
         flavors: [...modalSelectedFlavors],
         complements: [...modalSelectedComplements],
         extras: [...modalSelectedExtras],
@@ -1093,7 +1259,9 @@
       if (cart[index].quantity <= 0) {
         cart.splice(index, 1)
       } else {
-        cart[index].totalPrice = cart[index].unitPrice * cart[index].quantity
+        const itemUnit = cart[index].unitPrice
+        const extrasSum = (cart[index].extras || []).reduce((s, e) => s + (e.price * (e.quantity || 1)), 0)
+        cart[index].totalPrice = (itemUnit + extrasSum) * cart[index].quantity
       }
       updateCartUI()
     }
@@ -1194,6 +1362,13 @@
       document.getElementById('inputQuickChangeFor').value = ''
       document.getElementById('quickChangeReturnBox').style.display = 'none'
       document.getElementById('quickCheckoutModal').classList.add('open')
+
+      if (wgQuickType === 'delivery') {
+        initWgDeliveryMap()
+        setTimeout(() => {
+          if (wgMapInstance) wgMapInstance.invalidateSize()
+        }, 150)
+      }
     }
 
     function renderQuickCheckoutItems() {
@@ -1273,8 +1448,303 @@
       }
     }
 
+    function setWgQuickType(type) {
+      wgQuickType = type
+      const btnBalcao = document.getElementById('btnWgTypeBalcao')
+      const btnDelivery = document.getElementById('btnWgTypeDelivery')
+      const boxBalcao = document.getElementById('wgBalcaoNameBox')
+      const boxDelivery = document.getElementById('wgDeliveryFieldsBox')
+
+      if (type === 'retirada') {
+        btnBalcao.style.background = '#4f46e5'
+        btnBalcao.style.color = '#fff'
+        btnDelivery.style.background = 'transparent'
+        btnDelivery.style.color = '#94a3b8'
+        boxBalcao.style.display = 'block'
+        boxDelivery.style.display = 'none'
+        wgQuickDeliveryFee = 0
+      } else {
+        btnDelivery.style.background = '#4f46e5'
+        btnDelivery.style.color = '#fff'
+        btnBalcao.style.background = 'transparent'
+        btnBalcao.style.color = '#94a3b8'
+        boxBalcao.style.display = 'none'
+        boxDelivery.style.display = 'flex'
+        initWgDeliveryMap()
+        setTimeout(() => {
+          if (wgMapInstance) wgMapInstance.invalidateSize()
+        }, 150)
+      }
+      updateQuickCheckoutTotalDisplay()
+      updateQuickChangeCalculation()
+    }
+
+    async function initWgDeliveryMap() {
+      if (typeof L === 'undefined') {
+        console.warn('Leaflet ainda não carregado')
+        return
+      }
+
+      const mapContainer = document.getElementById('wgDeliveryMap')
+      if (!mapContainer) return
+
+      if (wgMapInstance) {
+        setTimeout(() => {
+          wgMapInstance.invalidateSize()
+          drawWgZonePolygons()
+        }, 150)
+        return
+      }
+
+      if (!wgDeliveryZones || wgDeliveryZones.length === 0) {
+        try {
+          const zonesRes = await fetch('/api/public/delivery-zones').then(r => r.json()).catch(() => ({}))
+          if (zonesRes) {
+            wgDeliveryZones = Array.isArray(zonesRes) ? zonesRes : (zonesRes.deliveryZones || [])
+          }
+        } catch (e) {}
+      }
+
+      let initialLat = -8.485794
+      let initialLng = -36.236579
+      try {
+        const cityRes = await fetch('/api/public/city').then(r => r.json()).catch(() => ({}))
+        if (cityRes && cityRes.lat && cityRes.lng) {
+          initialLat = Number(cityRes.lat)
+          initialLng = Number(cityRes.lng)
+        }
+      } catch (err) {}
+
+      wgCustomerLat = initialLat
+      wgCustomerLng = initialLng
+      const latInput = document.getElementById('inputWgCustomerLat')
+      const lngInput = document.getElementById('inputWgCustomerLng')
+      if (latInput) latInput.value = initialLat
+      if (lngInput) lngInput.value = initialLng
+
+      wgMapInstance = L.map(mapContainer, {
+        zoomControl: true,
+        attributionControl: false,
+      }).setView([initialLat, initialLng], 15)
+
+      const streetTiles = L.tileLayer('https://mt{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', {
+        subdomains: '0123',
+        maxZoom: 20,
+      })
+      const osmFallback = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+      })
+      streetTiles.addTo(wgMapInstance)
+      streetTiles.on('tileerror', () => {
+        if (wgMapInstance.hasLayer(streetTiles)) {
+          wgMapInstance.removeLayer(streetTiles)
+          osmFallback.addTo(wgMapInstance)
+        }
+      })
+
+      drawWgZonePolygons()
+
+      const pinSvg = `
+        <div style="width:36px;height:44px;position:relative;filter:drop-shadow(0 4px 6px rgba(0,0,0,0.55));cursor:grab;">
+          <svg viewBox="0 0 36 44" fill="none" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:100%">
+            <path d="M18 0C8.06 0 0 8.06 0 18c0 12.75 18 26 18 26s18-13.25 18-26C36 8.06 27.94 0 18 0z" fill="#ef4444"/>
+            <circle cx="18" cy="18" r="8" fill="white"/>
+            <circle cx="18" cy="18" r="4.5" fill="#ef4444"/>
+          </svg>
+        </div>
+      `
+      const pinIcon = L.divIcon({
+        className: 'wg-delivery-pin',
+        html: pinSvg,
+        iconSize: [36, 44],
+        iconAnchor: [18, 44],
+      })
+
+      wgMapMarker = L.marker([initialLat, initialLng], {
+        draggable: true,
+        icon: pinIcon,
+      }).addTo(wgMapInstance)
+
+      wgMapMarker.on('dragend', () => {
+        const pos = wgMapMarker.getLatLng()
+        setWgPinLocation(pos.lat, pos.lng, false)
+      })
+
+      wgMapInstance.on('click', (e) => {
+        setWgPinLocation(e.latlng.lat, e.latlng.lng, true)
+      })
+
+      checkWgPinZone(initialLat, initialLng)
+
+      setTimeout(() => {
+        if (wgMapInstance) wgMapInstance.invalidateSize()
+      }, 200)
+    }
+
+    function drawWgZonePolygons() {
+      if (!wgMapInstance || typeof L === 'undefined') return
+
+      wgMapZonePolygons.forEach((layer) => {
+        try { wgMapInstance.removeLayer(layer) } catch (e) {}
+      })
+      wgMapZonePolygons = []
+
+      wgDeliveryZones.forEach((z) => {
+        if (!z.geometry) return
+        try {
+          const poly = typeof z.geometry === 'string' ? JSON.parse(z.geometry) : z.geometry
+          if (Array.isArray(poly) && poly.length >= 3) {
+            const layer = L.polygon(poly, {
+              color: z.color || '#6366f1',
+              weight: 2,
+              fillColor: z.color || '#6366f1',
+              fillOpacity: 0.16,
+              dashArray: '3, 4',
+            }).addTo(wgMapInstance)
+            layer.bindTooltip(`<b>${z.name}</b><br>Taxa: R$ ${Number(z.fee || 0).toFixed(2).replace('.', ',')}`, {
+              sticky: true,
+              className: 'wg-zone-tooltip',
+            })
+            wgMapZonePolygons.push(layer)
+          }
+        } catch (e) {}
+      })
+    }
+
+    function setWgPinLocation(lat, lng, pan = true) {
+      const nLat = parseFloat(lat)
+      const nLng = parseFloat(lng)
+      if (isNaN(nLat) || isNaN(nLng)) return
+
+      wgCustomerLat = nLat
+      wgCustomerLng = nLng
+      const latInput = document.getElementById('inputWgCustomerLat')
+      const lngInput = document.getElementById('inputWgCustomerLng')
+      if (latInput) latInput.value = nLat
+      if (lngInput) lngInput.value = nLng
+
+      if (wgMapMarker) {
+        wgMapMarker.setLatLng([nLat, nLng])
+      }
+      if (pan && wgMapInstance) {
+        wgMapInstance.setView([nLat, nLng], Math.max(wgMapInstance.getZoom(), 16))
+      }
+
+      checkWgPinZone(nLat, nLng)
+    }
+
+    let wgCheckZoneDebounce = null
+    async function checkWgPinZone(lat, lng) {
+      clearTimeout(wgCheckZoneDebounce)
+      const badge = document.getElementById('wgMapZoneBadge')
+      const icon = document.getElementById('wgZoneIcon')
+      const title = document.getElementById('wgZoneTitle')
+      const sub = document.getElementById('wgZoneSub')
+      const feeDisplay = document.getElementById('wgZoneFeeDisplay')
+
+      if (title) title.innerHTML = '<span style="color: #818cf8; font-weight: 700;">Calculando taxa...</span>'
+      if (sub) sub.textContent = 'Verificando localização no mapa'
+      if (feeDisplay) feeDisplay.textContent = '...'
+
+      wgCheckZoneDebounce = setTimeout(async () => {
+        try {
+          const res = await fetch(`/api/public/delivery-zone?lat=${lat}&lng=${lng}`).then(r => r.json()).catch(() => ({}))
+          if (res && res.found && res.zone) {
+            wgQuickSelectedZone = res.zone
+            wgQuickDeliveryFee = Number(res.zone.fee || 0)
+            const zoneIdInput = document.getElementById('inputWgDeliveryZoneId')
+            if (zoneIdInput) zoneIdInput.value = res.zone.id
+
+            if (badge) {
+              badge.style.border = '1px solid rgba(16, 185, 129, 0.4)'
+              badge.style.background = 'rgba(6, 78, 59, 0.25)'
+            }
+            if (icon) icon.textContent = '🛵'
+            if (title) title.innerHTML = `<span style="color: #34d399; font-weight: 800;">${res.zone.name}</span>`
+            if (sub) sub.textContent = '✅ Área atendida para entrega'
+            if (feeDisplay) {
+              feeDisplay.style.color = '#34d399'
+              feeDisplay.textContent = formatBrl(wgQuickDeliveryFee)
+            }
+          } else {
+            wgQuickSelectedZone = null
+            wgQuickDeliveryFee = 0
+            const zoneIdInput = document.getElementById('inputWgDeliveryZoneId')
+            if (zoneIdInput) zoneIdInput.value = ''
+
+            if (badge) {
+              badge.style.border = '1px solid rgba(239, 68, 68, 0.4)'
+              badge.style.background = 'rgba(127, 29, 29, 0.25)'
+            }
+            if (icon) icon.textContent = '⚠️'
+            if (title) title.innerHTML = '<span style="color: #f87171; font-weight: 800;">Fora da área de entrega</span>'
+            if (sub) sub.textContent = 'Arraste o pin para uma área atendida'
+            if (feeDisplay) {
+              feeDisplay.style.color = '#f87171'
+              feeDisplay.textContent = 'Não atendido'
+            }
+          }
+        } catch (err) {
+          if (title) title.innerHTML = '<span style="color: #fbbf24; font-weight: 800;">Erro ao verificar</span>'
+        } finally {
+          updateQuickCheckoutTotalDisplay()
+          updateQuickChangeCalculation()
+        }
+      }, 200)
+    }
+
+    async function geocodeWgAddressAction() {
+      const addrInput = document.getElementById('inputWgAddress')
+      const numInput = document.getElementById('inputWgNumber')
+      const loading = document.getElementById('wgMapLoading')
+      const sub = document.getElementById('wgZoneSub')
+
+      const addr = (addrInput?.value || '').trim()
+      const num = (numInput?.value || '').trim()
+
+      if (!addr) {
+        showToast('Informe a rua / logradouro')
+        addrInput?.focus()
+        return
+      }
+
+      if (loading) loading.style.display = 'flex'
+      try {
+        const fullQuery = [addr, num].filter(Boolean).join(', ')
+        let res = await fetch(`/api/public/geocode?address=${encodeURIComponent(fullQuery)}`).then(r => r.json()).catch(() => ({}))
+        if ((!res || !res.lat) && num) {
+          res = await fetch(`/api/public/geocode?address=${encodeURIComponent(addr)}`).then(r => r.json()).catch(() => ({}))
+        }
+
+        if (res && res.lat && res.lng) {
+          await initWgDeliveryMap()
+          setWgPinLocation(res.lat, res.lng, true)
+        } else {
+          if (sub) sub.textContent = 'Endereço não localizado pelo GPS. Arraste o pin manualmente.'
+        }
+      } catch (err) {
+        if (sub) sub.textContent = 'Erro ao buscar coordenadas. Arraste o pin.'
+      } finally {
+        if (loading) loading.style.display = 'none'
+      }
+    }
+
+    function updateQuickCheckoutTotalDisplay() {
+      const subtotal = quickCart.reduce((s, it) => s + it.totalPrice, 0)
+      const deliveryFee = wgQuickType === 'delivery' ? wgQuickDeliveryFee : 0
+      const grandTotal = subtotal + deliveryFee
+      const display = document.getElementById('modalQuickTotalDisplay')
+      if (wgQuickType === 'delivery') {
+        display.textContent = `Subtotal: ${formatBrl(subtotal)} | Entrega: ${formatBrl(deliveryFee)} | Total: ${formatBrl(grandTotal)}`
+      } else {
+        display.textContent = `Total: ${formatBrl(grandTotal)}`
+      }
+    }
+
     function updateQuickChangeCalculation() {
-      const grandTotal = quickCart.reduce((s, it) => s + it.totalPrice, 0)
+      const subtotal = quickCart.reduce((s, it) => s + it.totalPrice, 0)
+      const deliveryFee = wgQuickType === 'delivery' ? wgQuickDeliveryFee : 0
+      const grandTotal = subtotal + deliveryFee
       const changeVal = parseFloat(document.getElementById('inputQuickChangeFor').value || '0')
       const box = document.getElementById('quickChangeReturnBox')
       const returnVal = document.getElementById('quickChangeReturnVal')
@@ -1287,16 +1757,165 @@
       }
     }
 
+    function formatWgOrderWhatsapp(order, storeName = 'Delícias da Quiteira') {
+      const lines = []
+      const orderNum = order.orderNumber ? `#${order.orderNumber}` : order.displayId || `#${String(order.id).slice(-6)}`
+      const orderTypeLabel = order.type === 'delivery' ? '🛵 DELIVERY' : order.type === 'local' ? '🍽️ CONSUMO LOCAL' : '⚡ RETIRADA / BALCÃO'
+      const dateStr = order.createdAt ? new Date(order.createdAt).toLocaleString('pt-BR', { timeZone: 'America/Fortaleza', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : new Date().toLocaleString('pt-BR')
+
+      lines.push(`🏪 *${storeName.toUpperCase()}*`)
+      lines.push(`🧾 *PEDIDO ${orderNum}* - ${orderTypeLabel}`)
+      lines.push(`📅 Data: ${dateStr}`)
+      lines.push('')
+      lines.push(`👤 *Cliente:* ${order.customerName || 'Cliente'}`)
+      if (order.customerPhone) {
+        lines.push(`📱 *Telefone/WhatsApp:* ${order.customerPhone}`)
+      }
+
+      if (order.type === 'delivery') {
+        lines.push('')
+        lines.push(`📍 *ENDEREÇO DE ENTREGA:*`)
+        const addr = `${order.customerAddress || ''}${order.addressNumber ? ', ' + order.addressNumber : ''}`
+        lines.push(addr || 'Endereço a confirmar')
+        if (order.reference) {
+          lines.push(`Ref./Bairro: ${order.reference}`)
+        }
+      }
+
+      lines.push('')
+      lines.push(`📋 *ITENS DO PEDIDO:*`)
+      lines.push('────────────────────────')
+
+      const items = order.items || []
+      items.forEach((item, idx) => {
+        const qty = item.quantity || 1
+        const pName = item.product?.name || item.name || 'Produto'
+        const total = Number(item.totalPrice || item.price || 0)
+        lines.push(`${idx + 1}. *${qty}x ${pName}* - R$ ${total.toFixed(2).replace('.', ',')}`)
+
+        if (item.flavors && item.flavors.length > 0) {
+          const fList = Array.isArray(item.flavors) ? item.flavors.join(', ') : item.flavors
+          lines.push(`   🍕 Sabores: ${fList}`)
+        }
+
+        if (item.extras && item.extras.length > 0) {
+          item.extras.forEach((ex) => {
+            const eName = ex.name || ex.nameSnapshot || 'Adicional'
+            const ePrice = Number(ex.price || ex.priceSnapshot || 0)
+            const eQty = ex.quantity || 1
+            lines.push(`   ➕ ${eQty}x ${eName} (+R$ ${(ePrice * eQty).toFixed(2).replace('.', ',')})`)
+          })
+        }
+
+        if (item.complements && item.complements.length > 0) {
+          const cList = item.complements.map((c) => (typeof c === 'string' ? c : c.name || '')).filter(Boolean).join(', ')
+          if (cList) lines.push(`   🧩 ${cList}`)
+        }
+
+        if (item.observations) {
+          lines.push(`   📝 Obs: ${item.observations}`)
+        }
+      })
+
+      lines.push('────────────────────────')
+      const subtotal = Number(order.subtotal || 0)
+      const deliveryFee = Number(order.deliveryFee || 0)
+      const grandTotal = Number(order.total || 0)
+
+      if (order.type === 'delivery') {
+        lines.push(`Subtotal: R$ ${subtotal.toFixed(2).replace('.', ',')}`)
+        lines.push(`Taxa de Entrega: R$ ${deliveryFee.toFixed(2).replace('.', ',')}`)
+      }
+      lines.push(`💰 *TOTAL: R$ ${grandTotal.toFixed(2).replace('.', ',')}*`)
+
+      const payMap = {
+        dinheiro: 'Dinheiro',
+        pix: 'PIX',
+        cartao_debito: 'Cartão de Débito',
+        cartao_credito: 'Cartão de Crédito',
+        credito: 'Cartão de Crédito',
+        debito: 'Cartão de Débito',
+      }
+      const payLabel = payMap[order.paymentMethod] || order.paymentMethod || 'A combinar'
+      lines.push(`💳 *Forma de Pagamento:* ${payLabel}`)
+
+      if (order.changeFor && Number(order.changeFor) > grandTotal) {
+        lines.push(`💵 Troco para: R$ ${Number(order.changeFor).toFixed(2).replace('.', ',')} (Troco: R$ ${(Number(order.changeFor) - grandTotal).toFixed(2).replace('.', ',')})`)
+      }
+
+      if (order.observations) {
+        lines.push(`📝 *Observações Gerais:* ${order.observations}`)
+      }
+
+      // Link de rastreamento / acompanhamento do pedido em tempo real
+      const orderTrackingId = order.id || order.localId
+      if (orderTrackingId) {
+        lines.push('────────────────────────')
+        lines.push('🛵 *Acompanhe seu pedido em tempo real:*')
+        lines.push(`https://deliciasdaquiteira.almeida.marketing/pedido/${orderTrackingId}`)
+      }
+
+      lines.push('')
+      lines.push(`Agradecemos a sua preferência! ❤️`)
+
+      return lines.join('\n')
+    }
+
     async function submitQuickOrder() {
       if (quickCart.length === 0) {
         showToast('Carrinho vazio')
         return
       }
 
-      const grandTotal = quickCart.reduce((s, it) => s + it.totalPrice, 0)
-      const customerName = (document.getElementById('inputQuickCustomerName').value || 'Balcão').trim()
+      const isDelivery = wgQuickType === 'delivery'
+      let customerName = ''
+      let customerPhone = null
+      let customerAddress = null
+      let addressNumber = null
+      let reference = null
+      let deliveryZoneId = null
+
+      if (isDelivery) {
+        customerPhone = (document.getElementById('inputWgPhone')?.value || '').trim()
+        customerName = (document.getElementById('inputWgDeliveryCustomerName')?.value || '').trim()
+        customerAddress = (document.getElementById('inputWgAddress')?.value || '').trim()
+        addressNumber = (document.getElementById('inputWgNumber')?.value || '').trim()
+        reference = (document.getElementById('inputWgReference')?.value || '').trim()
+        deliveryZoneId = wgQuickSelectedZone?.id || document.getElementById('inputWgDeliveryZoneId')?.value || null
+
+        if (!customerPhone) {
+          showToast('Informe o WhatsApp do cliente')
+          document.getElementById('inputWgPhone')?.focus()
+          return
+        }
+        if (!customerName) {
+          showToast('Informe o nome do cliente')
+          document.getElementById('inputWgDeliveryCustomerName')?.focus()
+          return
+        }
+        if (!customerAddress) {
+          showToast('Informe o endereço de entrega')
+          document.getElementById('inputWgAddress')?.focus()
+          return
+        }
+        if (!addressNumber) {
+          showToast('Informe o número da residência')
+          document.getElementById('inputWgNumber')?.focus()
+          return
+        }
+        if (!deliveryZoneId || !wgQuickSelectedZone) {
+          showToast('O ponto no mapa está fora da área de entrega. Arraste o pin para uma região atendida.')
+          return
+        }
+      } else {
+        customerName = (document.getElementById('inputQuickCustomerName').value || 'Balcão').trim()
+      }
+
       const obs = document.getElementById('inputQuickObs').value.trim()
       const changeVal = parseFloat(document.getElementById('inputQuickChangeFor').value || '0')
+      const subtotal = quickCart.reduce((s, it) => s + it.totalPrice, 0)
+      const deliveryFee = isDelivery ? wgQuickDeliveryFee : 0
+      const grandTotal = subtotal + deliveryFee
 
       const btn = document.getElementById('btnConfirmSubmitQuick')
       btn.disabled = true
@@ -1305,11 +1924,19 @@
       try {
         const payload = {
           customerName,
-          type: 'retirada',
+          customerPhone,
+          customerAddress,
+          addressNumber,
+          reference,
+          deliveryZoneId,
+          deliveryFee,
+          customerLat: isDelivery ? wgCustomerLat : null,
+          customerLng: isDelivery ? wgCustomerLng : null,
+          type: isDelivery ? 'delivery' : 'retirada',
           status: 'em_preparo',
           paymentMethod: quickPaymentMethod,
           changeFor: (quickPaymentMethod === 'dinheiro' && changeVal > grandTotal) ? changeVal : null,
-          observations: obs || 'Pedido Rápido (Balcão)',
+          observations: obs || (isDelivery ? 'Pedido Delivery Express (Garçom)' : 'Pedido Rápido (Balcão)'),
           autoPrint: true,
           items: quickCart.map(it => ({
             productId: it.productId,
@@ -1332,10 +1959,37 @@
         })
 
         if (res.ok) {
-          showToast('⚡ Pedido rápido finalizado com sucesso!')
+          const created = await res.json()
+          showToast('⚡ Pedido finalizado com sucesso!')
+          
+          // Formatar texto para o WhatsApp
+          const waText = formatWgOrderWhatsapp(created, 'Delícias da Quiteira')
+          const outputEl = document.getElementById('txtQuickWaOutput')
+          if (outputEl) outputEl.value = waText
+
+          const cleanPhone = String(customerPhone || '').replace(/\D/g, '')
+          const waLink = document.getElementById('btnOpenQuickWa')
+          if (waLink) {
+            waLink.href = cleanPhone ? `https://wa.me/55${cleanPhone}?text=${encodeURIComponent(waText)}` : `https://wa.me/?text=${encodeURIComponent(waText)}`
+          }
+
+          document.getElementById('quickCheckoutModal').classList.remove('open')
+          document.getElementById('quickWhatsappSuccessModal').classList.add('open')
+
+          // Resetar carrinho e formulário
           quickCart = []
           updateQuickCartUI()
-          document.getElementById('quickCheckoutModal').classList.remove('open')
+          document.getElementById('inputQuickCustomerName').value = ''
+          if (document.getElementById('inputWgPhone')) document.getElementById('inputWgPhone').value = ''
+          if (document.getElementById('inputWgDeliveryCustomerName')) document.getElementById('inputWgDeliveryCustomerName').value = ''
+          if (document.getElementById('inputWgAddress')) document.getElementById('inputWgAddress').value = ''
+          if (document.getElementById('inputWgNumber')) document.getElementById('inputWgNumber').value = ''
+          if (document.getElementById('inputWgReference')) document.getElementById('inputWgReference').value = ''
+          if (document.getElementById('inputWgDeliveryZoneId')) document.getElementById('inputWgDeliveryZoneId').value = ''
+          if (document.getElementById('wgSavedAddressesBox')) document.getElementById('wgSavedAddressesBox').style.display = 'none'
+          if (document.getElementById('wgPhoneLookupStatus')) document.getElementById('wgPhoneLookupStatus').style.display = 'none'
+          wgQuickSelectedZone = null
+          wgQuickDeliveryFee = 0
         } else {
           showToast('Erro ao processar pedido rápido')
         }
@@ -1453,6 +2107,130 @@
         document.getElementById('quickCheckoutModal').classList.remove('open')
       }
       document.getElementById('inputQuickChangeFor').addEventListener('input', updateQuickChangeCalculation)
+
+      // Alternar Balcão vs Delivery
+      document.getElementById('btnWgTypeBalcao').onclick = () => setWgQuickType('retirada')
+      document.getElementById('btnWgTypeDelivery').onclick = () => setWgQuickType('delivery')
+
+      // Geocodificação de endereço no mapa
+      const btnWgGeocode = document.getElementById('btnWgGeocodeAddress')
+      if (btnWgGeocode) btnWgGeocode.onclick = geocodeWgAddressAction
+
+      const inpWgAddr = document.getElementById('inputWgAddress')
+      const inpWgNum = document.getElementById('inputWgNumber')
+      if (inpWgAddr) {
+        inpWgAddr.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault()
+            geocodeWgAddressAction()
+          }
+        })
+      }
+      if (inpWgNum) {
+        inpWgNum.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault()
+            geocodeWgAddressAction()
+          }
+        })
+      }
+
+      // Auto-busca de cliente por telefone
+      const wgPhoneInp = document.getElementById('inputWgPhone')
+      let wgLookupTimeout = null
+      wgPhoneInp?.addEventListener('input', () => {
+        let v = wgPhoneInp.value.replace(/\D/g, '')
+        if (v.length > 11) v = v.slice(0, 11)
+        if (v.length > 6) {
+          wgPhoneInp.value = `(${v.slice(0, 2)}) ${v.slice(2, 7)}-${v.slice(7)}`
+        } else if (v.length > 2) {
+          wgPhoneInp.value = `(${v.slice(0, 2)}) ${v.slice(2)}`
+        } else if (v.length > 0) {
+          wgPhoneInp.value = `(${v}`
+        }
+
+        clearTimeout(wgLookupTimeout)
+        const statusSpan = document.getElementById('wgPhoneLookupStatus')
+        const savedBox = document.getElementById('wgSavedAddressesBox')
+        const savedList = document.getElementById('wgSavedAddressesList')
+        const nameInp = document.getElementById('inputWgDeliveryCustomerName')
+        const addrInp = document.getElementById('inputWgAddress')
+        const numInp = document.getElementById('inputWgNumber')
+        const refInp = document.getElementById('inputWgReference')
+
+        if (v.length >= 10) {
+          if (statusSpan) {
+            statusSpan.style.display = 'block'
+            statusSpan.textContent = 'Buscando...'
+          }
+          wgLookupTimeout = setTimeout(async () => {
+            try {
+              const res = await fetch(`/api/public/customer-lookup?phone=${encodeURIComponent(v)}`)
+              if (res.ok) {
+                const data = await res.json()
+                if (data.found) {
+                  if (statusSpan) statusSpan.textContent = `✅ ${data.customerName || 'Identificado'}`
+                  if (data.customerName && nameInp && !nameInp.value) {
+                    nameInp.value = data.customerName
+                  }
+                  if (data.recentAddresses && data.recentAddresses.length > 0 && savedBox && savedList) {
+                    savedList.innerHTML = ''
+                    data.recentAddresses.forEach(addr => {
+                      const chip = document.createElement('button')
+                      chip.type = 'button'
+                      chip.style.cssText = 'padding: 4px 8px; background: #1e293b; border: 1px solid #334155; border-radius: 6px; font-size: 11px; color: #fff; cursor: pointer; text-align: left;'
+                      chip.textContent = `📍 ${addr.address}${addr.number ? ', ' + addr.number : ''}`
+                      chip.onclick = async () => {
+                        if (addrInp) addrInp.value = addr.address || ''
+                        if (numInp) numInp.value = addr.number || ''
+                        if (refInp) refInp.value = addr.reference || ''
+                        if (addr.lat && addr.lng) {
+                          await initWgDeliveryMap()
+                          setWgPinLocation(addr.lat, addr.lng, true)
+                        } else {
+                          geocodeWgAddressAction()
+                        }
+                      }
+                      savedList.appendChild(chip)
+                    })
+                    savedBox.style.display = 'flex'
+                  }
+                } else {
+                  if (statusSpan) statusSpan.style.display = 'none'
+                  if (savedBox) savedBox.style.display = 'none'
+                }
+              }
+            } catch (err) {
+              if (statusSpan) statusSpan.style.display = 'none'
+            }
+          }, 500)
+        } else {
+          if (statusSpan) statusSpan.style.display = 'none'
+          if (savedBox) savedBox.style.display = 'none'
+        }
+      })
+
+      // Modal WhatsApp
+      document.getElementById('btnCloseQuickWaModal').onclick = () => {
+        document.getElementById('quickWhatsappSuccessModal').classList.remove('open')
+      }
+      document.getElementById('btnDismissQuickWa').onclick = () => {
+        document.getElementById('quickWhatsappSuccessModal').classList.remove('open')
+      }
+      document.getElementById('btnCopyQuickWa').onclick = async () => {
+        const text = document.getElementById('txtQuickWaOutput').value
+        if (!text) return
+        try {
+          await navigator.clipboard.writeText(text)
+          const toast = document.getElementById('quickWaCopyToast')
+          if (toast) {
+            toast.style.display = 'block'
+            setTimeout(() => { toast.style.display = 'none' }, 3000)
+          }
+        } catch (e) {
+          alert('Copie o texto manualmente.')
+        }
+      }
 
       // Botões de forma de pagamento no Balcão
       document.querySelectorAll('#quickCheckoutModal .pay-btn').forEach(btn => {

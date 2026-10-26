@@ -313,12 +313,12 @@ function OrderCard({ order, onCancel, onOpenWhatsapp, onUpdateStatus, onEdit, on
         <div className="flex items-center gap-1 flex-wrap justify-end">
           {order.type !== 'local' && (
             <span className={`badge text-xs ${
-              order.paymentMethod === 'pix' ? (order.pixConfirmed ? 'bg-green-100 dark:bg-green-900/30 text-green-800 dark:text-green-400' : 'bg-yellow-100 dark:bg-yellow-900/30 text-yellow-800 dark:text-yellow-400 animate-pulse') :
+              order.paymentMethod === 'pix' ? ((order.pixConfirmed || order.status === 'entregue' || order.status === 'pronto_retirada') ? 'bg-green-100 dark:bg-green-900/30 text-green-800 dark:text-green-400' : 'bg-yellow-100 dark:bg-yellow-900/30 text-yellow-800 dark:text-yellow-400 animate-pulse') :
               order.paymentMethod === 'dinheiro' ? 'bg-amber-100 dark:bg-amber-900/30 text-amber-800 dark:text-amber-400' :
               'bg-blue-100 dark:bg-blue-900/30 text-blue-800 dark:text-blue-400'
             }`}>
-              {order.paymentMethod === 'pix' && !order.pixConfirmed && 'PIX ⏳'}
-              {order.paymentMethod === 'pix' && order.pixConfirmed && 'PIX'}
+              {order.paymentMethod === 'pix' && !order.pixConfirmed && !['entregue', 'pronto_retirada'].includes(order.status) && 'PIX ⏳'}
+              {order.paymentMethod === 'pix' && (order.pixConfirmed || ['entregue', 'pronto_retirada'].includes(order.status)) && 'PIX'}
               {order.paymentMethod === 'dinheiro' && '💵 Dinheiro'}
               {order.paymentMethod === 'cartao_credito' && '💳 Crédito'}
               {order.paymentMethod === 'cartao_debito' && '💳 Débito'}
@@ -893,14 +893,18 @@ export default function OrdersKanbanPage() {
             fls = typeof it.flavors === 'string' ? JSON.parse(it.flavors) : it.flavors
           } catch {}
         }
-        const unitP = Number(it.totalPrice ? it.totalPrice / (it.quantity || 1) : 0)
+        const extrasSum = (it.extras || []).reduce(
+          (sum: number, e: any) => sum + (Number(e.price) || 0) * (Number(e.quantity) || 1),
+          0
+        )
+        const unitP = (it as any).unitPrice != null ? Number((it as any).unitPrice) : Math.max(0, (Number(it.totalPrice || 0) / (it.quantity || 1)) - extrasSum)
         return {
           id: it.id || `it-${Date.now()}-${Math.random()}`,
           productId: (it as any).productId || (it.product as any)?.id,
           name: it.product?.name || 'Produto',
           quantity: it.quantity || 1,
           unitPrice: unitP,
-          totalPrice: Number(it.totalPrice || unitP * (it.quantity || 1)),
+          totalPrice: Number(it.totalPrice || (unitP + extrasSum) * (it.quantity || 1)),
           flavors: Array.isArray(fls) ? fls : [],
           extras: (it.extras || []).map((e) => ({
             extraId: (e as any).extraId || (e.extra as any)?.id,

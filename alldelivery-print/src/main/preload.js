@@ -26,6 +26,12 @@ contextBridge.exposeInMainWorld('api', {
   settleQuickOrder: (orderId, payload) => ipcRenderer.invoke('settle-quick-order', orderId, payload),
   getHistoricalOrders: (filters) => ipcRenderer.invoke('get-historical-orders', filters),
   printOrderDirect: (order, printerName, paperWidth) => ipcRenderer.invoke('print-order-direct', order, printerName, paperWidth),
+  getDeliveryZones: () => ipcRenderer.invoke('get-delivery-zones'),
+  getCityCoords: () => ipcRenderer.invoke('get-city-coords'),
+  geocodeAddress: (address) => ipcRenderer.invoke('geocode-address', address),
+  checkDeliveryZoneCoords: (lat, lng) => ipcRenderer.invoke('check-delivery-zone-coords', lat, lng),
+  customerLookup: (phone) => ipcRenderer.invoke('customer-lookup', phone),
+  openExternalUrl: (url) => ipcRenderer.invoke('open-external-url', url),
 
   // Gestão de Comandas / Mesas
   getComandas: () => ipcRenderer.invoke('get-comandas'),

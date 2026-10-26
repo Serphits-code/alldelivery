@@ -50,11 +50,16 @@ interface StalledDeliveryAlert {
 
 export default function DailySummaryPage() {
   const [date, setDate] = useState(() => getLocalDateString())
+  const [viewMode, setViewMode] = useState<'date' | 'shift'>('date')
   const [orders, setOrders] = useState<OrderSummary[]>([])
   const [totalDay, setTotalDay] = useState(0)
   const [totalDeliveryFees, setTotalDeliveryFees] = useState(0)
   const [totalDeliveries, setTotalDeliveries] = useState(0)
-  const [paymentBreakdown, setPaymentBreakdown] = useState<Record<string, { count: number; total: number }>>({})
+  const [unfinalizedCount, setUnfinalizedCount] = useState(0)
+  const [unfinalizedTotal, setUnfinalizedTotal] = useState(0)
+  const [finalizedTotal, setFinalizedTotal] = useState(0)
+  const [cashierLastClosedAt, setCashierLastClosedAt] = useState<string | null>(null)
+  const [finalizedPaymentBreakdown, setFinalizedPaymentBreakdown] = useState<Record<string, { count: number; total: number }>>({})
   const [channelBreakdown, setChannelBreakdown] = useState<Record<string, { count: number; total: number }>>({})
   const [selectedChannel, setSelectedChannel] = useState<'all' | 'delivery' | 'comanda' | 'rapido'>('all')
   const [stalledAlert, setStalledAlert] = useState<StalledDeliveryAlert | null>(null)
@@ -65,19 +70,24 @@ export default function DailySummaryPage() {
   const fetchSummary = useCallback(async () => {
     setLoading(true)
     try {
-      const res = await fetch(`/api/admin/summary?date=${date}`)
+      const url = viewMode === 'shift' ? '/api/admin/summary?shift=current' : `/api/admin/summary?date=${date}`
+      const res = await fetch(url)
       if (res.ok) {
         const data = await res.json()
         setOrders(data.orders || [])
         setTotalDay(data.total || 0)
         setTotalDeliveryFees(data.totalDeliveryFees || 0)
         setTotalDeliveries(data.totalDeliveries || 0)
-        setPaymentBreakdown(data.paymentBreakdown || {})
+        setFinalizedPaymentBreakdown(data.finalizedPaymentBreakdown || {})
+        setFinalizedTotal(data.finalizedTotal || 0)
         setChannelBreakdown(data.channelBreakdown || {})
         setStalledAlert(data.stalledDeliveryAlert || null)
+        setUnfinalizedCount(data.unfinalizedCount || 0)
+        setUnfinalizedTotal(data.unfinalizedTotal || 0)
+        setCashierLastClosedAt(data.cashierLastClosedAt || null)
       }
     } catch {} finally { setLoading(false) }
-  }, [date])
+  }, [date, viewMode])
 
   useEffect(() => {
     fetchSummary()
@@ -239,15 +249,67 @@ export default function DailySummaryPage() {
       )}
 
       <div className="card mb-6">
-        <div className="flex gap-4 items-end">
-          <div>
-            <label className="label">Data</label>
-            <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="input w-auto" />
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setViewMode('date')}
+              className={`px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${
+                viewMode === 'date'
+                  ? 'bg-primary-600 text-white shadow-md'
+                  : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300'
+              }`}
+            >
+              <Calendar className="w-4 h-4" /> Por Data
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('shift')}
+              className={`px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${
+                viewMode === 'shift'
+                  ? 'bg-amber-600 text-white shadow-md'
+                  : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300'
+              }`}
+            >
+              <span>🔒</span> Turno Atual do Caixa
+            </button>
           </div>
-          <button onClick={fetchSummary} className="btn-primary" disabled={loading}>
-            <Calendar className="w-4 h-4 mr-2" /> {loading ? 'Carregando...' : 'Consultar'}
-          </button>
+
+          {viewMode === 'date' ? (
+            <div className="flex gap-3 items-end">
+              <div>
+                <label className="label">Data de Consulta</label>
+                <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="input w-auto" />
+              </div>
+              <button onClick={fetchSummary} className="btn-primary" disabled={loading}>
+                <Calendar className="w-4 h-4 mr-2" /> {loading ? 'Carregando...' : 'Consultar'}
+              </button>
+            </div>
+          ) : (
+            <div className="flex items-center gap-3">
+              <div className="text-right">
+                <p className="text-xs text-gray-500 dark:text-gray-400">Turno em aberto desde:</p>
+                <p className="text-xs font-bold text-gray-900 dark:text-white">
+                  {cashierLastClosedAt ? formatDate(cashierLastClosedAt) : 'Início das operações'}
+                </p>
+              </div>
+              <button onClick={fetchSummary} className="btn-primary" disabled={loading}>
+                {loading ? 'Atualizando...' : 'Atualizar Turno'}
+              </button>
+            </div>
+          )}
         </div>
+
+        {unfinalizedCount > 0 && (
+          <div className="mt-4 p-3 rounded-xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900/60 text-xs text-blue-900 dark:text-blue-200 flex items-center justify-between">
+            <span>
+              ℹ️ <strong>{unfinalizedCount} pedido(s) em andamento ({formatCurrency(unfinalizedTotal)})</strong> ainda não foram marcados como Entregues no Kanban.
+            </span>
+            <span className="text-[11px] text-blue-700 dark:text-blue-400 font-medium">
+              Vendas concluídas: {formatCurrency(totalDay - unfinalizedTotal)}
+            </span>
+          </div>
+        )}
       </div>
 
       {orders.length > 0 && (
@@ -273,16 +335,19 @@ export default function DailySummaryPage() {
           </div>
 
           {/* Discriminação por Formas de Pagamento e Taxas */}
+          <p className="text-[11px] text-gray-500 dark:text-gray-400 mb-2 -mt-2">
+            Considera apenas pedidos finalizados (Entregues/Prontos para Retirada) — reflete o dinheiro efetivamente recebido.
+          </p>
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mb-6">
             <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-3.5 text-center">
               <div className="flex items-center justify-center gap-1.5 text-xs font-bold text-amber-500 uppercase tracking-wider mb-1">
                 <span>💵</span> Dinheiro
               </div>
               <p className="text-lg font-black text-amber-400 font-mono">
-                {formatCurrency(paymentBreakdown['dinheiro']?.total || 0)}
+                {formatCurrency(finalizedPaymentBreakdown['dinheiro']?.total || 0)}
               </p>
               <span className="text-[11px] text-gray-400 font-medium">
-                {paymentBreakdown['dinheiro']?.count || 0} pedido{paymentBreakdown['dinheiro']?.count !== 1 ? 's' : ''}
+                {finalizedPaymentBreakdown['dinheiro']?.count || 0} pedido{finalizedPaymentBreakdown['dinheiro']?.count !== 1 ? 's' : ''}
               </span>
             </div>
 
@@ -291,10 +356,10 @@ export default function DailySummaryPage() {
                 <span>📱</span> PIX
               </div>
               <p className="text-lg font-black text-emerald-400 font-mono">
-                {formatCurrency(paymentBreakdown['pix']?.total || 0)}
+                {formatCurrency(finalizedPaymentBreakdown['pix']?.total || 0)}
               </p>
               <span className="text-[11px] text-gray-400 font-medium">
-                {paymentBreakdown['pix']?.count || 0} pedido{paymentBreakdown['pix']?.count !== 1 ? 's' : ''}
+                {finalizedPaymentBreakdown['pix']?.count || 0} pedido{finalizedPaymentBreakdown['pix']?.count !== 1 ? 's' : ''}
               </span>
             </div>
 
@@ -303,10 +368,10 @@ export default function DailySummaryPage() {
                 <span>💳</span> Débito
               </div>
               <p className="text-lg font-black text-blue-400 font-mono">
-                {formatCurrency(paymentBreakdown['cartao_debito']?.total || 0)}
+                {formatCurrency(finalizedPaymentBreakdown['cartao_debito']?.total || 0)}
               </p>
               <span className="text-[11px] text-gray-400 font-medium">
-                {paymentBreakdown['cartao_debito']?.count || 0} pedido{paymentBreakdown['cartao_debito']?.count !== 1 ? 's' : ''}
+                {finalizedPaymentBreakdown['cartao_debito']?.count || 0} pedido{finalizedPaymentBreakdown['cartao_debito']?.count !== 1 ? 's' : ''}
               </span>
             </div>
 
@@ -315,10 +380,10 @@ export default function DailySummaryPage() {
                 <span>💳</span> Crédito
               </div>
               <p className="text-lg font-black text-indigo-400 font-mono">
-                {formatCurrency(paymentBreakdown['cartao_credito']?.total || 0)}
+                {formatCurrency(finalizedPaymentBreakdown['cartao_credito']?.total || 0)}
               </p>
               <span className="text-[11px] text-gray-400 font-medium">
-                {paymentBreakdown['cartao_credito']?.count || 0} pedido{paymentBreakdown['cartao_credito']?.count !== 1 ? 's' : ''}
+                {finalizedPaymentBreakdown['cartao_credito']?.count || 0} pedido{finalizedPaymentBreakdown['cartao_credito']?.count !== 1 ? 's' : ''}
               </span>
             </div>
 
@@ -334,6 +399,43 @@ export default function DailySummaryPage() {
               </span>
             </div>
           </div>
+
+          {/* Card de Conciliação Financeira (somente pedidos finalizados) */}
+          {(() => {
+            const sumPayments = Object.values(finalizedPaymentBreakdown).reduce((s, p) => s + (p.total || 0), 0)
+            const diff = Math.round((finalizedTotal - sumPayments) * 100) / 100
+            const isPerfect = Math.abs(diff) < 0.01
+
+            return (
+              <div
+                className={`mb-6 p-4 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs ${
+                  isPerfect
+                    ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-950 dark:text-emerald-200'
+                    : 'bg-red-500/10 border-red-500/30 text-red-950 dark:text-red-200'
+                }`}
+              >
+                <div className="flex items-center gap-2.5">
+                  <div className={`p-1.5 rounded-lg ${isPerfect ? 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-400' : 'bg-red-500/20 text-red-600 dark:text-red-400'}`}>
+                    <CheckCircle2 className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <span className="font-extrabold uppercase tracking-wide">
+                      {isPerfect ? 'Conciliação de Pedidos Finalizados 100% Batida' : 'Atenção: Diferença Detectada nos Finalizados'}
+                    </span>
+                    <p className="text-[11px] opacity-80 mt-0.5">
+                      Recebido (Finalizados): <strong>{formatCurrency(finalizedTotal)}</strong> • Soma das Formas de Pagamento: <strong>{formatCurrency(sumPayments)}</strong>
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 self-end sm:self-center font-mono font-bold">
+                  <span>Diferença:</span>
+                  <span className={`px-2 py-0.5 rounded-md text-[11px] ${isPerfect ? 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-400' : 'bg-red-500/20 text-red-600 dark:text-red-400'}`}>
+                    {formatCurrency(diff)}
+                  </span>
+                </div>
+              </div>
+            )
+          })()}
 
           {/* Filtro por Canal de Venda */}
           <div className="flex items-center gap-2 overflow-x-auto pb-2 mb-4">

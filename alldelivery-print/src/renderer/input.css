@@ -254,3 +254,21 @@ input:checked + .slider {
 input:checked + .slider:before {
   transform: translateX(16px);
 }
+
+/* Leaflet map customizations */
+.leaflet-container {
+  font-family: inherit !important;
+  background-color: #0f172a !important;
+}
+.quick-zone-tooltip {
+  background-color: rgba(15, 23, 42, 0.95) !important;
+  color: #f8fafc !important;
+  border: 1px solid #334155 !important;
+  border-radius: 8px !important;
+  padding: 4px 8px !important;
+  font-size: 11px !important;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4) !important;
+}
+.quick-zone-tooltip::before {
+  border-top-color: #334155 !important;
+}

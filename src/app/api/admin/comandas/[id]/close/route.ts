@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
 import { PaymentMethod } from '@prisma/client'
 import { printSSEBus } from '@/lib/print-events'
+import { roundMoney } from '@/lib/utils'
 
 // Close comanda with full checkout (paymentMethod, changeFor)
 export async function POST(
@@ -48,106 +49,150 @@ export async function POST(
   }
 
   const activeOrders = comanda.orders
-  const total = activeOrders.reduce((s, o) => s + o.total, 0)
+  const total = roundMoney(activeOrders.reduce((s, o) => s + roundMoney(o.total), 0))
   const now = new Date()
 
   const validMethods: PaymentMethod[] = ['dinheiro', 'pix', 'cartao_debito', 'cartao_credito']
   const parsedPayments = payments
-    ? payments.map((p: any) => ({
-        method: validMethods.includes(p.method as PaymentMethod) ? (p.method as PaymentMethod) : 'dinheiro',
-        amount: Number(p.amount) || 0,
-        changeFor: p.changeFor ? Number(p.changeFor) : null,
-      }))
+    ? payments.map((p: any) => {
+        const rawAmt = typeof p.amount === 'string' ? parseFloat(p.amount.replace(',', '.')) : Number(p.amount)
+        return {
+          method: validMethods.includes(p.method as PaymentMethod) ? (p.method as PaymentMethod) : 'dinheiro',
+          amount: roundMoney(rawAmt || 0),
+          changeFor: p.changeFor ? Number(p.changeFor) : null,
+        }
+      })
     : null
 
-  // Finalizar todos os pedidos ativos da comanda com a forma de pagamento selecionada ou fracionada
+  let updatedComanda: any = null
+
+  // Finalizar todos os pedidos ativos da comanda mantendo itens, subtotais e totais intactos
   if (activeOrders.length > 0) {
-    if (parsedPayments && parsedPayments.length > 1) {
-      for (let i = 0; i < parsedPayments.length; i++) {
-        const p = parsedPayments[i]
-        if (i < activeOrders.length) {
-          await prisma.order.update({
-            where: { id: activeOrders[i].id },
-            data: {
-              status: 'entregue',
-              paymentMethod: p.method,
-              subtotal: p.amount,
-              total: p.amount,
-              changeFor: p.method === 'dinheiro' && p.changeFor ? p.changeFor : null,
-              deliveredAt: now,
-              comandaId: null,
-            },
-          })
-        } else {
-          await prisma.order.create({
-            data: {
-              customerName: comanda.responsibleName
-                ? `Mesa #${comanda.number} (${comanda.responsibleName})`
-                : `Mesa #${comanda.number}`,
-              customerPhone: activeOrders[0]?.customerPhone || '',
-              type: 'local',
-              status: 'entregue',
-              paymentMethod: p.method,
-              changeFor: p.method === 'dinheiro' && p.changeFor ? p.changeFor : null,
-              subtotal: p.amount,
-              deliveryFee: 0,
-              total: p.amount,
-              deliveredAt: now,
-              observations: `Pagamento parcial Mesa #${comanda.number}`,
-            },
-          })
-        }
+    if (parsedPayments && parsedPayments.length > 0) {
+      const totalPaid = roundMoney(parsedPayments.reduce((s: number, p: { amount: number }) => s + p.amount, 0))
+      const diff = roundMoney(total - totalPaid)
+
+      if (Math.abs(diff) > 0.05) {
+        return NextResponse.json(
+          { error: `O total pago (R$ ${totalPaid.toFixed(2)}) não confere com o total da mesa (R$ ${total.toFixed(2)})` },
+          { status: 400 }
+        )
       }
 
-      if (activeOrders.length > parsedPayments.length) {
-        for (let j = parsedPayments.length; j < activeOrders.length; j++) {
-          await prisma.order.update({
-            where: { id: activeOrders[j].id },
+      // Reconciliar micro diferença de centavo se houver
+      if (diff !== 0 && parsedPayments.length > 0) {
+        parsedPayments[parsedPayments.length - 1].amount = roundMoney(
+          parsedPayments[parsedPayments.length - 1].amount + diff
+        )
+      }
+
+      const pool = parsedPayments.map((p) => ({ ...p, remaining: p.amount }))
+      let poolIdx = 0
+
+      await prisma.$transaction(async (tx) => {
+        for (const o of activeOrders) {
+          let orderNeed = roundMoney(o.total)
+          const orderSlices: Array<{ method: PaymentMethod; amount: number; changeFor: number | null }> = []
+
+          while (orderNeed > 0.001 && poolIdx < pool.length) {
+            const curPayment = pool[poolIdx]
+            if (curPayment.remaining <= 0.001) {
+              poolIdx++
+              continue
+            }
+
+            const take = roundMoney(Math.min(orderNeed, curPayment.remaining))
+            orderSlices.push({
+              method: curPayment.method,
+              amount: take,
+              changeFor: curPayment.changeFor,
+            })
+
+            curPayment.remaining = roundMoney(curPayment.remaining - take)
+            orderNeed = roundMoney(orderNeed - take)
+
+            if (curPayment.remaining <= 0.001) {
+              poolIdx++
+            }
+          }
+
+          const primaryMethod = orderSlices[0]?.method || 'dinheiro'
+          const primaryChangeFor = primaryMethod === 'dinheiro' ? (orderSlices[0]?.changeFor || null) : null
+          let paymentSummary = ''
+
+          if (orderSlices.length > 1) {
+            paymentSummary = ' | Baixa Múltipla: ' + orderSlices.map((s) => {
+              const m = s.method === 'pix' ? 'PIX' : s.method === 'dinheiro' ? 'Dinheiro' : s.method === 'cartao_credito' ? 'Crédito' : 'Débito'
+              return `R$ ${s.amount.toFixed(2)} [${m}]`
+            }).join(' + ')
+          }
+
+          const cleanObs = (o.observations || '').replace(/\s*\|\s*Baixa Múltipla:.*$/i, '').trim()
+          const updatedObs = paymentSummary ? (cleanObs ? `${cleanObs}${paymentSummary}` : paymentSummary.replace(/^\s*\|\s*/, '')) : cleanObs
+
+          await tx.order.update({
+            where: { id: o.id },
             data: {
               status: 'entregue',
-              subtotal: 0,
-              total: 0,
+              paymentMethod: primaryMethod,
+              changeFor: primaryChangeFor,
               deliveredAt: now,
+              pixConfirmed: true,
               comandaId: null,
+              observations: updatedObs,
             },
           })
         }
-      }
+
+        updatedComanda = await tx.comanda.update({
+          where: { id },
+          data: {
+            status: 'livre',
+            responsibleName: null,
+          },
+        })
+      })
     } else {
-      const finalPaymentMethod: PaymentMethod = parsedPayments && parsedPayments.length === 1
-        ? parsedPayments[0].method
-        : validMethods.includes(paymentMethod as PaymentMethod)
-          ? (paymentMethod as PaymentMethod)
-          : 'dinheiro'
+      const finalPaymentMethod: PaymentMethod = validMethods.includes(paymentMethod as PaymentMethod)
+        ? (paymentMethod as PaymentMethod)
+        : 'dinheiro'
 
-      const finalChangeFor = parsedPayments && parsedPayments.length === 1
-        ? parsedPayments[0].changeFor
-        : finalPaymentMethod === 'dinheiro' && changeFor ? changeFor : null
+      const finalChangeFor = finalPaymentMethod === 'dinheiro' && changeFor ? Number(changeFor) : null
 
-      await prisma.order.updateMany({
-        where: {
-          comandaId: id,
-          status: { notIn: ['cancelado'] },
-        },
-        data: {
-          status: 'entregue',
-          paymentMethod: finalPaymentMethod,
-          changeFor: finalChangeFor,
-          deliveredAt: now,
-          comandaId: null,
-        },
+      await prisma.$transaction(async (tx) => {
+        await tx.order.updateMany({
+          where: {
+            comandaId: id,
+            status: { notIn: ['cancelado'] },
+          },
+          data: {
+            status: 'entregue',
+            paymentMethod: finalPaymentMethod,
+            changeFor: finalChangeFor,
+            deliveredAt: now,
+            pixConfirmed: true,
+            comandaId: null,
+          },
+        })
+
+        updatedComanda = await tx.comanda.update({
+          where: { id },
+          data: {
+            status: 'livre',
+            responsibleName: null,
+          },
+        })
       })
     }
+  } else {
+    updatedComanda = await prisma.comanda.update({
+      where: { id },
+      data: {
+        status: 'livre',
+        responsibleName: null,
+      },
+    })
   }
-
-  // Liberar a comanda
-  const updatedComanda = await prisma.comanda.update({
-    where: { id },
-    data: {
-      status: 'livre',
-      responsibleName: null,
-    },
-  })
 
   // Disparar evento para o AllDelivery Print e demais terminais
   printSSEBus.publish({

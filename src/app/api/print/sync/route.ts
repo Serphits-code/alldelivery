@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
-import { prepareOrderItems } from '@/lib/order-items'
+import { buildOrderItemsFromSnapshot } from '@/lib/order-items'
 import { printSSEBus } from '@/lib/print-events'
+import { roundMoney } from '@/lib/utils'
 
 export const dynamic = 'force-dynamic'
 
@@ -68,14 +69,28 @@ export async function POST(req: NextRequest) {
         }
       }
 
-      const prepared = await prepareOrderItems(orderData.items)
-      if ('error' in prepared) {
-        return NextResponse.json({ error: prepared.error }, { status: 400 })
+      // Confia no preço já gravado/impresso localmente (não recalcula pelo catálogo atual),
+      // garantindo que o total do pedido sempre bata com a soma dos itens.
+      const { subtotal, orderItems } = await buildOrderItemsFromSnapshot(orderData.items)
+      if (orderItems.length === 0) {
+        console.warn('[Sync] Ignorando pedido local sem itens válidos:', localId)
+        continue
       }
 
-      const { subtotal, orderItems } = prepared
-      const deliveryFee = Number(orderData.deliveryFee || 0)
-      const total = subtotal + deliveryFee
+      const deliveryFee = roundMoney(orderData.deliveryFee || 0)
+      const total = roundMoney(subtotal + deliveryFee)
+
+      if (orderData.total != null) {
+        const providedTotal = roundMoney(Number(orderData.total))
+        if (Math.abs(providedTotal - total) > 0.05) {
+          console.warn(
+            `[Sync] Divergência de total no pedido local ${localId}: recebido ${providedTotal}, recalculado ${total} (itens=${subtotal} + entrega=${deliveryFee})`
+          )
+        }
+      }
+
+      const isFinalized = orderData.status === 'entregue' || orderData.settled === true
+      const targetStatus = isFinalized ? 'entregue' : (orderData.status || 'em_preparo')
 
       const cleanObs = (orderData.observations || '')
         .replace(/\[LOCAL-ID:[^\]]+\]/g, '')
@@ -90,13 +105,19 @@ export async function POST(req: NextRequest) {
           reference: localId || orderData.reference || '',
           type: orderData.type || 'local',
           paymentMethod: orderData.paymentMethod || 'dinheiro',
-          pixConfirmed: orderData.pixConfirmed || false,
+          changeFor: orderData.changeFor ? Number(orderData.changeFor) : null,
+          pixConfirmed: isFinalized || orderData.pixConfirmed || false,
           subtotal,
           deliveryFee,
           total,
-          status: 'em_preparo',
+          status: targetStatus,
+          deliveredAt: isFinalized ? (orderData.deliveredAt ? new Date(orderData.deliveredAt) : new Date()) : null,
           observations: cleanObs,
+          customerLat: orderData.customerLat ? parseFloat(orderData.customerLat) : null,
+          customerLng: orderData.customerLng ? parseFloat(orderData.customerLng) : null,
+          deliveryZoneId: orderData.deliveryZoneId || null,
           comandaId: orderData.comandaId || null,
+          createdAt: orderData.createdAt ? new Date(orderData.createdAt) : undefined,
           items: { create: orderItems },
         },
         include: {
@@ -118,8 +139,8 @@ export async function POST(req: NextRequest) {
         },
       })
 
-      // Se for de comanda, marcar como ocupada
-      if (order.comandaId) {
+      // Se for de comanda e ainda não estiver finalizado, marcar como ocupada
+      if (order.comandaId && targetStatus !== 'entregue') {
         await prisma.comanda.update({
           where: { id: order.comandaId },
           data: { status: 'ocupada' },
@@ -130,7 +151,7 @@ export async function POST(req: NextRequest) {
       printSSEBus.publish({
         type: 'order_status_changed',
         order: { ...order, fromLocalSync: true } as unknown as Record<string, unknown>,
-        newStatus: 'em_preparo',
+        newStatus: targetStatus,
         previousStatus: '',
       })
 

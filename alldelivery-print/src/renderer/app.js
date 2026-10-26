@@ -119,10 +119,20 @@ let availableProducts = []
 let printLogs = []
 let currentLocalIp = '127.0.0.1'
 
-// Estado do Pedido Rápido (PDV Balcão)
+// Estado do Pedido Rápido (PDV Balcão & Delivery)
 let quickCart = []
 let quickSelectedCategory = null
 let quickPaymentMethod = 'dinheiro'
+let quickOrderType = 'retirada' // 'retirada' | 'delivery'
+let quickDeliveryZones = []
+let quickSelectedZone = null
+let quickDeliveryFee = 0
+let quickCustomerLat = null
+let quickCustomerLng = null
+let quickMapInstance = null
+let quickMapMarker = null
+let quickMapZonePolygons = []
+let lastSubmittedQuickOrder = null
 
 // Inicialização
 document.addEventListener('DOMContentLoaded', async () => {
@@ -176,6 +186,13 @@ function initTabs() {
         loadComandas()
       } else if (targetId === 'tab-quick-orders') {
         renderQuickOrdersTab()
+      } else if (targetId === 'tab-quick') {
+        if (quickOrderType === 'delivery') {
+          initQuickDeliveryMap()
+          setTimeout(() => {
+            if (quickMapInstance) quickMapInstance.invalidateSize()
+          }, 150)
+        }
       }
     })
   })
@@ -897,7 +914,7 @@ function createKanbanOrderCard(order) {
   let payBadgeHtml = ''
   if (order.type !== 'local' || order.status === 'entregue' || order.settled) {
     if (order.paymentMethod === 'pix') {
-      payBadgeHtml = order.pixConfirmed
+      payBadgeHtml = (order.pixConfirmed || order.status === 'entregue' || order.status === 'pronto_retirada')
         ? `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-green-500/20 text-green-400">PIX</span>`
         : `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-yellow-500/20 text-yellow-400 animate-pulse">PIX ⏳</span>`
     } else if (order.paymentMethod === 'dinheiro') {
@@ -1709,7 +1726,7 @@ async function confirmOrderPrintAction() {
 
 
 // ==========================================
-// PEDIDO RÁPIDO (BALCÃO EXPRESS NO ELECTRON)
+// PEDIDO RÁPIDO (BALCÃO & DELIVERY NO ELECTRON)
 // ==========================================
 let quickAccordionOpenMap = {}
 
@@ -1719,6 +1736,177 @@ function initQuickOrder() {
   const btnClearSearch = document.getElementById('btnClearQuickSearch')
   const btnClear = document.getElementById('btnQuickClearCart')
   const inputChangeFor = document.getElementById('quickChangeFor')
+
+  const btnTypeBalcao = document.getElementById('btnQuickTypeBalcao')
+  const btnTypeDelivery = document.getElementById('btnQuickTypeDelivery')
+  const customerNameBox = document.getElementById('quickCustomerNameBox')
+  const deliveryFieldsBox = document.getElementById('quickDeliveryFieldsBox')
+
+  function setQuickOrderType(type) {
+    quickOrderType = type
+    if (type === 'retirada') {
+      btnTypeBalcao?.classList.add('bg-indigo-600', 'text-white', 'shadow')
+      btnTypeBalcao?.classList.remove('text-slate-400')
+      btnTypeDelivery?.classList.remove('bg-indigo-600', 'text-white', 'shadow')
+      btnTypeDelivery?.classList.add('text-slate-400')
+      customerNameBox?.classList.remove('hidden')
+      deliveryFieldsBox?.classList.add('hidden')
+      quickDeliveryFee = 0
+    } else {
+      btnTypeDelivery?.classList.add('bg-indigo-600', 'text-white', 'shadow')
+      btnTypeDelivery?.classList.remove('text-slate-400')
+      btnTypeBalcao?.classList.remove('bg-indigo-600', 'text-white', 'shadow')
+      btnTypeBalcao?.classList.add('text-slate-400')
+      customerNameBox?.classList.add('hidden')
+      deliveryFieldsBox?.classList.remove('hidden')
+      quickDeliveryFee = quickSelectedZone ? Number(quickSelectedZone.fee || 0) : 0
+      loadQuickDeliveryZones().then(() => {
+        initQuickDeliveryMap()
+      })
+      setTimeout(() => {
+        if (quickMapInstance) quickMapInstance.invalidateSize()
+      }, 150)
+    }
+    renderQuickCart()
+  }
+
+  btnTypeBalcao?.addEventListener('click', () => setQuickOrderType('retirada'))
+  btnTypeDelivery?.addEventListener('click', () => setQuickOrderType('delivery'))
+
+  // Carregar zonas de entrega disponíveis
+  loadQuickDeliveryZones()
+
+  // Botão de localização de endereço no mapa
+  const btnGeocode = document.getElementById('btnQuickGeocodeAddress')
+  btnGeocode?.addEventListener('click', geocodeQuickAddressAction)
+
+  // Listener para Auto-busca de Cliente por Telefone/WhatsApp
+  const phoneInput = document.getElementById('quickCustomerPhone')
+  const statusSpan = document.getElementById('quickPhoneLookupStatus')
+  const savedBox = document.getElementById('quickSavedAddressesBox')
+  const savedList = document.getElementById('quickSavedAddressesList')
+  const nameInput = document.getElementById('quickDeliveryCustomerName')
+  const addrInput = document.getElementById('quickDeliveryAddress')
+  const numInput = document.getElementById('quickDeliveryNumber')
+  const refInput = document.getElementById('quickDeliveryReference')
+
+  addrInput?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault()
+      geocodeQuickAddressAction()
+    }
+  })
+  numInput?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault()
+      geocodeQuickAddressAction()
+    }
+  })
+
+  let lookupTimeout = null
+  phoneInput?.addEventListener('input', () => {
+    let v = phoneInput.value.replace(/\D/g, '')
+    if (v.length > 11) v = v.slice(0, 11)
+    if (v.length > 6) {
+      phoneInput.value = `(${v.slice(0, 2)}) ${v.slice(2, 7)}-${v.slice(7)}`
+    } else if (v.length > 2) {
+      phoneInput.value = `(${v.slice(0, 2)}) ${v.slice(2)}`
+    } else if (v.length > 0) {
+      phoneInput.value = `(${v}`
+    }
+
+    clearTimeout(lookupTimeout)
+    if (v.length >= 10) {
+      if (statusSpan) {
+        statusSpan.textContent = 'Buscando cliente...'
+        statusSpan.classList.remove('hidden')
+      }
+      lookupTimeout = setTimeout(async () => {
+        try {
+          const res = await window.api.customerLookup(v)
+          if (res && res.found) {
+            if (statusSpan) {
+              statusSpan.textContent = `✅ ${res.customerName || 'Cliente identificado'}`
+              statusSpan.classList.remove('hidden')
+            }
+            if (res.customerName && nameInput && !nameInput.value) {
+              nameInput.value = res.customerName
+            }
+            if (res.recentAddresses && res.recentAddresses.length > 0 && savedBox && savedList) {
+              savedList.innerHTML = ''
+              res.recentAddresses.forEach((addr) => {
+                const chip = document.createElement('button')
+                chip.type = 'button'
+                chip.className = 'px-2 py-1 bg-slate-800 hover:bg-indigo-600 border border-slate-700 rounded text-[11px] text-white transition text-left cursor-pointer'
+                chip.textContent = `📍 ${addr.address}${addr.number ? ', ' + addr.number : ''}`
+                chip.addEventListener('click', () => {
+                  if (addrInput) addrInput.value = addr.address || ''
+                  if (numInput) numInput.value = addr.number || ''
+                  if (refInput) refInput.value = addr.reference || ''
+                  if (addr.lat && addr.lng) {
+                    initQuickDeliveryMap().then(() => {
+                      setQuickPinLocation(addr.lat, addr.lng, true)
+                    })
+                  } else {
+                    geocodeQuickAddressAction()
+                  }
+                })
+                savedList.appendChild(chip)
+              })
+              savedBox.classList.remove('hidden')
+            } else {
+              savedBox?.classList.add('hidden')
+            }
+          } else {
+            if (statusSpan) statusSpan.classList.add('hidden')
+            savedBox?.classList.add('hidden')
+          }
+        } catch (e) {
+          if (statusSpan) statusSpan.classList.add('hidden')
+        }
+      }, 500)
+    } else {
+      if (statusSpan) statusSpan.classList.add('hidden')
+      savedBox?.classList.add('hidden')
+    }
+  })
+
+  // Modal WhatsApp
+  const modalWhatsapp = document.getElementById('modalQuickSuccessWhatsapp')
+  const btnCloseModal = document.getElementById('btnCloseQuickSuccessModal')
+  const btnDismissModal = document.getElementById('btnDismissQuickSuccessModal')
+  const btnCopyWhatsapp = document.getElementById('btnCopyQuickWhatsappText')
+  const btnOpenWhatsapp = document.getElementById('btnOpenQuickWhatsappWeb')
+  const copyFeedback = document.getElementById('quickCopyFeedback')
+
+  const closeModal = () => {
+    modalWhatsapp?.classList.add('hidden')
+    copyFeedback?.classList.add('hidden')
+  }
+  btnCloseModal?.addEventListener('click', closeModal)
+  btnDismissModal?.addEventListener('click', closeModal)
+
+  btnCopyWhatsapp?.addEventListener('click', async () => {
+    const text = document.getElementById('quickWhatsappFormattedText')?.value || ''
+    if (!text) return
+    try {
+      await navigator.clipboard.writeText(text)
+      if (copyFeedback) {
+        copyFeedback.classList.remove('hidden')
+        setTimeout(() => copyFeedback.classList.add('hidden'), 3000)
+      }
+    } catch (err) {
+      alert('Não foi possível copiar automaticamente. Selecione o texto e use Ctrl+C.')
+    }
+  })
+
+  btnOpenWhatsapp?.addEventListener('click', () => {
+    if (!lastSubmittedQuickOrder) return
+    const phone = String(lastSubmittedQuickOrder.customerPhone || '').replace(/\D/g, '')
+    const text = document.getElementById('quickWhatsappFormattedText')?.value || ''
+    const waUrl = phone ? `https://wa.me/55${phone}?text=${encodeURIComponent(text)}` : `https://wa.me/?text=${encodeURIComponent(text)}`
+    window.api.openExternalUrl(waUrl)
+  })
 
   searchInput?.addEventListener('input', () => {
     const hasText = !!searchInput.value.trim()
@@ -1757,6 +1945,372 @@ function initQuickOrder() {
   btnSubmit?.addEventListener('click', submitQuickOrderAction)
 }
 
+async function loadQuickDeliveryZones() {
+  try {
+    const res = await window.api.getDeliveryZones()
+    if (res && res.zones) {
+      quickDeliveryZones = res.zones
+      if (quickMapInstance) {
+        drawQuickZonePolygons()
+      }
+    }
+  } catch (err) {
+    console.warn('Erro ao carregar zonas de entrega:', err)
+  }
+}
+
+async function initQuickDeliveryMap() {
+  if (typeof L === 'undefined') {
+    console.warn('Leaflet ainda não carregado')
+    return
+  }
+
+  const mapContainer = document.getElementById('quickDeliveryMap')
+  if (!mapContainer) return
+
+  if (quickMapInstance) {
+    setTimeout(() => {
+      quickMapInstance.invalidateSize()
+      drawQuickZonePolygons()
+    }, 150)
+    return
+  }
+
+  // Obter coordenadas padrão da cidade / loja
+  let initialLat = -8.485794
+  let initialLng = -36.236579
+  try {
+    const cityRes = await window.api.getCityCoords()
+    if (cityRes && cityRes.ok && cityRes.lat && cityRes.lng) {
+      initialLat = Number(cityRes.lat)
+      initialLng = Number(cityRes.lng)
+    }
+  } catch (err) {}
+
+  quickCustomerLat = initialLat
+  quickCustomerLng = initialLng
+  const latInput = document.getElementById('quickCustomerLat')
+  const lngInput = document.getElementById('quickCustomerLng')
+  if (latInput) latInput.value = initialLat
+  if (lngInput) lngInput.value = initialLng
+
+  // Inicializar o mapa Leaflet
+  quickMapInstance = L.map(mapContainer, {
+    zoomControl: true,
+    attributionControl: false,
+  }).setView([initialLat, initialLng], 15)
+
+  // Camada de mapa de ruas em alta resolução com fallback para OSM
+  const streetTiles = L.tileLayer('https://mt{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', {
+    subdomains: '0123',
+    maxZoom: 20,
+  })
+  const osmFallback = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19,
+  })
+
+  streetTiles.addTo(quickMapInstance)
+  streetTiles.on('tileerror', () => {
+    if (quickMapInstance.hasLayer(streetTiles)) {
+      quickMapInstance.removeLayer(streetTiles)
+      osmFallback.addTo(quickMapInstance)
+    }
+  })
+
+  // Desenhar os polígonos das zonas de entrega configuradas
+  drawQuickZonePolygons()
+
+  // Marcador arrastável SVG com visual premium e sombra
+  const pinSvg = `
+    <div style="width:36px;height:44px;position:relative;filter:drop-shadow(0 4px 6px rgba(0,0,0,0.55));cursor:grab;">
+      <svg viewBox="0 0 36 44" fill="none" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:100%">
+        <path d="M18 0C8.06 0 0 8.06 0 18c0 12.75 18 26 18 26s18-13.25 18-26C36 8.06 27.94 0 18 0z" fill="#ef4444"/>
+        <circle cx="18" cy="18" r="8" fill="white"/>
+        <circle cx="18" cy="18" r="4.5" fill="#ef4444"/>
+      </svg>
+    </div>
+  `
+  const pinIcon = L.divIcon({
+    className: 'quick-delivery-pin',
+    html: pinSvg,
+    iconSize: [36, 44],
+    iconAnchor: [18, 44],
+  })
+
+  quickMapMarker = L.marker([initialLat, initialLng], {
+    draggable: true,
+    icon: pinIcon,
+  }).addTo(quickMapInstance)
+
+  // Evento ao soltar o pin após arrastar
+  quickMapMarker.on('dragend', () => {
+    const pos = quickMapMarker.getLatLng()
+    setQuickPinLocation(pos.lat, pos.lng, false)
+  })
+
+  // Evento ao clicar em qualquer ponto do mapa
+  quickMapInstance.on('click', (e) => {
+    setQuickPinLocation(e.latlng.lat, e.latlng.lng, true)
+  })
+
+  // Calcular a zona de entrega para o ponto inicial
+  checkQuickPinZone(initialLat, initialLng)
+
+  setTimeout(() => {
+    if (quickMapInstance) quickMapInstance.invalidateSize()
+  }, 200)
+}
+
+function drawQuickZonePolygons() {
+  if (!quickMapInstance || typeof L === 'undefined') return
+
+  quickMapZonePolygons.forEach((layer) => {
+    try { quickMapInstance.removeLayer(layer) } catch (e) {}
+  })
+  quickMapZonePolygons = []
+
+  quickDeliveryZones.forEach((z) => {
+    if (!z.geometry) return
+    try {
+      const poly = typeof z.geometry === 'string' ? JSON.parse(z.geometry) : z.geometry
+      if (Array.isArray(poly) && poly.length >= 3) {
+        const layer = L.polygon(poly, {
+          color: z.color || '#6366f1',
+          weight: 2,
+          fillColor: z.color || '#6366f1',
+          fillOpacity: 0.16,
+          dashArray: '3, 4',
+        }).addTo(quickMapInstance)
+        layer.bindTooltip(`<b>${z.name}</b><br>Taxa: R$ ${Number(z.fee || 0).toFixed(2).replace('.', ',')}`, {
+          sticky: true,
+          className: 'quick-zone-tooltip',
+        })
+        quickMapZonePolygons.push(layer)
+      }
+    } catch (e) {}
+  })
+}
+
+function setQuickPinLocation(lat, lng, pan = true) {
+  const nLat = parseFloat(lat)
+  const nLng = parseFloat(lng)
+  if (isNaN(nLat) || isNaN(nLng)) return
+
+  quickCustomerLat = nLat
+  quickCustomerLng = nLng
+  const latInput = document.getElementById('quickCustomerLat')
+  const lngInput = document.getElementById('quickCustomerLng')
+  if (latInput) latInput.value = nLat
+  if (lngInput) lngInput.value = nLng
+
+  if (quickMapMarker) {
+    quickMapMarker.setLatLng([nLat, nLng])
+  }
+  if (pan && quickMapInstance) {
+    quickMapInstance.setView([nLat, nLng], Math.max(quickMapInstance.getZoom(), 16))
+  }
+
+  checkQuickPinZone(nLat, nLng)
+}
+
+let checkZoneDebounce = null
+async function checkQuickPinZone(lat, lng) {
+  clearTimeout(checkZoneDebounce)
+  const badge = document.getElementById('quickMapZoneBadge')
+  const icon = document.getElementById('quickZoneIcon')
+  const title = document.getElementById('quickZoneTitle')
+  const sub = document.getElementById('quickZoneSub')
+  const feeDisplay = document.getElementById('quickZoneFeeDisplay')
+
+  if (title) title.innerHTML = '<span class="text-indigo-400 font-bold animate-pulse">Calculando taxa...</span>'
+  if (sub) sub.textContent = 'Verificando localização no mapa'
+  if (feeDisplay) feeDisplay.textContent = '...'
+
+  checkZoneDebounce = setTimeout(async () => {
+    try {
+      const res = await window.api.checkDeliveryZoneCoords(lat, lng)
+      if (res && res.found && res.zone) {
+        quickSelectedZone = res.zone
+        quickDeliveryFee = Number(res.zone.fee || 0)
+        const zoneIdInput = document.getElementById('quickDeliveryZoneId')
+        if (zoneIdInput) zoneIdInput.value = res.zone.id
+
+        if (badge) badge.className = 'p-2.5 rounded-xl border border-emerald-500/40 bg-emerald-950/30 text-xs flex items-center justify-between transition-all shadow-sm'
+        if (icon) icon.textContent = '🛵'
+        if (title) title.innerHTML = `<span class="text-emerald-400 font-bold">${res.zone.name}</span>`
+        if (sub) sub.textContent = '✅ Área atendida para entrega'
+        if (feeDisplay) {
+          feeDisplay.className = 'font-mono font-black text-sm text-emerald-400'
+          feeDisplay.textContent = 'R$ ' + quickDeliveryFee.toFixed(2).replace('.', ',')
+        }
+      } else {
+        quickSelectedZone = null
+        quickDeliveryFee = 0
+        const zoneIdInput = document.getElementById('quickDeliveryZoneId')
+        if (zoneIdInput) zoneIdInput.value = ''
+
+        if (badge) badge.className = 'p-2.5 rounded-xl border border-rose-500/40 bg-rose-950/30 text-xs flex items-center justify-between transition-all shadow-sm'
+        if (icon) icon.textContent = '⚠️'
+        if (title) title.innerHTML = '<span class="text-rose-400 font-bold">Fora da área de entrega</span>'
+        if (sub) sub.textContent = 'Arraste o pin para dentro de um bairro atendido'
+        if (feeDisplay) {
+          feeDisplay.className = 'font-mono font-black text-xs text-rose-400'
+          feeDisplay.textContent = 'Não atendido'
+        }
+      }
+    } catch (err) {
+      if (title) title.innerHTML = '<span class="text-amber-400 font-bold">Erro ao verificar</span>'
+      if (sub) sub.textContent = 'Não foi possível consultar a zona'
+    } finally {
+      renderQuickCart()
+      updateQuickChangeReturn()
+    }
+  }, 200)
+}
+
+async function geocodeQuickAddressAction() {
+  const addrInput = document.getElementById('quickDeliveryAddress')
+  const numInput = document.getElementById('quickDeliveryNumber')
+  const loading = document.getElementById('quickMapLoading')
+  const sub = document.getElementById('quickZoneSub')
+
+  const addr = (addrInput?.value || '').trim()
+  const num = (numInput?.value || '').trim()
+
+  if (!addr) {
+    alert('Por favor, informe a rua / logradouro para localizar no mapa.')
+    addrInput?.focus()
+    return
+  }
+
+  if (loading) loading.classList.remove('hidden')
+  try {
+    const fullQuery = [addr, num].filter(Boolean).join(', ')
+    let geo = await window.api.geocodeAddress(fullQuery)
+
+    // Se falhar com número, tenta só o nome da rua
+    if ((!geo || !geo.ok || !geo.lat) && num) {
+      geo = await window.api.geocodeAddress(addr)
+    }
+
+    if (geo && geo.ok && geo.lat && geo.lng) {
+      await initQuickDeliveryMap()
+      setQuickPinLocation(geo.lat, geo.lng, true)
+    } else {
+      if (sub) sub.textContent = 'Endereço não localizado pelo GPS. Arraste o pin manualmente.'
+    }
+  } catch (err) {
+    if (sub) sub.textContent = 'Falha ao buscar GPS. Arraste o pin no mapa.'
+  } finally {
+    if (loading) loading.classList.add('hidden')
+  }
+}
+
+function formatQuickOrderWhatsapp(order, storeName = 'Delícias da Quiteira') {
+  const lines = []
+  const orderNum = order.orderNumber ? `#${order.orderNumber}` : order.displayId || `#${String(order.id).slice(-6)}`
+  const orderTypeLabel = order.type === 'delivery' ? '🛵 DELIVERY' : order.type === 'local' ? '🍽️ CONSUMO LOCAL' : '⚡ RETIRADA / BALCÃO'
+  const dateStr = order.createdAt ? new Date(order.createdAt).toLocaleString('pt-BR', { timeZone: 'America/Fortaleza', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : new Date().toLocaleString('pt-BR')
+
+  lines.push(`🏪 *${storeName.toUpperCase()}*`)
+  lines.push(`🧾 *PEDIDO ${orderNum}* - ${orderTypeLabel}`)
+  lines.push(`📅 Data: ${dateStr}`)
+  lines.push('')
+  lines.push(`👤 *Cliente:* ${order.customerName || 'Cliente'}`)
+  if (order.customerPhone) {
+    lines.push(`📱 *Telefone/WhatsApp:* ${order.customerPhone}`)
+  }
+
+  if (order.type === 'delivery') {
+    lines.push('')
+    lines.push(`📍 *ENDEREÇO DE ENTREGA:*`)
+    const addr = `${order.customerAddress || ''}${order.addressNumber ? ', ' + order.addressNumber : ''}`
+    lines.push(addr || 'Endereço a confirmar')
+    if (order.reference) {
+      lines.push(`Ref./Bairro: ${order.reference}`)
+    }
+  }
+
+  lines.push('')
+  lines.push(`📋 *ITENS DO PEDIDO:*`)
+  lines.push('────────────────────────')
+
+  const items = order.items || []
+  items.forEach((item, idx) => {
+    const qty = item.quantity || 1
+    const pName = item.product?.name || item.name || 'Produto'
+    const total = Number(item.totalPrice || item.price || 0)
+    lines.push(`${idx + 1}. *${qty}x ${pName}* - R$ ${total.toFixed(2).replace('.', ',')}`)
+
+    if (item.flavors && item.flavors.length > 0) {
+      const fList = item.flavors.map((f) => (typeof f === 'string' ? f : f.name || f)).join(', ')
+      lines.push(`   🍕 Sabores: ${fList}`)
+    }
+
+    if (item.extras && item.extras.length > 0) {
+      item.extras.forEach((ex) => {
+        const eName = ex.name || ex.nameSnapshot || ex.extra?.name || 'Adicional'
+        const ePrice = Number(ex.price || ex.priceSnapshot || ex.extra?.price || 0)
+        const eQty = ex.quantity || 1
+        lines.push(`   ➕ ${eQty}x ${eName} (+R$ ${(ePrice * eQty).toFixed(2).replace('.', ',')})`)
+      })
+    }
+
+    if (item.complements && item.complements.length > 0) {
+      const cList = item.complements.map((c) => (typeof c === 'string' ? c : c.name || c.complement?.name || '')).filter(Boolean).join(', ')
+      if (cList) lines.push(`   🧩 ${cList}`)
+    }
+
+    if (item.observations) {
+      lines.push(`   📝 Obs: ${item.observations}`)
+    }
+  })
+
+  lines.push('────────────────────────')
+  const subtotal = Number(order.subtotal || 0)
+  const deliveryFee = Number(order.deliveryFee || 0)
+  const grandTotal = Number(order.total || 0)
+
+  if (order.type === 'delivery') {
+    lines.push(`Subtotal: R$ ${subtotal.toFixed(2).replace('.', ',')}`)
+    lines.push(`Taxa de Entrega: R$ ${deliveryFee.toFixed(2).replace('.', ',')}`)
+  }
+  lines.push(`💰 *TOTAL: R$ ${grandTotal.toFixed(2).replace('.', ',')}*`)
+
+  const payMap = {
+    dinheiro: 'Dinheiro',
+    pix: 'PIX',
+    cartao_debito: 'Cartão de Débito',
+    cartao_credito: 'Cartão de Crédito',
+    credito: 'Cartão de Crédito',
+    debito: 'Cartão de Débito',
+  }
+  const payLabel = payMap[order.paymentMethod] || order.paymentMethod || 'A combinar'
+  lines.push(`💳 *Forma de Pagamento:* ${payLabel}`)
+
+  if (order.changeFor && Number(order.changeFor) > grandTotal) {
+    lines.push(`💵 Troco para: R$ ${Number(order.changeFor).toFixed(2).replace('.', ',')} (Troco: R$ ${(Number(order.changeFor) - grandTotal).toFixed(2).replace('.', ',')})`)
+  }
+
+  if (order.observations) {
+    lines.push(`📝 *Observações Gerais:* ${order.observations}`)
+  }
+
+  // Link de rastreamento / acompanhamento do pedido em tempo real
+  const rootUrl = (appConfig.serverUrl || '').replace(/\/api\/print.*$/i, '').replace(/\/+$/, '') || 'https://deliciasdaquiteira.almeida.marketing'
+  const trackingId = order.id || order.localId
+  if (trackingId) {
+    lines.push('────────────────────────')
+    lines.push('🛵 *Acompanhe seu pedido em tempo real:*')
+    lines.push(`${rootUrl}/pedido/${trackingId}`)
+  }
+
+  lines.push('')
+  lines.push(`Agradecemos a sua preferência! ❤️`)
+
+  return lines.join('\n')
+}
+
 function getQuickItemTotal(item) {
   if (!item) return 0
   const extrasSum = (item.extras || []).reduce((sum, e) => sum + Number(e.price || e.priceSnapshot || 0) * Number(e.quantity || 1), 0)
@@ -1765,7 +2319,9 @@ function getQuickItemTotal(item) {
 }
 
 function updateQuickChangeReturn() {
-  const total = quickCart.reduce((s, c) => s + getQuickItemTotal(c), 0)
+  const subtotal = quickCart.reduce((s, c) => s + getQuickItemTotal(c), 0)
+  const deliveryFee = quickOrderType === 'delivery' ? Number(quickDeliveryFee || 0) : 0
+  const total = subtotal + deliveryFee
   const inputChangeFor = document.getElementById('quickChangeFor')
   const returnBox = document.getElementById('quickChangeReturnBox')
   const returnVal = document.getElementById('quickChangeReturnVal')
@@ -1775,7 +2331,7 @@ function updateQuickChangeReturn() {
   const changeVal = parseFloat(inputChangeFor.value || '0')
   if (quickPaymentMethod === 'dinheiro' && changeVal > total) {
     returnBox.classList.remove('hidden')
-    returnVal.textContent = `R$ ${(changeVal - total).toFixed(2)}`
+    returnVal.textContent = `R$ ${(changeVal - total).toFixed(2).replace('.', ',')}`
   } else {
     returnBox.classList.add('hidden')
   }
@@ -1964,10 +2520,27 @@ function renderQuickCart() {
   if (!list || !countBadge || !totalVal) return
 
   const count = quickCart.reduce((s, c) => s + c.quantity, 0)
-  const total = quickCart.reduce((s, c) => s + getQuickItemTotal(c), 0)
+  const subtotal = quickCart.reduce((s, c) => s + getQuickItemTotal(c), 0)
+  const deliveryFee = quickOrderType === 'delivery' ? Number(quickDeliveryFee || 0) : 0
+  const grandTotal = subtotal + deliveryFee
 
   countBadge.textContent = count
-  totalVal.textContent = `R$ ${total.toFixed(2)}`
+  totalVal.textContent = `R$ ${grandTotal.toFixed(2).replace('.', ',')}`
+
+  const subtotalRow = document.getElementById('quickSubtotalRow')
+  const subtotalVal = document.getElementById('quickSubtotalValue')
+  const feeRow = document.getElementById('quickDeliveryFeeRow')
+  const feeVal = document.getElementById('quickDeliveryFeeValue')
+
+  if (quickOrderType === 'delivery') {
+    subtotalRow?.classList.remove('hidden')
+    if (subtotalVal) subtotalVal.textContent = `R$ ${subtotal.toFixed(2).replace('.', ',')}`
+    feeRow?.classList.remove('hidden')
+    if (feeVal) feeVal.textContent = `R$ ${deliveryFee.toFixed(2).replace('.', ',')}`
+  } else {
+    subtotalRow?.classList.add('hidden')
+    feeRow?.classList.add('hidden')
+  }
 
   updateQuickChangeReturn()
 
@@ -2043,18 +2616,72 @@ async function submitQuickOrderAction() {
     return
   }
 
-  const customerName = (document.getElementById('quickCustomerName')?.value || '').trim() || 'Balcão'
+  const isDelivery = quickOrderType === 'delivery'
+  let customerName = ''
+  let customerPhone = null
+  let customerAddress = null
+  let addressNumber = null
+  let reference = null
+  let deliveryZoneId = null
+
+  if (isDelivery) {
+    customerName = (document.getElementById('quickDeliveryCustomerName')?.value || '').trim()
+    customerPhone = (document.getElementById('quickCustomerPhone')?.value || '').trim()
+    customerAddress = (document.getElementById('quickDeliveryAddress')?.value || '').trim()
+    addressNumber = (document.getElementById('quickDeliveryNumber')?.value || '').trim()
+    reference = (document.getElementById('quickDeliveryReference')?.value || '').trim()
+    deliveryZoneId = quickSelectedZone?.id || document.getElementById('quickDeliveryZoneId')?.value || null
+
+    if (!customerPhone) {
+      alert('Por favor, informe o WhatsApp / Telefone do cliente.')
+      document.getElementById('quickCustomerPhone')?.focus()
+      return
+    }
+    if (!customerName) {
+      alert('Por favor, informe o nome do cliente para a entrega.')
+      document.getElementById('quickDeliveryCustomerName')?.focus()
+      return
+    }
+    if (!customerAddress) {
+      alert('Por favor, informe a rua / logradouro de entrega.')
+      document.getElementById('quickDeliveryAddress')?.focus()
+      return
+    }
+    if (!addressNumber) {
+      alert('Por favor, informe o número da residência/estabelecimento.')
+      document.getElementById('quickDeliveryNumber')?.focus()
+      return
+    }
+    if (!deliveryZoneId || !quickSelectedZone) {
+      alert('O local selecionado no mapa está fora da área de entrega. Por favor, ajuste o pin no mapa para uma região atendida.')
+      return
+    }
+  } else {
+    customerName = (document.getElementById('quickCustomerName')?.value || '').trim() || 'Balcão'
+  }
+
   const autoPrint = document.getElementById('quickAutoPrint')?.checked ?? true
   const observations = (document.getElementById('quickObs')?.value || '').trim()
   const changeForInput = document.getElementById('quickChangeFor')
-  const total = quickCart.reduce((s, c) => s + getQuickItemTotal(c), 0)
+  const subtotal = quickCart.reduce((s, c) => s + getQuickItemTotal(c), 0)
+  const deliveryFee = isDelivery ? Number(quickDeliveryFee || 0) : 0
+  const total = subtotal + deliveryFee
   const changeFor = quickPaymentMethod === 'dinheiro' && changeForInput?.value ? parseFloat(changeForInput.value) : null
 
   const orderData = {
+    type: isDelivery ? 'delivery' : 'retirada',
     customerName,
+    customerPhone,
+    customerAddress,
+    addressNumber,
+    reference,
+    customerLat: isDelivery ? quickCustomerLat : null,
+    customerLng: isDelivery ? quickCustomerLng : null,
+    deliveryZoneId: isDelivery ? deliveryZoneId : null,
+    deliveryFee,
     paymentMethod: quickPaymentMethod,
     changeFor: changeFor && changeFor > total ? changeFor : null,
-    observations: observations || 'Pedido Rápido (Balcão)',
+    observations: observations || (isDelivery ? 'Pedido Delivery Express' : 'Pedido Rápido (Balcão)'),
     autoPrint,
     items: quickCart.map((it) => ({
       productId: it.productId,
@@ -2066,6 +2693,7 @@ async function submitQuickOrderAction() {
       extras: (it.extras || []).map((e) => ({
         extraId: e.extraId || e.id,
         nameSnapshot: e.name || e.nameSnapshot,
+        price: Number(e.price || e.priceSnapshot || 0),
         priceSnapshot: Number(e.price || e.priceSnapshot || 0),
         quantity: e.quantity || 1,
       })),
@@ -2082,14 +2710,59 @@ async function submitQuickOrderAction() {
 
   try {
     const res = await window.api.submitQuickOrder(orderData)
-    if (res.ok) {
-      alert('⚡ Pedido Rápido lançado e impresso com sucesso!')
+    if (res.ok && res.order) {
+      lastSubmittedQuickOrder = res.order
+      const waText = formatQuickOrderWhatsapp(res.order, appConfig.storeName || 'Delícias da Quiteira')
+      
+      const textEl = document.getElementById('quickWhatsappFormattedText')
+      if (textEl) textEl.value = waText
+
+      const modalWhatsapp = document.getElementById('modalQuickSuccessWhatsapp')
+      modalWhatsapp?.classList.remove('hidden')
+
+      // Limpar formulário e carrinho
       quickCart = []
-      const nameInput = document.getElementById('quickCustomerName')
-      if (nameInput) nameInput.value = ''
+      const balcaoNameInput = document.getElementById('quickCustomerName')
+      if (balcaoNameInput) balcaoNameInput.value = ''
+      const delNameInput = document.getElementById('quickDeliveryCustomerName')
+      if (delNameInput) delNameInput.value = ''
+      const phoneInput = document.getElementById('quickCustomerPhone')
+      if (phoneInput) phoneInput.value = ''
+      const addrInput = document.getElementById('quickDeliveryAddress')
+      if (addrInput) addrInput.value = ''
+      const numInput = document.getElementById('quickDeliveryNumber')
+      if (numInput) numInput.value = ''
+      const refInput = document.getElementById('quickDeliveryReference')
+      if (refInput) refInput.value = ''
       const obsInput = document.getElementById('quickObs')
       if (obsInput) obsInput.value = ''
       if (changeForInput) changeForInput.value = ''
+
+      quickSelectedZone = null
+      quickDeliveryFee = 0
+      const zoneIdInput = document.getElementById('quickDeliveryZoneId')
+      if (zoneIdInput) zoneIdInput.value = ''
+      const latInput = document.getElementById('quickCustomerLat')
+      if (latInput) latInput.value = ''
+      const lngInput = document.getElementById('quickCustomerLng')
+      if (lngInput) lngInput.value = ''
+
+      const zoneBadge = document.getElementById('quickMapZoneBadge')
+      const zoneIcon = document.getElementById('quickZoneIcon')
+      const zoneTitle = document.getElementById('quickZoneTitle')
+      const zoneSub = document.getElementById('quickZoneSub')
+      const zoneFeeDisp = document.getElementById('quickZoneFeeDisplay')
+      if (zoneBadge) zoneBadge.className = 'p-2.5 rounded-xl border border-slate-800 bg-slate-900/90 text-xs flex items-center justify-between transition-all'
+      if (zoneIcon) zoneIcon.textContent = '📍'
+      if (zoneTitle) zoneTitle.textContent = 'Aguardando localização'
+      if (zoneSub) zoneSub.textContent = 'Arraste o marcador ou digite o endereço'
+      if (zoneFeeDisp) {
+        zoneFeeDisp.className = 'font-mono font-black text-sm text-indigo-400'
+        zoneFeeDisp.textContent = 'R$ 0,00'
+      }
+
+      document.getElementById('quickPhoneLookupStatus')?.classList.add('hidden')
+      document.getElementById('quickSavedAddressesBox')?.classList.add('hidden')
 
       const searchInput = document.getElementById('quickSearchInput')
       if (searchInput) searchInput.value = ''
@@ -2120,7 +2793,7 @@ async function submitQuickOrderAction() {
     alert(`Erro ao lançar pedido: ${e.message}`)
   } finally {
     btn.disabled = false
-    btn.innerHTML = '⚡ Finalizar Pedido Rápido'
+    btn.innerHTML = '🚀 Lançar Pedido Rápido'
   }
 }
 
@@ -3527,7 +4200,15 @@ function openComandaCheckout(comandaId) {
     } else {
       summaryEl.innerHTML = allItems
         .map((it) => {
-          const itemSubtotal = Number(it.unitPrice || 0) * Number(it.quantity || 1)
+          let extraSum = 0
+          if (it.extras && it.extras.length > 0) {
+            it.extras.forEach((e) => {
+              extraSum += Number(e.price || e.extra?.price || e.priceSnapshot || 0) * Number(e.quantity || 1)
+            })
+          }
+          const itemSubtotal = it.totalPrice !== undefined && it.totalPrice !== null && Number(it.totalPrice) > 0
+            ? Number(it.totalPrice)
+            : (Number(it.unitPrice || it.price || 0) + extraSum) * Number(it.quantity || 1)
           return `
             <div class="flex justify-between text-xs py-1 border-b border-slate-800/50">
               <span class="text-slate-300">${it.quantity}x ${escapeHtml(it.product?.name || it.name || 'Item')}</span>
@@ -3554,9 +4235,9 @@ function openComandaCheckout(comandaId) {
 function updateComandaCheckoutUI() {
   if (!selectedComandaForCheckout) return
   const activeOrders = selectedComandaForCheckout.orders || []
-  const comandaTotal = activeOrders.reduce((s, o) => s + Number(o.total || 0), 0)
-  const totalPaid = checkoutComandaPayments.reduce((s, p) => s + Number(p.amount || 0), 0)
-  const remaining = Math.max(0, Number((comandaTotal - totalPaid).toFixed(2)))
+  const comandaTotal = Math.round((activeOrders.reduce((s, o) => s + Number(o.total || 0), 0) + Number.EPSILON) * 100) / 100
+  const totalPaid = Math.round((checkoutComandaPayments.reduce((s, p) => s + Number(p.amount || 0), 0) + Number.EPSILON) * 100) / 100
+  const remaining = Math.max(0, Math.round((comandaTotal - totalPaid + Number.EPSILON) * 100) / 100)
 
   const totalEl = document.getElementById('comandaCheckoutTotal')
   const paidEl = document.getElementById('comandaCheckoutPaid')
@@ -3635,8 +4316,9 @@ function renderComandaPaymentsList() {
   listEl.innerHTML = checkoutComandaPayments
     .map((p, idx) => {
       let trocoHtml = ''
-      if (p.changeFor && p.changeFor > 0) {
-        trocoHtml = `<span class="text-amber-300 font-mono text-[11px] block">(Recebido: R$ ${p.cashGiven.toFixed(2).replace('.', ',')} | Troco: R$ ${p.changeFor.toFixed(2).replace('.', ',')})</span>`
+      const trocoVal = p.changeReturn ?? (p.cashGiven && p.cashGiven > p.amount ? Number((p.cashGiven - p.amount).toFixed(2)) : null)
+      if (trocoVal && trocoVal > 0) {
+        trocoHtml = `<span class="text-amber-300 font-mono text-[11px] block">(Recebido: R$ ${p.cashGiven.toFixed(2).replace('.', ',')} | Troco: R$ ${trocoVal.toFixed(2).replace('.', ',')})</span>`
       }
       return `
         <div class="flex items-center justify-between bg-slate-900 px-3 py-2 rounded-xl border border-slate-800 text-xs">
@@ -3667,9 +4349,9 @@ function renderComandaPaymentsList() {
 function handleAddComandaPayment() {
   if (!selectedComandaForCheckout) return
   const activeOrders = selectedComandaForCheckout.orders || []
-  const comandaTotal = activeOrders.reduce((s, o) => s + Number(o.total || 0), 0)
-  const totalPaid = checkoutComandaPayments.reduce((s, p) => s + Number(p.amount || 0), 0)
-  const remaining = Math.max(0, Number((comandaTotal - totalPaid).toFixed(2)))
+  const comandaTotal = Math.round((activeOrders.reduce((s, o) => s + Number(o.total || 0), 0) + Number.EPSILON) * 100) / 100
+  const totalPaid = Math.round((checkoutComandaPayments.reduce((s, p) => s + Number(p.amount || 0), 0) + Number.EPSILON) * 100) / 100
+  const remaining = Math.max(0, Math.round((comandaTotal - totalPaid + Number.EPSILON) * 100) / 100)
 
   const inputAmount = document.getElementById('comandaInputAmountToPay')
   const inputCashGiven = document.getElementById('comandaInputCashGiven')
@@ -3697,7 +4379,7 @@ function handleAddComandaPayment() {
       }
       cashGiven = cashVal
       if (cashVal > amount) {
-        changeFor = Number((cashVal - amount).toFixed(2))
+        changeFor = cashVal
       }
     }
   }
@@ -3708,6 +4390,7 @@ function handleAddComandaPayment() {
     amount: Number(amount.toFixed(2)),
     cashGiven,
     changeFor,
+    changeReturn: cashGiven && cashGiven > amount ? Number((cashGiven - amount).toFixed(2)) : null,
   })
 
   updateComandaCheckoutUI()
@@ -3724,9 +4407,9 @@ async function handleConfirmComandaCheckout() {
   if (!selectedComandaForCheckout) return
 
   const activeOrders = selectedComandaForCheckout.orders || []
-  const comandaTotal = activeOrders.reduce((s, o) => s + Number(o.total || 0), 0)
-  const totalPaid = checkoutComandaPayments.reduce((s, p) => s + Number(p.amount || 0), 0)
-  const remaining = Math.max(0, Number((comandaTotal - totalPaid).toFixed(2)))
+  const comandaTotal = Math.round((activeOrders.reduce((s, o) => s + Number(o.total || 0), 0) + Number.EPSILON) * 100) / 100
+  const totalPaid = Math.round((checkoutComandaPayments.reduce((s, p) => s + Number(p.amount || 0), 0) + Number.EPSILON) * 100) / 100
+  const remaining = Math.max(0, Math.round((comandaTotal - totalPaid + Number.EPSILON) * 100) / 100)
 
   if (remaining > 0.001) {
     alert(`⚠️ Ainda resta um saldo de R$ ${remaining.toFixed(2).replace('.', ',')} a pagar!`)
@@ -4253,9 +4936,9 @@ function closeQuickOrderCheckout() {
 
 function updateQuickCheckoutUI() {
   if (!selectedQuickOrderForCheckout) return
-  const total = Number(selectedQuickOrderForCheckout.total || 0)
-  const totalPaid = quickCheckoutPayments.reduce((s, p) => s + Number(p.amount || 0), 0)
-  const remaining = Math.max(0, Number((total - totalPaid).toFixed(2)))
+  const total = Math.round((Number(selectedQuickOrderForCheckout.total || 0) + Number.EPSILON) * 100) / 100
+  const totalPaid = Math.round((quickCheckoutPayments.reduce((s, p) => s + Number(p.amount || 0), 0) + Number.EPSILON) * 100) / 100
+  const remaining = Math.max(0, Math.round((total - totalPaid + Number.EPSILON) * 100) / 100)
 
   const totalEl = document.getElementById('quickCheckoutTotal')
   const paidEl = document.getElementById('quickCheckoutPaid')
@@ -4397,9 +5080,9 @@ async function confirmQuickCheckoutAction() {
     return
   }
 
-  const total = Number(selectedQuickOrderForCheckout.total || 0)
-  const totalPaid = quickCheckoutPayments.reduce((s, p) => s + Number(p.amount || 0), 0)
-  const remaining = Math.max(0, Number((total - totalPaid).toFixed(2)))
+  const total = Math.round((Number(selectedQuickOrderForCheckout.total || 0) + Number.EPSILON) * 100) / 100
+  const totalPaid = Math.round((quickCheckoutPayments.reduce((s, p) => s + Number(p.amount || 0), 0) + Number.EPSILON) * 100) / 100
+  const remaining = Math.max(0, Math.round((total - totalPaid + Number.EPSILON) * 100) / 100)
 
   if (remaining > 0.001) {
     alert(`⚠️ Ainda resta um saldo de R$ ${remaining.toFixed(2).replace('.', ',')} a pagar! Complete o valor antes de finalizar a baixa.`)

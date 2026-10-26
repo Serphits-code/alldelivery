@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
 import { printSSEBus } from '@/lib/print-events'
+import { processCashierClose } from '@/lib/cashier'
 
 async function verifyAuth(req: NextRequest) {
   const { searchParams } = new URL(req.url)
@@ -52,17 +53,6 @@ export async function POST(req: NextRequest) {
   }
 
   // Default: close cashier
-  const closedAt = new Date().toISOString()
-  await prisma.setting.upsert({
-    where: { key: 'cashier_last_closed_at' },
-    update: { value: closedAt },
-    create: { key: 'cashier_last_closed_at', value: closedAt },
-  })
-
-  printSSEBus.publish({
-    type: 'cashier_closed',
-    closedAt,
-  })
-
-  return NextResponse.json({ ok: true, closedAt })
+  const result = await processCashierClose()
+  return NextResponse.json({ ok: true, closedAt: result.closedAt, snapshot: result.snapshot })
 }

@@ -23,11 +23,16 @@ export async function GET(req: NextRequest) {
   const where: Record<string, unknown> = {}
   if (status) where.status = status
 
-  // Only show orders from the current cashier session
+  // Only show orders from the current cashier session or active
   const cashierClosed = await prisma.setting.findUnique({ where: { key: 'cashier_last_closed_at' } })
   const lastClosedSetting = cashierClosed || await prisma.setting.findUnique({ where: { key: 'delivery_last_closed_at' } })
   if (lastClosedSetting?.value) {
-    where.createdAt = { gte: new Date(lastClosedSetting.value) }
+    const shiftStart = new Date(lastClosedSetting.value)
+    where.OR = [
+      { createdAt: { gte: shiftStart } },
+      { deliveredAt: { gte: shiftStart } },
+      { status: { in: ['novo', 'em_preparo', 'em_rota'] } },
+    ]
   }
 
   const orders = await prisma.order.findMany({

@@ -17,6 +17,10 @@ export function parseBRLCurrency(value: string): number {
   return parseFloat(cleaned) || 0
 }
 
+export function roundMoney(value: number): number {
+  return Math.round((Number(value || 0) + Number.EPSILON) * 100) / 100
+}
+
 export function slugify(text: string): string {
   return text
     .toLowerCase()

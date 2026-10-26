@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
 import { shouldAutoConfirmPixOrder } from '@/lib/pix-mode'
 import { prepareOrderItems } from '@/lib/order-items'
+import { roundMoney } from '@/lib/utils'
+import { findDeliveryZoneForPoint } from '@/lib/delivery-zones'
 
 export async function POST(req: NextRequest) {
   try {
@@ -52,6 +54,38 @@ export async function POST(req: NextRequest) {
   const lat = latitude ?? customerLat
   const lng = longitude ?? customerLng
 
+  let actualDeliveryFee = 0
+  let matchedDeliveryZoneId: string | null = deliveryZoneId || null
+
+  if (!isRetirada) {
+    const zones = await prisma.deliveryZone.findMany({
+      where: { active: true },
+      select: { id: true, name: true, fee: true, geometry: true },
+    })
+
+    let matchedZone = null
+    const numLat = lat != null ? Number(lat) : null
+    const numLng = lng != null ? Number(lng) : null
+
+    if (numLat != null && numLng != null && !Number.isNaN(numLat) && !Number.isNaN(numLng) && zones.length > 0) {
+      matchedZone = findDeliveryZoneForPoint(numLat, numLng, zones)
+    }
+
+    if (!matchedZone && deliveryZoneId) {
+      matchedZone = zones.find((z) => z.id === deliveryZoneId) || null
+    }
+
+    if (matchedZone) {
+      actualDeliveryFee = roundMoney(matchedZone.fee)
+      matchedDeliveryZoneId = matchedZone.id
+    } else {
+      if (zones.length > 0 && numLat != null && numLng != null) {
+        return NextResponse.json({ error: 'Endereço fora da área de entrega cadastrada' }, { status: 400 })
+      }
+      actualDeliveryFee = roundMoney(deliveryFee || 0)
+    }
+  }
+
   const preparedOrderItems = await prepareOrderItems(items)
   if ('error' in preparedOrderItems) {
     return NextResponse.json({ error: preparedOrderItems.error }, { status: 400 })
@@ -59,8 +93,7 @@ export async function POST(req: NextRequest) {
 
   const { subtotal, orderItems } = preparedOrderItems
 
-  const actualDeliveryFee = isRetirada ? 0 : (deliveryFee || 0)
-  const total = subtotal + actualDeliveryFee
+  const total = roundMoney(subtotal + actualDeliveryFee)
   const normalizedPaymentMethod = paymentMethod || 'pix'
   const parsedChangeFor = changeFor == null || changeFor === '' ? null : Number(changeFor)
 
@@ -83,7 +116,7 @@ export async function POST(req: NextRequest) {
       reference: isRetirada ? '' : (reference || ''),
       customerLat: isRetirada ? null : (lat != null ? parseFloat(String(lat)) : null),
       customerLng: isRetirada ? null : (lng != null ? parseFloat(String(lng)) : null),
-      deliveryZoneId: isRetirada ? null : (deliveryZoneId || null),
+      deliveryZoneId: isRetirada ? null : (matchedDeliveryZoneId || null),
       type: orderType,
       paymentMethod: normalizedPaymentMethod,
       pixConfirmed: shouldAutoConfirmPixOrder(normalizedPaymentMethod, pixModeSetting?.value),

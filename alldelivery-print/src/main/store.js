@@ -60,6 +60,7 @@ const schema = {
       categories: [],
       products: [],
       comandas: [],
+      deliveryZones: [],
       updatedAt: null,
     },
   },
