@@ -2,7 +2,12 @@ const { app, BrowserWindow, ipcMain, Menu, dialog, shell } = require('electron')
 const path = require('path')
 const store = require('./store')
 const printerManager = require('./printer-manager')
-const { formatReceiptHTML } = require('./receipt-formatter')
+const {
+  formatReceiptHTML,
+  formatCashierOpenHTML,
+  formatCashierTransactionHTML,
+  formatCashierCloseHTML,
+} = require('./receipt-formatter')
 const router = require('./router')
 const localServer = require('./local-server')
 const syncWorker = require('./sync-worker')
@@ -701,6 +706,9 @@ ipcMain.handle('submit-quick-order', async (event, orderData) => {
       subtotal,
       total,
       createdAt: new Date().toISOString(),
+      operatorName: orderData.operatorName || store.get('current_operator')?.name || null,
+      userId: orderData.userId || store.get('current_operator')?.id || null,
+      cashierSessionId: orderData.cashierSessionId || store.get('current_cashier_session')?.id || null,
     }
 
     // Tentar sincronização rápida com a VPS para obter o orderNumber oficial do banco antes de imprimir
@@ -1438,7 +1446,41 @@ ipcMain.handle('set-house-status', async (event, enabled) => {
   }
 })
 
-ipcMain.handle('close-cashier', async () => {
+ipcMain.handle('get-cashier-status', async () => {
+  try {
+    const serverUrl = store.get('serverUrl')
+    const apiPassword = store.get('apiPassword')
+    if (!serverUrl || !apiPassword) {
+      return { ok: false, error: 'Configurações incompletas' }
+    }
+
+    const rootUrl = serverUrl.replace(/\/api\/print.*$/i, '')
+    const url = `${rootUrl}/api/print/cashier?password=${encodeURIComponent(apiPassword)}`
+
+    const res = await fetch(url, {
+      headers: { 'x-api-password': apiPassword },
+    })
+
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}))
+      return { ok: false, error: errData.error || `Erro status ${res.status}` }
+    }
+
+    const data = await res.json()
+    if (data.session) {
+      store.set('current_cashier_session', data.session)
+      store.set('current_operator', { id: data.session.userId, name: data.session.operatorName })
+    } else {
+      store.delete('current_cashier_session')
+      store.delete('current_operator')
+    }
+    return { ok: true, ...data }
+  } catch (err) {
+    return { ok: false, error: err.message }
+  }
+})
+
+ipcMain.handle('open-cashier', async (event, payload = {}) => {
   try {
     const serverUrl = store.get('serverUrl')
     const apiPassword = store.get('apiPassword')
@@ -1450,7 +1492,130 @@ ipcMain.handle('close-cashier', async () => {
     const res = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-api-password': apiPassword },
-      body: JSON.stringify({ action: 'close-cashier' }),
+      body: JSON.stringify({
+        action: 'open-cashier',
+        operatorId: payload.operatorId,
+        operatorName: payload.operatorName,
+        password: payload.password,
+        initialAmount: Number(payload.initialAmount) || 0,
+      }),
+    })
+
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}))
+      return { ok: false, error: errData.error || `Erro status ${res.status}` }
+    }
+
+    const data = await res.json()
+    store.set('current_cashier_session', data.session)
+    store.set('current_operator', { id: data.session.userId, name: data.session.operatorName })
+
+    try {
+      const storeName = store.get('storeName', 'AllDelivery')
+      const paperWidth = store.get('paperWidth', '80mm')
+      const printerName = store.get('defaultPrinter') || ''
+      const htmlContent = formatCashierOpenHTML({
+        storeName,
+        paperWidth,
+        session: data.session,
+        operatorName: data.session.operatorName,
+        initialAmount: data.session.initialAmount,
+      })
+      await printerManager.printHTML({ printerName, htmlContent, paperWidth, copies: 1 })
+    } catch (pe) {
+      console.warn('[Cashier] Erro ao imprimir comprovante de abertura:', pe.message)
+    }
+
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('cashier-opened', data)
+      mainWindow.webContents.send('live-orders-updated', {})
+    }
+
+    return { ok: true, session: data.session }
+  } catch (err) {
+    return { ok: false, error: err.message }
+  }
+})
+
+ipcMain.handle('cashier-transaction', async (event, payload = {}) => {
+  try {
+    const serverUrl = store.get('serverUrl')
+    const apiPassword = store.get('apiPassword')
+    if (!serverUrl || !apiPassword) return { ok: false, error: 'Configurações incompletas' }
+
+    const rootUrl = serverUrl.replace(/\/api\/print.*$/i, '')
+    const url = `${rootUrl}/api/print/cashier?password=${encodeURIComponent(apiPassword)}`
+
+    const currentOp = store.get('current_operator')
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-api-password': apiPassword },
+      body: JSON.stringify({
+        action: 'transaction',
+        type: payload.type,
+        amount: Number(payload.amount),
+        reason: payload.reason,
+        description: payload.description,
+        operatorId: currentOp?.id,
+        operatorName: currentOp?.name || 'Operador',
+      }),
+    })
+
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}))
+      return { ok: false, error: errData.error || `Erro status ${res.status}` }
+    }
+
+    const data = await res.json()
+
+    try {
+      const storeName = store.get('storeName', 'AllDelivery')
+      const paperWidth = store.get('paperWidth', '80mm')
+      const printerName = store.get('defaultPrinter') || ''
+      const htmlContent = formatCashierTransactionHTML({
+        storeName,
+        paperWidth,
+        transaction: data.transaction,
+        operatorName: data.transaction?.operatorName || currentOp?.name,
+        currentCashBalance: data.currentCashBalance,
+      })
+      await printerManager.printHTML({ printerName, htmlContent, paperWidth, copies: 1 })
+    } catch (pe) {
+      console.warn('[Cashier] Erro ao imprimir comprovante de movimentação:', pe.message)
+    }
+
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('cashier-transaction', data)
+    }
+
+    return { ok: true, ...data }
+  } catch (err) {
+    return { ok: false, error: err.message }
+  }
+})
+
+ipcMain.handle('close-cashier', async (event, payload = {}) => {
+  try {
+    const serverUrl = store.get('serverUrl')
+    const apiPassword = store.get('apiPassword')
+    if (!serverUrl || !apiPassword) return { ok: false, error: 'Configurações incompletas' }
+
+    const rootUrl = serverUrl.replace(/\/api\/print.*$/i, '')
+    const url = `${rootUrl}/api/print/cashier?password=${encodeURIComponent(apiPassword)}`
+
+    const currentOp = store.get('current_operator')
+    const currentSession = store.get('current_cashier_session')
+
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-api-password': apiPassword },
+      body: JSON.stringify({
+        action: 'close-cashier',
+        sessionId: currentSession?.id,
+        operatorName: currentOp?.name,
+        finalAmount: payload.finalAmount != null ? Number(payload.finalAmount) : null,
+        notes: payload.notes,
+      }),
     })
 
     if (!res.ok) {
@@ -1462,13 +1627,89 @@ ipcMain.handle('close-cashier', async () => {
     if (data.closedAt) {
       store.set('cashier_last_closed_at', data.closedAt)
     }
+    store.delete('current_cashier_session')
+    store.delete('current_operator')
     store.set('localOrders', [])
 
+    try {
+      const storeName = store.get('storeName', 'AllDelivery')
+      const paperWidth = store.get('paperWidth', '80mm')
+      const printerName = store.get('defaultPrinter') || ''
+      const htmlContent = formatCashierCloseHTML({
+        storeName,
+        paperWidth,
+        session: data.session || {},
+        snapshot: data.snapshot || {},
+        operatorName: data.session?.operatorName || currentOp?.name,
+      })
+      await printerManager.printHTML({ printerName, htmlContent, paperWidth, copies: 1 })
+    } catch (pe) {
+      console.warn('[Cashier] Erro ao imprimir comprovante de fechamento:', pe.message)
+    }
+
     if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send('cashier-closed', { closedAt: data.closedAt })
+      mainWindow.webContents.send('cashier-closed', { closedAt: data.closedAt, session: data.session, snapshot: data.snapshot })
       mainWindow.webContents.send('live-orders-updated', {})
     }
-    return { ok: true, closedAt: data.closedAt }
+    return { ok: true, closedAt: data.closedAt, session: data.session, snapshot: data.snapshot }
+  } catch (err) {
+    return { ok: false, error: err.message }
+  }
+})
+
+ipcMain.handle('get-users', async () => {
+  try {
+    const serverUrl = store.get('serverUrl')
+    const apiPassword = store.get('apiPassword')
+    if (!serverUrl || !apiPassword) return store.get('cached_users', [])
+
+    const rootUrl = serverUrl.replace(/\/api\/print.*$/i, '').replace(/\/+$/, '')
+    const res = await fetch(`${rootUrl}/api/print/users?password=${encodeURIComponent(apiPassword)}`, {
+      headers: { 'x-api-password': apiPassword },
+    })
+    if (!res.ok) return store.get('cached_users', [])
+    const users = await res.json()
+    store.set('cached_users', users)
+    return users
+  } catch (err) {
+    return store.get('cached_users', [])
+  }
+})
+
+ipcMain.handle('create-user', async (event, userData) => {
+  try {
+    const serverUrl = store.get('serverUrl')
+    const apiPassword = store.get('apiPassword')
+    if (!serverUrl || !apiPassword) return { ok: false, error: 'Configurações incompletas' }
+
+    const rootUrl = serverUrl.replace(/\/api\/print.*$/i, '').replace(/\/+$/, '')
+    const res = await fetch(`${rootUrl}/api/print/users?password=${encodeURIComponent(apiPassword)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-api-password': apiPassword },
+      body: JSON.stringify(userData),
+    })
+    const data = await res.json()
+    if (!res.ok) return { ok: false, error: data.error || 'Erro ao cadastrar usuário' }
+    return { ok: true, user: data }
+  } catch (err) {
+    return { ok: false, error: err.message }
+  }
+})
+
+ipcMain.handle('delete-user', async (event, userId) => {
+  try {
+    const serverUrl = store.get('serverUrl')
+    const apiPassword = store.get('apiPassword')
+    if (!serverUrl || !apiPassword) return { ok: false, error: 'Configurações incompletas' }
+
+    const rootUrl = serverUrl.replace(/\/api\/print.*$/i, '').replace(/\/+$/, '')
+    const res = await fetch(`${rootUrl}/api/print/users?password=${encodeURIComponent(apiPassword)}&id=${encodeURIComponent(userId)}`, {
+      method: 'DELETE',
+      headers: { 'x-api-password': apiPassword },
+    })
+    const data = await res.json()
+    if (!res.ok) return { ok: false, error: data.error || 'Erro ao excluir usuário' }
+    return { ok: true }
   } catch (err) {
     return { ok: false, error: err.message }
   }

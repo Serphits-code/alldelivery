@@ -6,6 +6,7 @@ import { printSSEBus } from '@/lib/print-events'
 import { shouldAutoConfirmPixOrder } from '@/lib/pix-mode'
 import { prepareOrderItems } from '@/lib/order-items'
 import { roundMoney } from '@/lib/utils'
+import { getOpenCashierSessionId } from '@/lib/cashier'
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url)
@@ -108,7 +109,9 @@ export async function POST(req: NextRequest) {
       status: (type === 'local' || comandaId) ? 'em_preparo' : 'novo',
       observations: observations || '',
       comandaId: comandaId || null,
-      userId: session?.user?.id || null,
+      userId: body.userId || session?.user?.id || null,
+      operatorName: body.operatorName || session?.user?.name || null,
+      cashierSessionId: body.cashierSessionId || (await getOpenCashierSessionId()),
       items: { create: orderItems },
     },
     include: {

@@ -150,10 +150,13 @@ document.addEventListener('DOMContentLoaded', async () => {
   initComandas()
   await loadLiveOrders()
   await loadComandas()
+  await refreshCashierStatus()
+  await loadUsersTable()
 
-  // Polling automático contínuo para atualizar painel de pedidos, comandas e pedidos rápidos a cada 4s
+  // Polling automático contínuo para atualizar painel de pedidos, comandas, caixa e pedidos rápidos a cada 4s
   setInterval(() => {
     loadLiveOrders()
+    refreshCashierStatus()
     const tabComandas = document.getElementById('tab-comandas')
     if (tabComandas && tabComandas.classList.contains('active')) {
       loadComandas()
@@ -186,6 +189,8 @@ function initTabs() {
         loadComandas()
       } else if (targetId === 'tab-quick-orders') {
         renderQuickOrdersTab()
+      } else if (targetId === 'tab-users') {
+        loadUsersTable()
       } else if (targetId === 'tab-quick') {
         if (quickOrderType === 'delivery') {
           initQuickDeliveryMap()
@@ -2861,9 +2866,54 @@ function setupRealtimeListeners() {
     loadComandas()
     loadLiveOrders()
   })
+
+  // Eventos de Caixa em Tempo Real
+  window.api.onCashierOpened?.(() => {
+    refreshCashierStatus()
+  })
+
+  window.api.onCashierClosed?.(() => {
+    refreshCashierStatus()
+    loadLiveOrders()
+  })
+
+  window.api.onCashierTransaction?.(() => {
+    refreshCashierStatus()
+  })
 }
 
 function setupEventListeners() {
+  // Eventos da Barra Global de Caixa e Modais
+  document.getElementById('btnToggleCashier')?.addEventListener('click', () => {
+    if (currentCashierState.isOpen) {
+      openCloseCashierModal()
+    } else {
+      openOpenCashierModal()
+    }
+  })
+
+  document.getElementById('btnOpenModalEntrada')?.addEventListener('click', () => {
+    openTransactionModal('ENTRADA')
+  })
+
+  document.getElementById('btnOpenModalRetirada')?.addEventListener('click', () => {
+    openTransactionModal('RETIRADA')
+  })
+
+  document.getElementById('btnCancelOpenCashier')?.addEventListener('click', closeOpenCashierModal)
+  document.getElementById('btnConfirmOpenCashier')?.addEventListener('click', handleConfirmOpenCashier)
+
+  document.getElementById('btnCancelTransaction')?.addEventListener('click', closeTransactionModal)
+  document.getElementById('btnConfirmTransaction')?.addEventListener('click', handleConfirmTransaction)
+
+  document.getElementById('btnCancelCloseCashier')?.addEventListener('click', closeCloseCashierModal)
+  document.getElementById('btnConfirmCloseCashier')?.addEventListener('click', confirmCloseCashierFromModal)
+
+  document.getElementById('btnRefreshUsers')?.addEventListener('click', loadUsersTable)
+  document.getElementById('btnOpenCreateUserModal')?.addEventListener('click', openCreateUserModal)
+  document.getElementById('btnCancelCreateUser')?.addEventListener('click', closeCreateUserModal)
+  document.getElementById('btnConfirmCreateUser')?.addEventListener('click', handleConfirmCreateUser)
+
   document.getElementById('btnRefreshPrinters')?.addEventListener('click', async () => {
     await loadPrinters()
     renderCards()
@@ -3243,8 +3293,325 @@ async function handleToggleHouse() {
   }
 }
 
+// ==========================================
+// CAIXA GERAL & TURNOS OPERACIONAIS (ELECTRON)
+// ==========================================
+let currentCashierState = {
+  isOpen: false,
+  session: null,
+  currentCashBalance: 0,
+  reasons: [],
+  operatorName: null,
+}
+let cashierUsersList = []
+
+async function refreshCashierStatus() {
+  try {
+    const res = await window.api.getCashierStatus()
+    if (res && res.ok) {
+      currentCashierState = {
+        isOpen: Boolean(res.isOpen),
+        session: res.session,
+        currentCashBalance: Number(res.currentCashBalance || 0),
+        reasons: res.reasons || [],
+        operatorName: res.operatorName || (res.session ? res.session.operatorName : null),
+      }
+      updateCashierGlobalUI()
+    }
+  } catch (err) {
+    console.warn('[Renderer] Erro ao obter status do caixa:', err.message)
+  }
+}
+
+function updateCashierGlobalUI() {
+  const statusIndicator = document.getElementById('cashierStatusIndicator')
+  const statusDot = document.getElementById('cashierStatusDot')
+  const statusText = document.getElementById('cashierStatusText')
+  const operatorText = document.getElementById('cashierOperatorText')
+  const balanceText = document.getElementById('cashierBalanceText')
+  const btnEntrada = document.getElementById('btnOpenModalEntrada')
+  const btnRetirada = document.getElementById('btnOpenModalRetirada')
+  const btnToggle = document.getElementById('btnToggleCashier')
+
+  if (balanceText) {
+    balanceText.textContent = `R$ ${Number(currentCashierState.currentCashBalance || 0).toFixed(2).replace('.', ',')}`
+  }
+
+  if (currentCashierState.isOpen) {
+    if (statusIndicator) {
+      statusIndicator.className = 'flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
+    }
+    if (statusDot) statusDot.className = 'w-2 h-2 rounded-full bg-emerald-400'
+    if (statusText) statusText.textContent = 'CAIXA ABERTO'
+    if (operatorText) operatorText.textContent = currentCashierState.operatorName || 'Operador'
+    if (btnEntrada) btnEntrada.style.display = 'inline-flex'
+    if (btnRetirada) btnRetirada.style.display = 'inline-flex'
+    if (btnToggle) {
+      btnToggle.className = 'px-4 py-1.5 rounded-xl text-xs font-bold bg-rose-600 text-white hover:bg-rose-500 transition shadow-lg shadow-rose-950/50 flex items-center gap-1.5'
+      btnToggle.innerHTML = '🔒 Fechar Caixa'
+    }
+  } else {
+    if (statusIndicator) {
+      statusIndicator.className = 'flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold bg-amber-500/10 text-amber-400 border border-amber-500/20'
+    }
+    if (statusDot) statusDot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse'
+    if (statusText) statusText.textContent = 'CAIXA FECHADO'
+    if (operatorText) operatorText.textContent = 'Nenhum'
+    if (btnEntrada) btnEntrada.style.display = 'none'
+    if (btnRetirada) btnRetirada.style.display = 'none'
+    if (btnToggle) {
+      btnToggle.className = 'px-4 py-1.5 rounded-xl text-xs font-bold bg-indigo-600 text-white hover:bg-indigo-500 transition shadow-lg shadow-indigo-600/30 flex items-center gap-1.5'
+      btnToggle.innerHTML = '🔓 Abrir Caixa'
+    }
+  }
+}
+
+async function openOpenCashierModal() {
+  const modal = document.getElementById('modalOpenCashier')
+  const select = document.getElementById('selectOpenCashierOperator')
+  const errBox = document.getElementById('openCashierError')
+  const inputPwd = document.getElementById('inputOpenCashierPassword')
+  const inputInit = document.getElementById('inputOpenCashierInitial')
+
+  if (errBox) {
+    errBox.textContent = ''
+    errBox.classList.add('hidden')
+  }
+  if (inputPwd) inputPwd.value = ''
+  if (inputInit) inputInit.value = '0.00'
+
+  if (select) {
+    select.innerHTML = '<option value="">Carregando colaboradores...</option>'
+    try {
+      const users = await window.api.getUsers()
+      cashierUsersList = users || []
+      const eligible = (users || []).filter(u => u.active !== false)
+      if (eligible.length === 0) {
+        select.innerHTML = '<option value="">Nenhum colaborador encontrado (crie na aba Usuários)</option>'
+      } else {
+        select.innerHTML = '<option value="">Selecione o operador...</option>' +
+          eligible.map(u => `<option value="${u.id}" data-name="${u.name}">${u.name} (${u.role === 'operador' ? 'Operador' : u.role === 'admin' ? 'Administrador' : 'Garçom'})</option>`).join('')
+      }
+    } catch {
+      select.innerHTML = '<option value="">Erro ao carregar colaboradores</option>'
+    }
+  }
+
+  if (modal) modal.classList.remove('hidden')
+}
+
+function closeOpenCashierModal() {
+  const modal = document.getElementById('modalOpenCashier')
+  if (modal) modal.classList.add('hidden')
+}
+
+async function handleConfirmOpenCashier() {
+  const select = document.getElementById('selectOpenCashierOperator')
+  const inputPwd = document.getElementById('inputOpenCashierPassword')
+  const inputInit = document.getElementById('inputOpenCashierInitial')
+  const errBox = document.getElementById('openCashierError')
+  const btn = document.getElementById('btnConfirmOpenCashier')
+
+  const operatorId = select ? select.value : ''
+  const selectedOpt = select ? select.options[select.selectedIndex] : null
+  const operatorName = selectedOpt ? selectedOpt.getAttribute('data-name') : ''
+  const password = inputPwd ? inputPwd.value : ''
+  const initialAmount = inputInit ? parseFloat(inputInit.value) : 0
+
+  if (!operatorName) {
+    if (errBox) {
+      errBox.textContent = 'Selecione o operador responsável.'
+      errBox.classList.remove('hidden')
+    }
+    return
+  }
+  if (!password) {
+    if (errBox) {
+      errBox.textContent = 'Informe a senha do operador.'
+      errBox.classList.remove('hidden')
+    }
+    return
+  }
+  if (isNaN(initialAmount) || initialAmount < 0) {
+    if (errBox) {
+      errBox.textContent = 'Informe um valor de abertura válido (>= 0).'
+      errBox.classList.remove('hidden')
+    }
+    return
+  }
+
+  if (btn) {
+    btn.disabled = true
+    btn.textContent = 'Abrindo Caixa...'
+  }
+  if (errBox) errBox.classList.add('hidden')
+
+  try {
+    const res = await window.api.openCashier({
+      operatorId,
+      operatorName,
+      password,
+      initialAmount,
+    })
+
+    if (res && res.ok) {
+      closeOpenCashierModal()
+      alert(`✅ Caixa aberto com sucesso para o operador ${operatorName}!\nFundo inicial: R$ ${initialAmount.toFixed(2).replace('.', ',')}\nComprovante emitido na impressora térmica.`)
+      await refreshCashierStatus()
+      await loadLiveOrders()
+    } else {
+      if (errBox) {
+        errBox.textContent = res?.error || 'Erro ao abrir o caixa'
+        errBox.classList.remove('hidden')
+      }
+    }
+  } catch (err) {
+    if (errBox) {
+      errBox.textContent = 'Falha: ' + err.message
+      errBox.classList.remove('hidden')
+    }
+  } finally {
+    if (btn) {
+      btn.disabled = false
+      btn.textContent = 'Abrir Caixa'
+    }
+  }
+}
+
+function openTransactionModal(type = 'ENTRADA') {
+  const modal = document.getElementById('modalCashierTransaction')
+  const inputType = document.getElementById('inputTransactionType')
+  const title = document.getElementById('modalTransactionTitle')
+  const subtitle = document.getElementById('modalTransactionSubtitle')
+  const iconBox = document.getElementById('modalTransactionIconBox')
+  const selectReason = document.getElementById('selectTransactionReason')
+  const inputAmount = document.getElementById('inputTransactionAmount')
+  const inputDesc = document.getElementById('inputTransactionDesc')
+  const errBox = document.getElementById('transactionError')
+  const btn = document.getElementById('btnConfirmTransaction')
+
+  if (errBox) {
+    errBox.textContent = ''
+    errBox.classList.add('hidden')
+  }
+  if (inputAmount) inputAmount.value = ''
+  if (inputDesc) inputDesc.value = ''
+  if (inputType) inputType.value = type
+
+  const isEntrada = type === 'ENTRADA'
+  if (title) title.textContent = isEntrada ? 'Entrada / Suprimento' : 'Retirada / Sangria'
+  if (subtitle) subtitle.textContent = isEntrada ? 'Adicione dinheiro à gaveta do caixa' : 'Retire dinheiro da gaveta do caixa'
+  if (iconBox) {
+    iconBox.className = isEntrada
+      ? 'w-10 h-10 rounded-2xl bg-emerald-950/60 border border-emerald-500/30 flex items-center justify-center flex-shrink-0 text-emerald-400 text-lg'
+      : 'w-10 h-10 rounded-2xl bg-rose-950/60 border border-rose-500/30 flex items-center justify-center flex-shrink-0 text-rose-400 text-lg'
+    iconBox.textContent = isEntrada ? '➕' : '➖'
+  }
+  if (btn) {
+    btn.className = isEntrada
+      ? 'flex-1 btn-primary py-3 text-xs font-bold bg-emerald-600 hover:bg-emerald-500 shadow-lg shadow-emerald-950/50'
+      : 'flex-1 btn-primary py-3 text-xs font-bold bg-rose-600 hover:bg-rose-500 shadow-lg shadow-rose-950/50'
+  }
+
+  if (selectReason) {
+    const reasons = (currentCashierState.reasons || []).filter(r => r.type === type || r.type === 'AMBOS')
+    if (reasons.length > 0) {
+      selectReason.innerHTML = '<option value="">Selecione um motivo padronizado...</option>' +
+        reasons.map(r => `<option value="${r.title}">${r.title}</option>`).join('') +
+        '<option value="Outro">Outro Motivo</option>'
+    } else {
+      selectReason.innerHTML = '<option value="">Selecione um motivo...</option><option value="Suprimento Geral">Suprimento Geral</option><option value="Sangria de Caixa">Sangria de Caixa</option><option value="Outro">Outro</option>'
+    }
+  }
+
+  if (modal) modal.classList.remove('hidden')
+}
+
+function closeTransactionModal() {
+  const modal = document.getElementById('modalCashierTransaction')
+  if (modal) modal.classList.add('hidden')
+}
+
+async function handleConfirmTransaction() {
+  const inputType = document.getElementById('inputTransactionType')
+  const inputAmount = document.getElementById('inputTransactionAmount')
+  const selectReason = document.getElementById('selectTransactionReason')
+  const inputDesc = document.getElementById('inputTransactionDesc')
+  const errBox = document.getElementById('transactionError')
+  const btn = document.getElementById('btnConfirmTransaction')
+
+  const type = inputType ? inputType.value : 'ENTRADA'
+  const amount = inputAmount ? parseFloat(inputAmount.value) : 0
+  const reason = selectReason ? selectReason.value : ''
+  const description = inputDesc ? inputDesc.value.trim() : ''
+
+  if (isNaN(amount) || amount <= 0) {
+    if (errBox) {
+      errBox.textContent = 'Informe um valor válido maior que zero.'
+      errBox.classList.remove('hidden')
+    }
+    return
+  }
+
+  if (!reason) {
+    if (errBox) {
+      errBox.textContent = 'Selecione um motivo para a operação.'
+      errBox.classList.remove('hidden')
+    }
+    return
+  }
+
+  if (type === 'RETIRADA' && amount > (currentCashierState.currentCashBalance || 0)) {
+    if (!confirm(`Atenção: O valor de sangria (R$ ${amount.toFixed(2)}) é maior que o saldo atual registrado em gaveta (R$ ${Number(currentCashierState.currentCashBalance || 0).toFixed(2)}). Deseja continuar mesmo assim?`)) {
+      return
+    }
+  }
+
+  if (btn) {
+    btn.disabled = true
+    btn.textContent = 'Registrando...'
+  }
+  if (errBox) errBox.classList.add('hidden')
+
+  try {
+    const res = await window.api.cashierTransaction({
+      type,
+      amount,
+      reason,
+      description,
+    })
+
+    if (res && res.ok) {
+      closeTransactionModal()
+      alert(`✅ ${type === 'ENTRADA' ? 'Entrada / Suprimento' : 'Retirada / Sangria'} de R$ ${amount.toFixed(2).replace('.', ',')} realizada com sucesso!\nComprovante emitido na impressora térmica.`)
+      await refreshCashierStatus()
+    } else {
+      if (errBox) {
+        errBox.textContent = res?.error || 'Erro ao registrar operação'
+        errBox.classList.remove('hidden')
+      }
+    }
+  } catch (err) {
+    if (errBox) {
+      errBox.textContent = 'Erro: ' + err.message
+      errBox.classList.remove('hidden')
+    }
+  } finally {
+    if (btn) {
+      btn.disabled = false
+      btn.textContent = 'Confirmar e Imprimir'
+    }
+  }
+}
+
 function openCloseCashierModal() {
   const modal = document.getElementById('modalCloseCashier')
+  const display = document.getElementById('closeCashierBalanceDisplay')
+  const notes = document.getElementById('inputCloseCashierNotes')
+  if (display) {
+    display.textContent = `R$ ${Number(currentCashierState.currentCashBalance || 0).toFixed(2).replace('.', ',')}`
+  }
+  if (notes) notes.value = ''
   if (modal) modal.classList.remove('hidden')
 }
 
@@ -3255,15 +3622,18 @@ function closeCloseCashierModal() {
 
 async function confirmCloseCashierFromModal() {
   const btn = document.getElementById('btnConfirmCloseCashier')
+  const notes = document.getElementById('inputCloseCashierNotes')?.value || ''
+
   if (btn) {
     btn.disabled = true
-    btn.textContent = 'Fechando...'
+    btn.textContent = 'Fechando Caixa...'
   }
   try {
-    const res = await window.api.closeCashier()
+    const res = await window.api.closeCashier({ notes })
     if (res && res.ok) {
       closeCloseCashierModal()
-      alert('✅ Caixa fechado com sucesso! As listas ativas foram arquivadas no Resumo Diário.')
+      alert('✅ Caixa fechado com sucesso!\nComprovante de fechamento e prestação de contas impresso.\nAs vendas foram arquivadas no Caixa Geral.')
+      await refreshCashierStatus()
       await loadLiveOrders()
     } else {
       alert(`⚠️ Erro ao fechar caixa: ${res?.error || 'Falha no servidor'}`)
@@ -3274,6 +3644,142 @@ async function confirmCloseCashierFromModal() {
     if (btn) {
       btn.disabled = false
       btn.textContent = 'Confirmar Fechamento'
+    }
+  }
+}
+
+// ==========================================
+// GESTÃO DE USUÁRIOS & GARÇONS (ELECTRON)
+// ==========================================
+async function loadUsersTable() {
+  const tbody = document.getElementById('usersTableBody')
+  if (!tbody) return
+  tbody.innerHTML = '<tr><td colspan="5" class="py-4 text-center text-xs text-slate-400">Carregando colaboradores...</td></tr>'
+
+  try {
+    const users = await window.api.getUsers()
+    cashierUsersList = users || []
+
+    if (!Array.isArray(users) || users.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="5" class="py-6 text-center text-xs text-slate-500">Nenhum usuário cadastrado. Clique em "+ Novo Usuário" para começar.</td></tr>'
+      return
+    }
+
+    tbody.innerHTML = users.map(u => {
+      const roleLabel = u.role === 'operador'
+        ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-400 border border-amber-500/20">Operador de Caixa</span>'
+        : u.role === 'admin'
+        ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">Administrador</span>'
+        : '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">Garçom (Wi-Fi)</span>'
+
+      return `
+        <tr class="hover:bg-slate-800/40 transition">
+          <td class="py-3 px-4 font-bold text-white text-xs flex items-center gap-2">
+            <span>👤</span>
+            <span>${escapeHtml(u.name)}</span>
+          </td>
+          <td class="py-3 px-4 text-slate-300 text-xs font-mono">${escapeHtml(u.email || '-')}</td>
+          <td class="py-3 px-4 text-xs">${roleLabel}</td>
+          <td class="py-3 px-4 text-xs">
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-400">Ativo</span>
+          </td>
+          <td class="py-3 px-4 text-xs text-right">
+            <button class="px-2.5 py-1 text-xs font-bold text-rose-400 hover:text-rose-300 hover:bg-rose-950/40 rounded-lg border border-rose-500/20 transition cursor-pointer btn-delete-user" data-id="${u.id}" data-name="${escapeHtml(u.name)}">
+              🗑️ Excluir
+            </button>
+          </td>
+        </tr>
+      `
+    }).join('')
+
+    tbody.querySelectorAll('.btn-delete-user').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const id = btn.getAttribute('data-id')
+        const name = btn.getAttribute('data-name')
+        if (!confirm(`Tem certeza que deseja excluir o colaborador "${name}"?`)) return
+        try {
+          const res = await window.api.deleteUser(id)
+          if (res && res.ok) {
+            alert(`Colaborador "${name}" excluído.`)
+            loadUsersTable()
+          } else {
+            alert(`Erro ao excluir: ${res?.error || 'Falha desconhecida'}`)
+          }
+        } catch (e) {
+          alert('Erro: ' + e.message)
+        }
+      })
+    })
+  } catch (err) {
+    tbody.innerHTML = `<tr><td colspan="5" class="py-4 text-center text-xs text-rose-400">Falha ao carregar colaboradores: ${err.message}</td></tr>`
+  }
+}
+
+function openCreateUserModal() {
+  const modal = document.getElementById('modalCreateUser')
+  const name = document.getElementById('inputCreateUserName')
+  const email = document.getElementById('inputCreateUserEmail')
+  const pwd = document.getElementById('inputCreateUserPassword')
+  const errBox = document.getElementById('createUserError')
+
+  if (name) name.value = ''
+  if (email) email.value = ''
+  if (pwd) pwd.value = ''
+  if (errBox) {
+    errBox.textContent = ''
+    errBox.classList.add('hidden')
+  }
+  if (modal) modal.classList.remove('hidden')
+}
+
+function closeCreateUserModal() {
+  const modal = document.getElementById('modalCreateUser')
+  if (modal) modal.classList.add('hidden')
+}
+
+async function handleConfirmCreateUser() {
+  const name = document.getElementById('inputCreateUserName')?.value.trim()
+  const email = document.getElementById('inputCreateUserEmail')?.value.trim()
+  const password = document.getElementById('inputCreateUserPassword')?.value
+  const role = document.getElementById('selectCreateUserRole')?.value || 'garcom'
+  const errBox = document.getElementById('createUserError')
+  const btn = document.getElementById('btnConfirmCreateUser')
+
+  if (!name || !email || !password) {
+    if (errBox) {
+      errBox.textContent = 'Preencha nome, login/email e senha.'
+      errBox.classList.remove('hidden')
+    }
+    return
+  }
+
+  if (btn) {
+    btn.disabled = true
+    btn.textContent = 'Cadastrando...'
+  }
+  if (errBox) errBox.classList.add('hidden')
+
+  try {
+    const res = await window.api.createUser({ name, email, password, role })
+    if (res && res.ok) {
+      closeCreateUserModal()
+      alert(`✅ Colaborador "${name}" cadastrado com sucesso!`)
+      loadUsersTable()
+    } else {
+      if (errBox) {
+        errBox.textContent = res?.error || 'Erro ao cadastrar'
+        errBox.classList.remove('hidden')
+      }
+    }
+  } catch (e) {
+    if (errBox) {
+      errBox.textContent = 'Erro: ' + e.message
+      errBox.classList.remove('hidden')
+    }
+  } finally {
+    if (btn) {
+      btn.disabled = false
+      btn.textContent = 'Cadastrar Usuário'
     }
   }
 }

@@ -256,6 +256,11 @@
       <span id="appStoreName">Garçom AllDelivery</span>
     </div>
     <div style="display: flex; align-items: center; gap: 8px;">
+      <div id="waiterBadgeHeader" style="display: none; align-items: center; gap: 6px; background: #1e293b; border: 1px solid #334155; padding: 4px 10px; border-radius: 12px; font-size: 11px; font-weight: 700;">
+        <span style="color: #94a3b8;">Atendente:</span>
+        <span id="waiterNameHeader" style="color: #6ee7b7;">-</span>
+        <button id="btnSwitchWaiter" type="button" style="background: transparent; border: none; color: #a5b4fc; cursor: pointer; font-size: 10px; font-weight: 800; text-decoration: underline; margin-left: 2px;">Trocar</button>
+      </div>
       <span class="badge-status">Wi-Fi Local</span>
       <button id="btnHeaderCart" class="cart-btn" style="display: none;">
         🛒 <span id="cartCountBadge">0</span>
@@ -655,11 +660,41 @@
         </div>
         <textarea id="txtQuickWaOutput" class="search-box" style="height: 110px; font-family: monospace; font-size: 11px; resize: none; background: #0b1120; margin-top: 4px;" readonly></textarea>
       </div>
+  <!-- MODAL / OVERLAY LOGIN GARÇOM -->
+  <div id="waiterLoginModal" class="modal-backdrop" style="z-index: 999;">
+    <div class="modal-content" style="border-radius: 20px; max-width: 440px; margin: auto; padding: 22px; background: #0f172a; border: 1px solid #334155; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.5);">
+      <div style="text-align: center; margin-bottom: 18px;">
+        <div style="font-size: 36px; margin-bottom: 6px;">👨‍🍳</div>
+        <h3 style="font-size: 19px; font-weight: 900; color: #fff;">Identificação do Atendente</h3>
+        <p style="font-size: 12px; color: #94a3b8; margin-top: 4px;">Selecione seu nome e confirme sua senha para iniciar seus atendimentos.</p>
+      </div>
+
+      <div style="display: flex; flex-direction: column; gap: 14px;">
+        <div>
+          <label style="font-size: 11px; font-weight: 800; color: #94a3b8; display: block; margin-bottom: 6px; text-transform: uppercase;">1. Escolha ou digite seu usuário</label>
+          <div id="waiterQuickPills" style="display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px;">
+            <!-- Pílulas rápidas com nomes de garçons -->
+          </div>
+          <input type="text" id="inputWaiterLogin" class="search-box" placeholder="Nome de usuário ou e-mail" style="width: 100%; font-size: 13px;">
+        </div>
+
+        <div>
+          <label style="font-size: 11px; font-weight: 800; color: #94a3b8; display: block; margin-bottom: 6px; text-transform: uppercase;">2. Senha de Acesso</label>
+          <input type="password" id="inputWaiterPassword" class="search-box" placeholder="••••••••" style="width: 100%; font-size: 14px;">
+        </div>
+
+        <div id="waiterLoginError" style="color: #f87171; background: rgba(239, 68, 68, 0.15); border: 1px solid rgba(239, 68, 68, 0.3); padding: 8px 12px; border-radius: 8px; font-size: 11px; font-weight: 700; display: none;"></div>
+
+        <button type="button" id="btnSubmitWaiterLogin" class="btn-primary" style="margin-top: 6px; padding: 14px; font-size: 14px; font-weight: 800; background: linear-gradient(135deg, #4f46e5, #6366f1); border-radius: 12px;">
+          Entrar e Começar Atendimento
+        </button>
+      </div>
     </div>
   </div>
 
   <script>
     // Estado Global
+    let currentLoggedWaiter = null
     let categories = []
     let products = []
     let comandas = []
@@ -697,9 +732,66 @@
 
     document.addEventListener('DOMContentLoaded', async () => {
       setupEvents()
+      await initWaiterAuth()
       await loadCatalog()
       setupRealtimeEvents()
     })
+
+    async function initWaiterAuth() {
+      const stored = localStorage.getItem('wg_logged_waiter')
+      if (stored) {
+        try {
+          currentLoggedWaiter = JSON.parse(stored)
+          updateWaiterUI()
+          return
+        } catch (e) {}
+      }
+      openWaiterLoginModal()
+    }
+
+    async function openWaiterLoginModal() {
+      const modal = document.getElementById('waiterLoginModal')
+      if (!modal) return
+      modal.classList.add('open')
+
+      try {
+        const res = await fetch('/api/local/users')
+        if (res.ok) {
+          const users = await res.json()
+          const pills = document.getElementById('waiterQuickPills')
+          if (pills && Array.isArray(users) && users.length > 0) {
+            pills.innerHTML = users.map(u => `
+              <button type="button" class="modal-chip" data-login="${u.email || u.name}">
+                👤 ${u.name}
+              </button>
+            `).join('')
+
+            pills.querySelectorAll('.modal-chip').forEach(btn => {
+              btn.addEventListener('click', () => {
+                pills.querySelectorAll('.modal-chip').forEach(b => b.classList.remove('selected'))
+                btn.classList.add('selected')
+                document.getElementById('inputWaiterLogin').value = btn.dataset.login
+                document.getElementById('inputWaiterPassword').focus()
+              })
+            })
+          }
+        }
+      } catch (err) {}
+    }
+
+    function updateWaiterUI() {
+      const badge = document.getElementById('waiterBadgeHeader')
+      const nameEl = document.getElementById('waiterNameHeader')
+      const modal = document.getElementById('waiterLoginModal')
+      if (currentLoggedWaiter && currentLoggedWaiter.name) {
+        if (badge) badge.style.display = 'flex'
+        if (nameEl) nameEl.textContent = currentLoggedWaiter.name
+        if (modal) modal.classList.remove('open')
+      } else {
+        if (badge) badge.style.display = 'none'
+        openWaiterLoginModal()
+      }
+    }
 
     function setupRealtimeEvents() {
       try {
@@ -1293,6 +1385,8 @@
           responsibleName: selectedComanda.responsibleName || 'Mesa',
           type: 'local',
           status: 'em_preparo',
+          operatorName: currentLoggedWaiter?.name || null,
+          userId: currentLoggedWaiter?.id || null,
           autoPrint: true,
           items: cart.map(it => ({
             productId: it.productId,
@@ -1934,6 +2028,8 @@
           customerLng: isDelivery ? wgCustomerLng : null,
           type: isDelivery ? 'delivery' : 'retirada',
           status: 'em_preparo',
+          operatorName: currentLoggedWaiter?.name || null,
+          userId: currentLoggedWaiter?.id || null,
           paymentMethod: quickPaymentMethod,
           changeFor: (quickPaymentMethod === 'dinheiro' && changeVal > grandTotal) ? changeVal : null,
           observations: obs || (isDelivery ? 'Pedido Delivery Express (Garçom)' : 'Pedido Rápido (Balcão)'),
@@ -2045,6 +2141,57 @@
     // EVENTOS GERAIS
     // ==========================================
     function setupEvents() {
+      // Autenticação de garçom
+      const btnSubmitLogin = document.getElementById('btnSubmitWaiterLogin')
+      if (btnSubmitLogin) {
+        btnSubmitLogin.onclick = async () => {
+          const email = document.getElementById('inputWaiterLogin').value.trim()
+          const password = document.getElementById('inputWaiterPassword').value
+          const errEl = document.getElementById('waiterLoginError')
+          if (!email || !password) {
+            errEl.textContent = 'Informe seu usuário e senha.'
+            errEl.style.display = 'block'
+            return
+          }
+          btnSubmitLogin.disabled = true
+          btnSubmitLogin.textContent = 'Verificando...'
+          errEl.style.display = 'none'
+          try {
+            const res = await fetch('/api/local/auth/login', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ email, password }),
+            })
+            const data = await res.json()
+            if (res.ok && data.user) {
+              currentLoggedWaiter = data.user
+              localStorage.setItem('wg_logged_waiter', JSON.stringify(data.user))
+              document.getElementById('inputWaiterPassword').value = ''
+              updateWaiterUI()
+              showToast(`Olá, ${data.user.name}! Bom trabalho!`)
+            } else {
+              errEl.textContent = data.error || 'Credenciais inválidas'
+              errEl.style.display = 'block'
+            }
+          } catch (e) {
+            errEl.textContent = 'Erro ao conectar ao servidor local'
+            errEl.style.display = 'block'
+          } finally {
+            btnSubmitLogin.disabled = false
+            btnSubmitLogin.textContent = 'Entrar e Começar Atendimento'
+          }
+        }
+      }
+
+      const btnSwitch = document.getElementById('btnSwitchWaiter')
+      if (btnSwitch) {
+        btnSwitch.onclick = () => {
+          localStorage.removeItem('wg_logged_waiter')
+          currentLoggedWaiter = null
+          updateWaiterUI()
+        }
+      }
+
       // Switch superior entre Comandas e Pedido Rápido
       document.getElementById('tabNavComandas').onclick = () => switchMode('comandas')
       document.getElementById('tabNavQuick').onclick = () => switchMode('quick')

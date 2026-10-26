@@ -1,8 +1,30 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { AlertTriangle, Calendar, CheckCircle2, Phone, MapPin, Clock, ShoppingBag, CreditCard, ChefHat, XCircle, FileText } from 'lucide-react'
-import { formatCurrency, formatDate, formatPhone, getPaymentMethodLabel, getOrderStatusLabel } from '@/lib/utils'
+import {
+  AlertTriangle,
+  Calendar,
+  CheckCircle2,
+  Clock,
+  CreditCard,
+  FileText,
+  Lock,
+  Plus,
+  RefreshCw,
+  Search,
+  Settings,
+  ShoppingBag,
+  Store,
+  Trash2,
+  TrendingDown,
+  TrendingUp,
+  Truck,
+  UserCheck,
+  Users,
+  Wallet,
+  X,
+} from 'lucide-react'
+import { formatCurrency, formatDate, formatPhone, getOrderStatusLabel, getPaymentMethodLabel } from '@/lib/utils'
 import { getLocalDateString } from '@/lib/date-utils'
 import toast from 'react-hot-toast'
 
@@ -35,6 +57,10 @@ interface OrderSummary {
   comandaId?: string | null
   comanda?: { id: string; number: number } | null
   driver: { id: string; name: string } | null
+  userId?: string | null
+  user?: { id: string; name: string; role: string } | null
+  operatorName?: string | null
+  cashierSessionId?: string | null
   preparedAt: string | null
   sentAt: string | null
   readyForPickupAt: string | null
@@ -43,640 +69,767 @@ interface OrderSummary {
   items: OrderItem[]
 }
 
-interface StalledDeliveryAlert {
-  lastClosedAt: string | null
+interface CashierTransaction {
+  id: string
+  cashierSessionId: string
+  type: 'entrada' | 'retirada'
+  amount: number
+  reason: string
+  description?: string | null
+  operatorId?: string | null
+  operatorName: string
+  createdAt: string
+}
+
+interface CashierSessionData {
+  id: string
+  sessionNumber: number
+  status: 'aberto' | 'fechado'
+  operatorId: string | null
+  operatorName: string
+  openedAt: string
+  closedAt: string | null
+  initialAmount: number
+  finalAmount: number | null
+  expectedCash: number
+  currentCashBalance: number
+  totalInflows: number
+  totalOutflows: number
+  cashSales: number
+  notes?: string | null
+  summary: any
+  transactions: CashierTransaction[]
   orders: OrderSummary[]
 }
 
-export default function DailySummaryPage() {
+interface WaiterAuditItem {
+  userId: string | null
+  name: string
+  orderCount: number
+  totalRevenue: number
+  paymentBreakdown: Record<string, { count: number; total: number }>
+}
+
+interface CashierReason {
+  id: string
+  type: 'entrada' | 'retirada'
+  title: string
+  active: boolean
+  order: number
+}
+
+export default function CaixaGeralPage() {
   const [date, setDate] = useState(() => getLocalDateString())
-  const [viewMode, setViewMode] = useState<'date' | 'shift'>('date')
   const [orders, setOrders] = useState<OrderSummary[]>([])
+  const [sessions, setSessions] = useState<CashierSessionData[]>([])
+  const [waiterAudit, setWaiterAudit] = useState<WaiterAuditItem[]>([])
   const [totalDay, setTotalDay] = useState(0)
   const [totalDeliveryFees, setTotalDeliveryFees] = useState(0)
   const [totalDeliveries, setTotalDeliveries] = useState(0)
-  const [unfinalizedCount, setUnfinalizedCount] = useState(0)
-  const [unfinalizedTotal, setUnfinalizedTotal] = useState(0)
   const [finalizedTotal, setFinalizedTotal] = useState(0)
-  const [cashierLastClosedAt, setCashierLastClosedAt] = useState<string | null>(null)
-  const [finalizedPaymentBreakdown, setFinalizedPaymentBreakdown] = useState<Record<string, { count: number; total: number }>>({})
-  const [channelBreakdown, setChannelBreakdown] = useState<Record<string, { count: number; total: number }>>({})
-  const [selectedChannel, setSelectedChannel] = useState<'all' | 'delivery' | 'comanda' | 'rapido'>('all')
-  const [stalledAlert, setStalledAlert] = useState<StalledDeliveryAlert | null>(null)
   const [loading, setLoading] = useState(false)
-  const [expandedId, setExpandedId] = useState<string | null>(null)
-  const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null)
+  const [expandedSessionId, setExpandedSessionId] = useState<string | null>(null)
+  const [sessionActiveTab, setSessionActiveTab] = useState<Record<string, 'pedidos' | 'movimentacoes'>>({})
+  const [orderSearch, setOrderSearch] = useState('')
+  const [selectedWaiterFilter, setSelectedWaiterFilter] = useState<string>('all')
 
-  const fetchSummary = useCallback(async () => {
+  // Modal de Configuração de Motivos
+  const [showReasonsModal, setShowReasonsModal] = useState(false)
+  const [reasons, setReasons] = useState<CashierReason[]>([])
+  const [newReasonType, setNewReasonType] = useState<'entrada' | 'retirada'>('entrada')
+  const [newReasonTitle, setNewReasonTitle] = useState('')
+  const [isSavingReason, setIsSavingReason] = useState(false)
+
+  const fetchCaixaGeral = useCallback(async () => {
     setLoading(true)
     try {
-      const url = viewMode === 'shift' ? '/api/admin/summary?shift=current' : `/api/admin/summary?date=${date}`
-      const res = await fetch(url)
+      const res = await fetch(`/api/admin/summary?date=${date}`)
       if (res.ok) {
         const data = await res.json()
         setOrders(data.orders || [])
+        setSessions(data.sessions || [])
+        setWaiterAudit(data.waiterAudit || [])
         setTotalDay(data.total || 0)
         setTotalDeliveryFees(data.totalDeliveryFees || 0)
         setTotalDeliveries(data.totalDeliveries || 0)
-        setFinalizedPaymentBreakdown(data.finalizedPaymentBreakdown || {})
         setFinalizedTotal(data.finalizedTotal || 0)
-        setChannelBreakdown(data.channelBreakdown || {})
-        setStalledAlert(data.stalledDeliveryAlert || null)
-        setUnfinalizedCount(data.unfinalizedCount || 0)
-        setUnfinalizedTotal(data.unfinalizedTotal || 0)
-        setCashierLastClosedAt(data.cashierLastClosedAt || null)
+
+        // Expandir por padrão a sessão aberta ou a mais recente
+        if (data.sessions && data.sessions.length > 0) {
+          const openSession = data.sessions.find((s: CashierSessionData) => s.status === 'aberto')
+          if (openSession) {
+            setExpandedSessionId(openSession.id)
+          } else if (!expandedSessionId) {
+            setExpandedSessionId(data.sessions[data.sessions.length - 1].id)
+          }
+        }
       }
-    } catch {} finally { setLoading(false) }
-  }, [date, viewMode])
+    } catch {
+      toast.error('Erro ao carregar dados do Caixa Geral')
+    } finally {
+      setLoading(false)
+    }
+  }, [date, expandedSessionId])
+
+  const fetchReasons = useCallback(async () => {
+    try {
+      const res = await fetch('/api/admin/cashier/reasons')
+      if (res.ok) {
+        setReasons(await res.json())
+      }
+    } catch {}
+  }, [])
 
   useEffect(() => {
-    fetchSummary()
-  }, [fetchSummary])
+    fetchCaixaGeral()
+  }, [fetchCaixaGeral])
 
-  const updateStalledOrderStatus = async (orderId: string, status: 'entregue' | 'cancelado') => {
-    setUpdatingOrderId(orderId)
+  useEffect(() => {
+    if (showReasonsModal) {
+      fetchReasons()
+    }
+  }, [showReasonsModal, fetchReasons])
+
+  const handleCreateReason = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!newReasonTitle.trim()) return
+    setIsSavingReason(true)
     try {
-      const res = await fetch(`/api/admin/orders/${orderId}/status`, {
+      const res = await fetch('/api/admin/cashier/reasons', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          type: newReasonType,
+          title: newReasonTitle.trim(),
+        }),
+      })
+      if (res.ok) {
+        toast.success('Motivo criado com sucesso!')
+        setNewReasonTitle('')
+        fetchReasons()
+      } else {
+        toast.error('Erro ao criar motivo')
+      }
+    } catch {
+      toast.error('Erro de conexão')
+    } finally {
+      setIsSavingReason(false)
+    }
+  }
+
+  const handleDeleteReason = async (id: string) => {
+    if (!confirm('Deseja excluir este motivo?')) return
+    try {
+      const res = await fetch(`/api/admin/cashier/reasons?id=${id}`, { method: 'DELETE' })
+      if (res.ok) {
+        toast.success('Motivo removido')
+        fetchReasons()
+      }
+    } catch {
+      toast.error('Erro ao remover motivo')
+    }
+  }
+
+  const handleToggleReasonActive = async (reason: CashierReason) => {
+    try {
+      const res = await fetch('/api/admin/cashier/reasons', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status }),
+        body: JSON.stringify({ id: reason.id, active: !reason.active }),
       })
-
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}))
-        toast.error(data.error || 'Erro ao atualizar pedido')
-        return
+      if (res.ok) {
+        toast.success(reason.active ? 'Motivo desativado' : 'Motivo ativado')
+        fetchReasons()
       }
-
-      toast.success(status === 'entregue' ? 'Entrega confirmada' : 'Pedido cancelado')
-      await fetchSummary()
     } catch {
-      toast.error('Erro ao atualizar pedido')
-    } finally {
-      setUpdatingOrderId(null)
+      toast.error('Erro ao atualizar motivo')
     }
   }
-
-  const cancelStalledOrder = (orderId: string) => {
-    if (!confirm('Tem certeza que deseja cancelar este pedido?')) return
-    updateStalledOrderStatus(orderId, 'cancelado')
-  }
-
-  const deliveryMinutes = (order: OrderSummary) => {
-    if (!order.deliveredAt) return null
-    return Math.round((new Date(order.deliveredAt).getTime() - new Date(order.createdAt).getTime()) / 60000)
-  }
-
-  const elapsedFrom = (dateValue: string | null | undefined) => {
-    if (!dateValue) return null
-    const minutes = Math.max(0, Math.floor((Date.now() - new Date(dateValue).getTime()) / 60000))
-    if (minutes < 1) return '<1min'
-    if (minutes < 60) return `${minutes}min`
-    const hours = Math.floor(minutes / 60)
-    const rest = minutes % 60
-    if (hours < 24) return rest > 0 ? `${hours}h ${rest}min` : `${hours}h`
-    const days = Math.floor(hours / 24)
-    const dayHours = hours % 24
-    return dayHours > 0 ? `${days}d ${dayHours}h` : `${days}d`
-  }
-
-  const statusColor = (s: string) => {
-    const map: Record<string, string> = {
-      novo: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400',
-      em_preparo: 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400',
-      em_rota: 'bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400',
-      pronto_retirada: 'bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400',
-      entregue: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400',
-      cancelado: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400',
-    }
-    return map[s] || 'bg-gray-100 text-gray-600'
-  }
-
-  const stalledOrders = stalledAlert?.orders || []
 
   return (
-    <div>
-      <h1 className="text-2xl font-bold text-gray-900 dark:text-white mb-6">Resumo Diário</h1>
+    <div className="space-y-6 pb-12">
+      {/* CABEÇALHO */}
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Caixa Geral</h1>
+            {sessions.some((s) => s.status === 'aberto') && (
+              <span className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 animate-pulse">
+                <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
+                Caixa Aberto em Tempo Real
+              </span>
+            )}
+          </div>
+          <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+            Gestão consolidada de turnos, operadores, entradas, sangrias e auditoria de pedidos
+          </p>
+        </div>
 
-      {stalledOrders.length > 0 && (
-        <div className="mb-6 rounded-xl border border-amber-300 bg-amber-50 p-5 shadow-sm dark:border-amber-800 dark:bg-amber-900/20">
-          <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-            <div className="flex items-start gap-3">
-              <div className="rounded-lg bg-amber-100 p-2 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">
-                <AlertTriangle className="h-5 w-5" />
-              </div>
-              <div>
-                <h2 className="font-bold text-amber-900 dark:text-amber-100">Entregas aguardando fechamento</h2>
-                <p className="text-sm text-amber-800 dark:text-amber-200">
-                  {stalledOrders.length} pedido{stalledOrders.length > 1 ? 's' : ''} de delivery ficou parado depois que o delivery fechou e virou o dia.
-                </p>
-                {stalledAlert?.lastClosedAt && (
-                  <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">
-                    Delivery fechado em {formatDate(stalledAlert.lastClosedAt)}
-                  </p>
-                )}
-              </div>
-            </div>
+        <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
+          {/* Seletor de Data */}
+          <div className="flex items-center gap-2 bg-white dark:bg-gray-900 px-3 py-1.5 rounded-xl border border-gray-200 dark:border-gray-800 shadow-sm text-xs">
+            <Calendar className="w-4 h-4 text-gray-400" />
+            <input
+              type="date"
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+              className="bg-transparent text-gray-900 dark:text-white focus:outline-none font-medium cursor-pointer"
+            />
           </div>
 
-          <div className="space-y-3">
-            {stalledOrders.map((order) => {
-              const waitingSince = order.sentAt || order.preparedAt || order.createdAt
-              const orderAddress = [order.customerAddress, order.addressNumber].filter(Boolean).join(', ')
-              const isUpdating = updatingOrderId === order.id
+          {/* Botão de Atualizar */}
+          <button
+            onClick={() => fetchCaixaGeral()}
+            disabled={loading}
+            className="p-2 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl hover:bg-gray-50 dark:hover:bg-gray-800 text-gray-600 dark:text-gray-300 transition-colors shadow-sm disabled:opacity-50"
+            title="Atualizar dados"
+          >
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+          </button>
 
-              return (
-                <div key={order.id} className="rounded-lg border border-amber-200 bg-white p-4 dark:border-amber-900/60 dark:bg-gray-950/60">
-                  <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-                    <div className="min-w-0 flex-1">
-                      <div className="mb-2 flex flex-wrap items-center gap-2">
-                        <span className="font-bold text-gray-900 dark:text-white">#{order.orderNumber}</span>
-                        <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${statusColor(order.status)}`}>
-                          {getOrderStatusLabel(order.status)}
+          {/* Botão de Configuração de Motivos */}
+          <button
+            onClick={() => setShowReasonsModal(true)}
+            className="flex items-center gap-2 px-3.5 py-2 bg-gray-900 hover:bg-black text-white dark:bg-gray-800 dark:hover:bg-gray-700 rounded-xl text-xs font-bold transition-all shadow-sm active:scale-95 border border-gray-700"
+          >
+            <Settings className="w-3.5 h-3.5 text-indigo-400" />
+            <span>Configurar Motivos</span>
+          </button>
+        </div>
+      </div>
+
+      {/* CARDS COM TOTAIS DO DIA */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="bg-white dark:bg-gray-900 p-4 rounded-2xl border border-gray-200 dark:border-gray-800 shadow-sm">
+          <p className="text-xs font-bold text-gray-500 dark:text-gray-400">Total Faturado no Dia</p>
+          <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-1">{formatCurrency(totalDay)}</p>
+          <p className="text-[11px] text-gray-400 mt-0.5">{orders.filter((o) => o.status !== 'cancelado').length} pedidos confirmados</p>
+        </div>
+
+        <div className="bg-white dark:bg-gray-900 p-4 rounded-2xl border border-gray-200 dark:border-gray-800 shadow-sm">
+          <p className="text-xs font-bold text-gray-500 dark:text-gray-400">Caixas / Turnos no Dia</p>
+          <p className="text-2xl font-black text-indigo-600 dark:text-indigo-400 mt-1">{sessions.length}</p>
+          <p className="text-[11px] text-gray-400 mt-0.5">
+            {sessions.filter((s) => s.status === 'aberto').length} aberto • {sessions.filter((s) => s.status === 'fechado').length} fechados
+          </p>
+        </div>
+
+        <div className="bg-white dark:bg-gray-900 p-4 rounded-2xl border border-gray-200 dark:border-gray-800 shadow-sm">
+          <p className="text-xs font-bold text-gray-500 dark:text-gray-400">Total Taxas de Entrega</p>
+          <p className="text-2xl font-black text-blue-600 dark:text-blue-400 mt-1">{formatCurrency(totalDeliveryFees)}</p>
+          <p className="text-[11px] text-gray-400 mt-0.5">{totalDeliveries} entregas realizadas</p>
+        </div>
+
+        <div className="bg-white dark:bg-gray-900 p-4 rounded-2xl border border-gray-200 dark:border-gray-800 shadow-sm">
+          <p className="text-xs font-bold text-gray-500 dark:text-gray-400">Vendas Finalizadas</p>
+          <p className="text-2xl font-black text-amber-600 dark:text-amber-400 mt-1">{formatCurrency(finalizedTotal)}</p>
+          <p className="text-[11px] text-gray-400 mt-0.5">Entregues ou Prontos no Balcão</p>
+        </div>
+      </div>
+
+      {/* SEÇÃO PRINCIPAL: SESSÕES DE CAIXA AGRUPADAS POR OPERADOR */}
+      <div className="space-y-4">
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-bold text-gray-900 dark:text-white flex items-center gap-2">
+            <Wallet className="w-5 h-5 text-indigo-600" />
+            Caixas e Turnos de Atendimento
+          </h2>
+          <span className="text-xs text-gray-400 font-medium">{sessions.length} turno(s) registrado(s)</span>
+        </div>
+
+        {sessions.length === 0 ? (
+          <div className="bg-white dark:bg-gray-900 rounded-2xl p-10 text-center border border-gray-200 dark:border-gray-800">
+            <Lock className="w-10 h-10 text-gray-400 mx-auto mb-3 opacity-60" />
+            <h3 className="font-bold text-gray-900 dark:text-white">Nenhum caixa registrado para esta data</h3>
+            <p className="text-xs text-gray-500 mt-1 max-w-md mx-auto">
+              Para abrir um caixa com operador, senha e fundo inicial, utilize o aplicativo de impressão e PDV no Electron.
+            </p>
+          </div>
+        ) : (
+          sessions.map((session) => {
+            const isExpanded = expandedSessionId === session.id
+            const activeTab = sessionActiveTab[session.id] || 'pedidos'
+
+            // Filtragem de pedidos dentro da sessão
+            const sessionFilteredOrders = session.orders.filter((o) => {
+              if (selectedWaiterFilter !== 'all') {
+                const wName = o.operatorName || o.user?.name || 'Não identificado / Balcão'
+                if ((o.userId || wName) !== selectedWaiterFilter) return false
+              }
+              if (orderSearch.trim()) {
+                const q = orderSearch.toLowerCase()
+                const matchNum = String(o.orderNumber).includes(q.replace('#', ''))
+                const matchName = (o.customerName || '').toLowerCase().includes(q)
+                return matchNum || matchName
+              }
+              return true
+            })
+
+            return (
+              <div
+                key={session.id}
+                className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 shadow-sm overflow-hidden transition-all"
+              >
+                {/* CABEÇALHO DO CAIXA */}
+                <div
+                  onClick={() => setExpandedSessionId(isExpanded ? null : session.id)}
+                  className="p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 cursor-pointer hover:bg-gray-50/50 dark:hover:bg-gray-800/40 transition-colors"
+                >
+                  <div className="flex items-center gap-4">
+                    <div
+                      className={`w-12 h-12 rounded-2xl flex items-center justify-center font-black text-base shadow-sm shrink-0 ${
+                        session.status === 'aberto'
+                          ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30'
+                          : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-gray-700'
+                      }`}
+                    >
+                      #{session.sessionNumber}
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <h3 className="text-base font-bold text-gray-900 dark:text-white">
+                          Caixa #{session.sessionNumber}
+                        </h3>
+                        <span
+                          className={`text-[11px] font-extrabold px-2.5 py-0.5 rounded-full uppercase tracking-wider ${
+                            session.status === 'aberto'
+                              ? 'bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700'
+                              : 'bg-gray-200 dark:bg-gray-800 text-gray-700 dark:text-gray-400'
+                          }`}
+                        >
+                          {session.status === 'aberto' ? '🟢 Aberto' : '🔒 Fechado'}
                         </span>
-                        {order.driver && (
-                          <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-700 dark:bg-gray-800 dark:text-gray-300">
-                            Entregador: {order.driver.name}
-                          </span>
+                      </div>
+                      <p className="text-xs text-gray-500 dark:text-gray-400 mt-1 flex items-center gap-2">
+                        <span>
+                          👤 Operador: <strong>{session.operatorName}</strong>
+                        </span>
+                        <span>•</span>
+                        <span>
+                          🕒 Abertura: {new Date(session.openedAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+                        </span>
+                        {session.closedAt && (
+                          <>
+                            <span>•</span>
+                            <span>
+                              Fechamento: {new Date(session.closedAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+                            </span>
+                          </>
                         )}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* INDICADORES RÁPIDOS NO HEADER DO CARD */}
+                  <div className="flex flex-wrap items-center gap-4 text-xs font-semibold">
+                    <div className="text-right">
+                      <span className="text-gray-400 block text-[10px] font-bold uppercase">Fundo Inicial</span>
+                      <span className="text-gray-900 dark:text-white font-black text-sm">
+                        {formatCurrency(session.initialAmount)}
+                      </span>
+                    </div>
+
+                    <div className="text-right">
+                      <span className="text-emerald-500 block text-[10px] font-bold uppercase">Entradas</span>
+                      <span className="text-emerald-600 dark:text-emerald-400 font-black text-sm">
+                        +{formatCurrency(session.totalInflows)}
+                      </span>
+                    </div>
+
+                    <div className="text-right">
+                      <span className="text-red-500 block text-[10px] font-bold uppercase">Retiradas</span>
+                      <span className="text-red-600 dark:text-red-400 font-black text-sm">
+                        -{formatCurrency(session.totalOutflows)}
+                      </span>
+                    </div>
+
+                    <div className="text-right bg-indigo-50 dark:bg-indigo-950/40 px-3 py-1.5 rounded-xl border border-indigo-200 dark:border-indigo-800">
+                      <span className="text-indigo-600 dark:text-indigo-400 block text-[10px] font-bold uppercase">
+                        Saldo em Dinheiro
+                      </span>
+                      <span className="text-indigo-700 dark:text-indigo-300 font-black text-base">
+                        {formatCurrency(session.currentCashBalance)}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* CONTEÚDO EXPANDIDO */}
+                {isExpanded && (
+                  <div className="border-t border-gray-100 dark:border-gray-800 p-5 bg-gray-50/50 dark:bg-gray-950/40 space-y-5">
+                    {/* GRID DE MIGRACÃO / DETALHES DE FORMAS DE PAGAMENTO DO CAIXA */}
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                      <div className="bg-white dark:bg-gray-900 p-3 rounded-xl border border-gray-200 dark:border-gray-800">
+                        <span className="text-gray-400 font-medium">💵 Vendas em Dinheiro</span>
+                        <p className="text-base font-bold text-gray-900 dark:text-white mt-0.5">
+                          {formatCurrency(session.cashSales)}
+                        </p>
                       </div>
 
-                      <p className="font-medium text-gray-900 dark:text-white">{order.customerName}</p>
-                      <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm text-gray-600 dark:text-gray-400">
-                        {order.customerPhone && (
-                          <span className="flex items-center gap-1"><Phone className="h-3.5 w-3.5" />{formatPhone(order.customerPhone)}</span>
-                        )}
-                        {orderAddress && (
-                          <span className="flex items-center gap-1"><MapPin className="h-3.5 w-3.5" />{orderAddress}</span>
-                        )}
-                        <span className="flex items-center gap-1"><Clock className="h-3.5 w-3.5" />Parado há {elapsedFrom(waitingSince)}</span>
+                      <div className="bg-white dark:bg-gray-900 p-3 rounded-xl border border-gray-200 dark:border-gray-800">
+                        <span className="text-gray-400 font-medium">📱 Vendas em PIX</span>
+                        <p className="text-base font-bold text-gray-900 dark:text-white mt-0.5">
+                          {formatCurrency(session.summary?.paymentBreakdown?.pix?.total || 0)}
+                        </p>
                       </div>
-                      <p className="mt-2 text-xs text-gray-500 dark:text-gray-500">
-                        Pedido em {formatDate(order.createdAt)} • {order.items.length} item{order.items.length !== 1 ? 's' : ''} • {formatCurrency(order.total)}
-                      </p>
-                      {order.observations && order.observations.replace(/\[LOCAL-ID:[^\]]+\]/g, '').trim() && (
-                        <div className="mt-2 rounded-lg border border-amber-300 bg-amber-100/70 dark:border-amber-800 dark:bg-amber-900/30 p-2 text-xs text-amber-900 dark:text-amber-200">
-                          <span className="font-semibold">Obs: </span>
-                          {order.observations.replace(/\[LOCAL-ID:[^\]]+\]/g, '').trim()}
+
+                      <div className="bg-white dark:bg-gray-900 p-3 rounded-xl border border-gray-200 dark:border-gray-800">
+                        <span className="text-gray-400 font-medium">💳 Cartão de Crédito</span>
+                        <p className="text-base font-bold text-gray-900 dark:text-white mt-0.5">
+                          {formatCurrency(session.summary?.paymentBreakdown?.cartao_credito?.total || 0)}
+                        </p>
+                      </div>
+
+                      <div className="bg-white dark:bg-gray-900 p-3 rounded-xl border border-gray-200 dark:border-gray-800">
+                        <span className="text-gray-400 font-medium">💳 Cartão de Débito</span>
+                        <p className="text-base font-bold text-gray-900 dark:text-white mt-0.5">
+                          {formatCurrency(session.summary?.paymentBreakdown?.cartao_debito?.total || 0)}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* ABAS INTERNAS DO CAIXA (PEDIDOS vs MOVIMENTAÇÕES) */}
+                    <div className="flex items-center justify-between border-b border-gray-200 dark:border-gray-800 pb-2">
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setSessionActiveTab((prev) => ({ ...prev, [session.id]: 'pedidos' }))}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                            activeTab === 'pedidos'
+                              ? 'bg-indigo-600 text-white shadow-sm'
+                              : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white'
+                          }`}
+                        >
+                          📦 Pedidos do Turno ({session.orders.length})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSessionActiveTab((prev) => ({ ...prev, [session.id]: 'movimentacoes' }))}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                            activeTab === 'movimentacoes'
+                              ? 'bg-indigo-600 text-white shadow-sm'
+                              : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white'
+                          }`}
+                        >
+                          💸 Entradas e Sangrias ({session.transactions.length})
+                        </button>
+                      </div>
+
+                      {/* FILTRO DE PESQUISA RÁPIDA DE PEDIDOS */}
+                      {activeTab === 'pedidos' && (
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="text"
+                            value={orderSearch}
+                            onChange={(e) => setOrderSearch(e.target.value)}
+                            placeholder="Buscar pedido ou cliente..."
+                            className="text-xs px-3 py-1.5 rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 text-gray-900 dark:text-white placeholder:text-gray-400 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                          />
                         </div>
                       )}
                     </div>
 
-                    <div className="flex flex-col gap-2 sm:flex-row lg:flex-col xl:flex-row">
-                      <button
-                        type="button"
-                        onClick={() => updateStalledOrderStatus(order.id, 'entregue')}
-                        disabled={isUpdating}
-                        className="inline-flex items-center justify-center rounded-lg bg-green-600 px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-50"
-                      >
-                        <CheckCircle2 className="mr-2 h-4 w-4" /> Confirmar entrega
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => cancelStalledOrder(order.id)}
-                        disabled={isUpdating}
-                        className="inline-flex items-center justify-center rounded-lg bg-red-600 px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
-                      >
-                        <XCircle className="mr-2 h-4 w-4" /> Cancelar
-                      </button>
+                    {/* ABA 1: LISTAGEM DE PEDIDOS DO CAIXA */}
+                    {activeTab === 'pedidos' && (
+                      <div className="space-y-2">
+                        {sessionFilteredOrders.length === 0 ? (
+                          <p className="text-xs text-gray-400 text-center py-6">Nenhum pedido encontrado neste turno.</p>
+                        ) : (
+                          <div className="overflow-x-auto">
+                            <table className="w-full text-left text-xs">
+                              <thead>
+                                <tr className="border-b border-gray-200 dark:border-gray-800 text-gray-400 uppercase tracking-wider text-[10px]">
+                                  <th className="py-2.5 px-3">Pedido</th>
+                                  <th className="py-2.5 px-3">Horário</th>
+                                  <th className="py-2.5 px-3">Cliente / Tipo</th>
+                                  <th className="py-2.5 px-3">Atendente / Garçom</th>
+                                  <th className="py-2.5 px-3">Pagamento</th>
+                                  <th className="py-2.5 px-3 text-right">Valor Total</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-gray-100 dark:divide-gray-800/60 font-medium">
+                                {sessionFilteredOrders.map((o) => {
+                                  const waiter = o.operatorName || o.user?.name || 'Balcão / Sistema'
+                                  return (
+                                    <tr key={o.id} className="hover:bg-white dark:hover:bg-gray-900/60 transition-colors">
+                                      <td className="py-2 px-3 font-bold text-gray-900 dark:text-white">
+                                        #{o.orderNumber}
+                                      </td>
+                                      <td className="py-2 px-3 text-gray-500">
+                                        {new Date(o.createdAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+                                      </td>
+                                      <td className="py-2 px-3">
+                                        <span className="font-bold text-gray-800 dark:text-gray-200 block">{o.customerName}</span>
+                                        <span className="text-[10px] text-gray-400 uppercase font-semibold">
+                                          {o.type === 'delivery' ? '🛵 Delivery' : o.comandaId ? '🍽️ Mesa' : '🛍️ Retirada'}
+                                        </span>
+                                      </td>
+                                      <td className="py-2 px-3">
+                                        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 text-[11px] font-bold">
+                                          👤 {waiter}
+                                        </span>
+                                      </td>
+                                      <td className="py-2 px-3">
+                                        <span className="capitalize">{getPaymentMethodLabel(o.paymentMethod)}</span>
+                                      </td>
+                                      <td className="py-2 px-3 text-right font-black text-gray-900 dark:text-white">
+                                        {formatCurrency(o.total)}
+                                      </td>
+                                    </tr>
+                                  )
+                                })}
+                              </tbody>
+                            </table>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {/* ABA 2: LISTAGEM DE MOVIMENTAÇÕES (ENTRADAS & SANGRIA) */}
+                    {activeTab === 'movimentacoes' && (
+                      <div className="space-y-2">
+                        {session.transactions.length === 0 ? (
+                          <p className="text-xs text-gray-400 text-center py-6">
+                            Nenhuma movimentação avulsa de sangria ou suprimento registrada neste caixa.
+                          </p>
+                        ) : (
+                          <div className="overflow-x-auto">
+                            <table className="w-full text-left text-xs">
+                              <thead>
+                                <tr className="border-b border-gray-200 dark:border-gray-800 text-gray-400 uppercase tracking-wider text-[10px]">
+                                  <th className="py-2.5 px-3">Tipo</th>
+                                  <th className="py-2.5 px-3">Horário</th>
+                                  <th className="py-2.5 px-3">Motivo da Operação</th>
+                                  <th className="py-2.5 px-3">Descrição / Justificativa</th>
+                                  <th className="py-2.5 px-3">Operador</th>
+                                  <th className="py-2.5 px-3 text-right">Valor</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-gray-100 dark:divide-gray-800/60 font-medium">
+                                {session.transactions.map((t) => (
+                                  <tr key={t.id} className="hover:bg-white dark:hover:bg-gray-900/60 transition-colors">
+                                    <td className="py-2 px-3 font-bold">
+                                      {t.type === 'entrada' ? (
+                                        <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded-md border border-emerald-300 dark:border-emerald-800">
+                                          <TrendingUp className="w-3 h-3" /> Entrada
+                                        </span>
+                                      ) : (
+                                        <span className="inline-flex items-center gap-1 text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/40 px-2 py-0.5 rounded-md border border-red-300 dark:border-red-800">
+                                          <TrendingDown className="w-3 h-3" /> Retirada (Sangria)
+                                        </span>
+                                      )}
+                                    </td>
+                                    <td className="py-2 px-3 text-gray-500">
+                                      {new Date(t.createdAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+                                    </td>
+                                    <td className="py-2 px-3 font-bold text-gray-900 dark:text-white">
+                                      {t.reason}
+                                    </td>
+                                    <td className="py-2 px-3 text-gray-500">
+                                      {t.description || '—'}
+                                    </td>
+                                    <td className="py-2 px-3 text-gray-700 dark:text-gray-300 font-bold">
+                                      {t.operatorName}
+                                    </td>
+                                    <td
+                                      className={`py-2 px-3 text-right font-black text-sm ${
+                                        t.type === 'entrada' ? 'text-emerald-600' : 'text-red-600'
+                                      }`}
+                                    >
+                                      {t.type === 'entrada' ? '+' : '-'}{formatCurrency(t.amount)}
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )
+          })
+        )}
+      </div>
+
+      {/* SEÇÃO 3: AUDITORIA POR GARÇOM / ATENDENTE */}
+      <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 p-5 shadow-sm space-y-4">
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-bold text-gray-900 dark:text-white flex items-center gap-2">
+            <Users className="w-5 h-5 text-indigo-600" />
+            Auditoria de Vendas por Garçom & Atendente
+          </h2>
+          <span className="text-xs text-gray-400 font-medium">Controle de produtividade e lançamentos</span>
+        </div>
+
+        {waiterAudit.length === 0 ? (
+          <p className="text-xs text-gray-400 text-center py-6">Nenhum lançamento vinculado a garçons nesta data.</p>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {waiterAudit.map((item, idx) => (
+              <div
+                key={idx}
+                className="bg-gray-50 dark:bg-gray-800/40 rounded-xl p-4 border border-gray-200 dark:border-gray-800 space-y-3"
+              >
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-8 h-8 rounded-full bg-indigo-100 dark:bg-indigo-900/40 text-indigo-600 dark:text-indigo-400 flex items-center justify-center font-bold text-xs">
+                      {item.name.charAt(0).toUpperCase()}
+                    </div>
+                    <div>
+                      <h4 className="font-bold text-sm text-gray-900 dark:text-white">{item.name}</h4>
+                      <p className="text-[11px] text-gray-400">{item.orderCount} pedido(s) lançado(s)</p>
                     </div>
                   </div>
+                  <div className="text-right">
+                    <span className="text-base font-black text-indigo-600 dark:text-indigo-400">
+                      {formatCurrency(item.totalRevenue)}
+                    </span>
+                  </div>
                 </div>
-              )
-            })}
-          </div>
-        </div>
-      )}
 
-      <div className="card mb-6">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setViewMode('date')}
-              className={`px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${
-                viewMode === 'date'
-                  ? 'bg-primary-600 text-white shadow-md'
-                  : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300'
-              }`}
-            >
-              <Calendar className="w-4 h-4" /> Por Data
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode('shift')}
-              className={`px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${
-                viewMode === 'shift'
-                  ? 'bg-amber-600 text-white shadow-md'
-                  : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300'
-              }`}
-            >
-              <span>🔒</span> Turno Atual do Caixa
-            </button>
-          </div>
-
-          {viewMode === 'date' ? (
-            <div className="flex gap-3 items-end">
-              <div>
-                <label className="label">Data de Consulta</label>
-                <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="input w-auto" />
+                <div className="pt-2 border-t border-gray-200/60 dark:border-gray-700/60 grid grid-cols-2 gap-2 text-[11px] text-gray-500">
+                  <div>💵 Dinheiro: <strong>{formatCurrency(item.paymentBreakdown?.dinheiro?.total || 0)}</strong></div>
+                  <div>📱 PIX: <strong>{formatCurrency(item.paymentBreakdown?.pix?.total || 0)}</strong></div>
+                  <div>💳 Débito: <strong>{formatCurrency(item.paymentBreakdown?.cartao_debito?.total || 0)}</strong></div>
+                  <div>💳 Crédito: <strong>{formatCurrency(item.paymentBreakdown?.cartao_credito?.total || 0)}</strong></div>
+                </div>
               </div>
-              <button onClick={fetchSummary} className="btn-primary" disabled={loading}>
-                <Calendar className="w-4 h-4 mr-2" /> {loading ? 'Carregando...' : 'Consultar'}
-              </button>
-            </div>
-          ) : (
-            <div className="flex items-center gap-3">
-              <div className="text-right">
-                <p className="text-xs text-gray-500 dark:text-gray-400">Turno em aberto desde:</p>
-                <p className="text-xs font-bold text-gray-900 dark:text-white">
-                  {cashierLastClosedAt ? formatDate(cashierLastClosedAt) : 'Início das operações'}
-                </p>
-              </div>
-              <button onClick={fetchSummary} className="btn-primary" disabled={loading}>
-                {loading ? 'Atualizando...' : 'Atualizar Turno'}
-              </button>
-            </div>
-          )}
-        </div>
-
-        {unfinalizedCount > 0 && (
-          <div className="mt-4 p-3 rounded-xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900/60 text-xs text-blue-900 dark:text-blue-200 flex items-center justify-between">
-            <span>
-              ℹ️ <strong>{unfinalizedCount} pedido(s) em andamento ({formatCurrency(unfinalizedTotal)})</strong> ainda não foram marcados como Entregues no Kanban.
-            </span>
-            <span className="text-[11px] text-blue-700 dark:text-blue-400 font-medium">
-              Vendas concluídas: {formatCurrency(totalDay - unfinalizedTotal)}
-            </span>
+            ))}
           </div>
         )}
       </div>
 
-      {orders.length > 0 && (
-        <>
-          {/* Totals Principais */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
-            <div className="card text-center">
-              <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">Total Geral</p>
-              <p className="text-xl font-bold text-primary-600">{formatCurrency(totalDay)}</p>
-            </div>
-            <div className="card text-center">
-              <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">Pedidos</p>
-              <p className="text-xl font-bold text-gray-900 dark:text-white">{orders.length}</p>
-            </div>
-            <div className="card text-center">
-              <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">Finalizados</p>
-              <p className="text-xl font-bold text-green-600">{orders.filter(o => ['entregue', 'pronto_retirada'].includes(o.status)).length}</p>
-            </div>
-            <div className="card text-center">
-              <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">Média/Pedido</p>
-              <p className="text-xl font-bold text-gray-900 dark:text-white">{formatCurrency(orders.length > 0 ? totalDay / orders.length : 0)}</p>
-            </div>
-          </div>
-
-          {/* Discriminação por Formas de Pagamento e Taxas */}
-          <p className="text-[11px] text-gray-500 dark:text-gray-400 mb-2 -mt-2">
-            Considera apenas pedidos finalizados (Entregues/Prontos para Retirada) — reflete o dinheiro efetivamente recebido.
-          </p>
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mb-6">
-            <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-3.5 text-center">
-              <div className="flex items-center justify-center gap-1.5 text-xs font-bold text-amber-500 uppercase tracking-wider mb-1">
-                <span>💵</span> Dinheiro
+      {/* MODAL DE CONFIGURAÇÃO DE MOTIVOS DE ENTRADA E RETIRADA */}
+      {showReasonsModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+          <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-2xl w-full max-w-lg p-6 border border-gray-200 dark:border-gray-800 space-y-4">
+            <div className="flex items-center justify-between border-b border-gray-100 dark:border-gray-800 pb-3">
+              <div className="flex items-center gap-2.5">
+                <Settings className="w-5 h-5 text-indigo-600" />
+                <h3 className="font-bold text-base text-gray-900 dark:text-white">
+                  Configurar Motivos de Caixa
+                </h3>
               </div>
-              <p className="text-lg font-black text-amber-400 font-mono">
-                {formatCurrency(finalizedPaymentBreakdown['dinheiro']?.total || 0)}
-              </p>
-              <span className="text-[11px] text-gray-400 font-medium">
-                {finalizedPaymentBreakdown['dinheiro']?.count || 0} pedido{finalizedPaymentBreakdown['dinheiro']?.count !== 1 ? 's' : ''}
-              </span>
-            </div>
-
-            <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-3.5 text-center">
-              <div className="flex items-center justify-center gap-1.5 text-xs font-bold text-emerald-500 uppercase tracking-wider mb-1">
-                <span>📱</span> PIX
-              </div>
-              <p className="text-lg font-black text-emerald-400 font-mono">
-                {formatCurrency(finalizedPaymentBreakdown['pix']?.total || 0)}
-              </p>
-              <span className="text-[11px] text-gray-400 font-medium">
-                {finalizedPaymentBreakdown['pix']?.count || 0} pedido{finalizedPaymentBreakdown['pix']?.count !== 1 ? 's' : ''}
-              </span>
-            </div>
-
-            <div className="rounded-xl border border-blue-500/20 bg-blue-500/5 p-3.5 text-center">
-              <div className="flex items-center justify-center gap-1.5 text-xs font-bold text-blue-400 uppercase tracking-wider mb-1">
-                <span>💳</span> Débito
-              </div>
-              <p className="text-lg font-black text-blue-400 font-mono">
-                {formatCurrency(finalizedPaymentBreakdown['cartao_debito']?.total || 0)}
-              </p>
-              <span className="text-[11px] text-gray-400 font-medium">
-                {finalizedPaymentBreakdown['cartao_debito']?.count || 0} pedido{finalizedPaymentBreakdown['cartao_debito']?.count !== 1 ? 's' : ''}
-              </span>
-            </div>
-
-            <div className="rounded-xl border border-indigo-500/20 bg-indigo-500/5 p-3.5 text-center">
-              <div className="flex items-center justify-center gap-1.5 text-xs font-bold text-indigo-400 uppercase tracking-wider mb-1">
-                <span>💳</span> Crédito
-              </div>
-              <p className="text-lg font-black text-indigo-400 font-mono">
-                {formatCurrency(finalizedPaymentBreakdown['cartao_credito']?.total || 0)}
-              </p>
-              <span className="text-[11px] text-gray-400 font-medium">
-                {finalizedPaymentBreakdown['cartao_credito']?.count || 0} pedido{finalizedPaymentBreakdown['cartao_credito']?.count !== 1 ? 's' : ''}
-              </span>
-            </div>
-
-            <div className="rounded-xl border border-purple-500/20 bg-purple-500/5 p-3.5 text-center col-span-2 sm:col-span-1">
-              <div className="flex items-center justify-center gap-1.5 text-xs font-bold text-purple-400 uppercase tracking-wider mb-1">
-                <span>🛵</span> Taxas Entrega
-              </div>
-              <p className="text-lg font-black text-purple-400 font-mono">
-                {formatCurrency(totalDeliveryFees)}
-              </p>
-              <span className="text-[11px] text-gray-400 font-medium">
-                {totalDeliveries} entrega{totalDeliveries !== 1 ? 's' : ''}
-              </span>
-            </div>
-          </div>
-
-          {/* Card de Conciliação Financeira (somente pedidos finalizados) */}
-          {(() => {
-            const sumPayments = Object.values(finalizedPaymentBreakdown).reduce((s, p) => s + (p.total || 0), 0)
-            const diff = Math.round((finalizedTotal - sumPayments) * 100) / 100
-            const isPerfect = Math.abs(diff) < 0.01
-
-            return (
-              <div
-                className={`mb-6 p-4 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs ${
-                  isPerfect
-                    ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-950 dark:text-emerald-200'
-                    : 'bg-red-500/10 border-red-500/30 text-red-950 dark:text-red-200'
-                }`}
+              <button
+                onClick={() => setShowReasonsModal(false)}
+                className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
               >
-                <div className="flex items-center gap-2.5">
-                  <div className={`p-1.5 rounded-lg ${isPerfect ? 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-400' : 'bg-red-500/20 text-red-600 dark:text-red-400'}`}>
-                    <CheckCircle2 className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <span className="font-extrabold uppercase tracking-wide">
-                      {isPerfect ? 'Conciliação de Pedidos Finalizados 100% Batida' : 'Atenção: Diferença Detectada nos Finalizados'}
-                    </span>
-                    <p className="text-[11px] opacity-80 mt-0.5">
-                      Recebido (Finalizados): <strong>{formatCurrency(finalizedTotal)}</strong> • Soma das Formas de Pagamento: <strong>{formatCurrency(sumPayments)}</strong>
-                    </p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2 self-end sm:self-center font-mono font-bold">
-                  <span>Diferença:</span>
-                  <span className={`px-2 py-0.5 rounded-md text-[11px] ${isPerfect ? 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-400' : 'bg-red-500/20 text-red-600 dark:text-red-400'}`}>
-                    {formatCurrency(diff)}
-                  </span>
-                </div>
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* FORMULÁRIO DE NOVO MOTIVO */}
+            <form onSubmit={handleCreateReason} className="space-y-3">
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setNewReasonType('entrada')}
+                  className={`flex-1 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                    newReasonType === 'entrada'
+                      ? 'bg-emerald-600 text-white shadow-sm'
+                      : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400'
+                  }`}
+                >
+                  + Entrada (Suprimento)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setNewReasonType('retirada')}
+                  className={`flex-1 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                    newReasonType === 'retirada'
+                      ? 'bg-red-600 text-white shadow-sm'
+                      : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400'
+                  }`}
+                >
+                  - Retirada (Sangria)
+                </button>
               </div>
-            )
-          })()}
 
-          {/* Filtro por Canal de Venda */}
-          <div className="flex items-center gap-2 overflow-x-auto pb-2 mb-4">
-            <button
-              onClick={() => setSelectedChannel('all')}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${
-                selectedChannel === 'all'
-                  ? 'bg-primary-600 text-white shadow-md'
-                  : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700'
-              }`}
-            >
-              Todos ({orders.length})
-            </button>
-            <button
-              onClick={() => setSelectedChannel('delivery')}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${
-                selectedChannel === 'delivery'
-                  ? 'bg-indigo-600 text-white shadow-md'
-                  : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700'
-              }`}
-            >
-              <span>🛵</span> Delivery ({orders.filter(o => o.type === 'delivery').length})
-            </button>
-            <button
-              onClick={() => setSelectedChannel('comanda')}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${
-                selectedChannel === 'comanda'
-                  ? 'bg-purple-600 text-white shadow-md'
-                  : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700'
-              }`}
-            >
-              <span>🍽️</span> Mesas / Comandas ({orders.filter(o => o.comandaId || o.comanda || o.customerName?.toLowerCase().includes('mesa')).length})
-            </button>
-            <button
-              onClick={() => setSelectedChannel('rapido')}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${
-                selectedChannel === 'rapido'
-                  ? 'bg-amber-600 text-white shadow-md'
-                  : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700'
-              }`}
-            >
-              <span>⚡</span> Balcão / Rápido ({orders.filter(o => o.type !== 'delivery' && !o.comandaId && !o.comanda && !o.customerName?.toLowerCase().includes('mesa')).length})
-            </button>
-          </div>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={newReasonTitle}
+                  onChange={(e) => setNewReasonTitle(e.target.value)}
+                  placeholder={`Ex: ${newReasonType === 'entrada' ? 'Aporte de Troco Inicial' : 'Pagamento de Fornecedor'}`}
+                  className="flex-1 input text-xs"
+                  required
+                />
+                <button
+                  type="submit"
+                  disabled={isSavingReason}
+                  className="btn-primary text-xs px-4"
+                >
+                  <Plus className="w-4 h-4 mr-1" /> Adicionar
+                </button>
+              </div>
+            </form>
 
-          <div className="space-y-3">
-            {orders
-              .filter((o) => {
-                if (selectedChannel === 'all') return true
-                const isDelivery = o.type === 'delivery'
-                const isComanda = Boolean(o.comandaId || o.comanda || o.customerName?.toLowerCase().includes('mesa'))
-                if (selectedChannel === 'delivery') return isDelivery
-                if (selectedChannel === 'comanda') return isComanda
-                if (selectedChannel === 'rapido') return !isDelivery && !isComanda
-                return true
-              })
-              .map((order) => {
-                const expanded = expandedId === order.id
-                const mins = deliveryMinutes(order)
-                const isComandaOrder = Boolean(order.comandaId || order.comanda || order.customerName?.toLowerCase().includes('mesa'))
-                const comandaNum = order.comanda?.number || (order.customerName.match(/#(\d+)/)?.[1]) || null
-                const cleanObs = order.observations?.replace(/\[LOCAL-ID:[^\]]+\]/g, '').trim() || null
-                const itemsWithObs = order.items.filter((item) => item.observations && item.observations.trim())
-                const hasObservations = Boolean(cleanObs || itemsWithObs.length > 0)
-
-                return (
+            {/* LISTA DE MOTIVOS CONFIGURADOS */}
+            <div className="max-h-60 overflow-y-auto space-y-2 pt-2">
+              <h4 className="text-xs font-bold text-gray-400 uppercase tracking-wider">Motivos Cadastrados</h4>
+              {reasons.length === 0 ? (
+                <p className="text-xs text-gray-400 text-center py-4">Nenhum motivo configurado.</p>
+              ) : (
+                reasons.map((r) => (
                   <div
-                    key={order.id}
-                    className="card cursor-pointer hover:border-primary-300 dark:hover:border-primary-700 transition-colors"
-                    onClick={() => setExpandedId(expanded ? null : order.id)}
+                    key={r.id}
+                    className="flex items-center justify-between p-2.5 rounded-xl bg-gray-50 dark:bg-gray-800/60 border border-gray-200 dark:border-gray-800 text-xs"
                   >
-                    {/* Header row */}
-                    <div className="flex items-start justify-between">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-bold text-gray-900 dark:text-white">#{order.orderNumber}</span>
-                        <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${statusColor(order.status)}`}>
-                          {getOrderStatusLabel(order.status)}
-                        </span>
-
-                        {/* Canal Badge */}
-                        {order.type === 'delivery' ? (
-                          <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
-                            🛵 Delivery
-                          </span>
-                        ) : order.type === 'retirada' ? (
-                          <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-orange-500/10 text-orange-400 border border-orange-500/20">
-                            📦 Retirada
-                          </span>
-                        ) : isComandaOrder ? (
-                          <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-purple-500/10 text-purple-400 border border-purple-500/20">
-                            🍽️ Mesa {comandaNum ? `#${comandaNum}` : ''}
-                          </span>
-                        ) : (
-                          <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-amber-500/10 text-amber-400 border border-amber-500/20">
-                            ⚡ Balcão
-                          </span>
-                        )}
-
-                        {/* Forma de Pagamento Badge */}
-                        <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300">
-                          {order.paymentMethod === 'pix' ? '📱 PIX' : order.paymentMethod === 'dinheiro' ? '💵 Dinheiro' : order.paymentMethod === 'cartao_debito' ? '💳 Débito' : '💳 Crédito'}
-                        </span>
-
-                        {/* Taxa de Entrega Badge */}
-                        {order.type === 'delivery' && order.deliveryFee > 0 && (
-                          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-sky-500/10 text-sky-400 border border-sky-500/20">
-                            Taxa: {formatCurrency(order.deliveryFee)}
-                          </span>
-                        )}
-                      </div>
-                      <span className="font-bold text-primary-600 text-lg">{formatCurrency(order.total)}</span>
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${
+                          r.type === 'entrada'
+                            ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400'
+                            : 'bg-red-100 text-red-700 dark:bg-red-950/40 dark:text-red-400'
+                        }`}
+                      >
+                        {r.type === 'entrada' ? '+ Entrada' : '- Retirada'}
+                      </span>
+                      <span className={`font-bold ${r.active ? 'text-gray-900 dark:text-white' : 'text-gray-400 line-through'}`}>
+                        {r.title}
+                      </span>
                     </div>
 
-                  {/* Customer */}
-                  <div className="mt-2 space-y-1">
-                    <p className="font-medium text-gray-800 dark:text-gray-200">{order.customerName}</p>
-                    {order.customerPhone && (
-                      <p className="text-sm text-gray-500 dark:text-gray-400 flex items-center gap-1">
-                        <Phone className="w-3.5 h-3.5" />{formatPhone(order.customerPhone)}
-                      </p>
-                    )}
-                    {order.customerAddress && (
-                      <p className="text-sm text-gray-500 dark:text-gray-400 flex items-center gap-1">
-                        <MapPin className="w-3.5 h-3.5" />{order.customerAddress}
-                      </p>
-                    )}
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleToggleReasonActive(r)}
+                        className={`text-[11px] font-bold px-2 py-0.5 rounded-md ${
+                          r.active
+                            ? 'bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300'
+                            : 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300'
+                        }`}
+                      >
+                        {r.active ? 'Desativar' : 'Ativar'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteReason(r.id)}
+                        className="text-gray-400 hover:text-red-600 p-1"
+                        title="Excluir motivo"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
+                ))
+              )}
+            </div>
 
-                  {/* Timing row */}
-                  <div className="flex flex-wrap gap-3 mt-2 text-xs text-gray-400 dark:text-gray-500">
-                    <span className="flex items-center gap-1"><Clock className="w-3 h-3" />Pedido: {formatDate(order.createdAt)}</span>
-                    {order.deliveredAt && (
-                      <span className="flex items-center gap-1 text-green-500"><Clock className="w-3 h-3" />Entregue: {formatDate(order.deliveredAt)}</span>
-                    )}
-                    {mins !== null && (
-                      <span className="flex items-center gap-1 text-blue-500 font-medium">⏱ {mins} min</span>
-                    )}
-                  </div>
-
-                  {/* Observações sempre visíveis sem precisar abrir o card */}
-                  {hasObservations && (
-                    <div
-                      onClick={(e) => e.stopPropagation()}
-                      className="mt-3 rounded-xl border border-amber-300/80 bg-amber-50/90 p-3 text-xs dark:border-amber-700/60 dark:bg-amber-950/40 cursor-text"
-                    >
-                      <div className="flex items-center gap-1.5 font-bold text-amber-900 dark:text-amber-200 mb-1">
-                        <FileText className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400 flex-shrink-0" />
-                        <span>Observações:</span>
-                      </div>
-                      {cleanObs && (
-                        <p className="text-sm text-amber-950 dark:text-amber-100 font-medium whitespace-pre-line leading-relaxed">
-                          {cleanObs}
-                        </p>
-                      )}
-                      {itemsWithObs.length > 0 && (
-                        <div className={`space-y-1 ${cleanObs ? 'mt-2 pt-2 border-t border-amber-200 dark:border-amber-800/60' : ''}`}>
-                          {itemsWithObs.map((item, idx) => (
-                            <p key={idx} className="text-xs text-amber-900 dark:text-amber-200 flex items-start gap-1.5">
-                              <ChefHat className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400 mt-0.5 flex-shrink-0" />
-                              <span>
-                                <strong className="font-semibold">{item.quantity}x {item.product.name}:</strong>{' '}
-                                <span className="italic">{item.observations}</span>
-                              </span>
-                            </p>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  {/* Expanded details */}
-                  {expanded && (
-                    <div className="mt-4 pt-4 border-t border-gray-100 dark:border-gray-800 space-y-4">
-
-                      {/* Items */}
-                      <div>
-                        <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-2 flex items-center gap-1">
-                          <ShoppingBag className="w-3.5 h-3.5" /> Itens
-                        </p>
-                        <div className="space-y-2">
-                          {order.items.map((item, i) => (
-                            <div key={i} className="text-sm">
-                              <div className="flex justify-between">
-                                <span className="text-gray-800 dark:text-gray-200">{item.quantity}x {item.product.name}</span>
-                                <span className="text-gray-600 dark:text-gray-400">{formatCurrency(item.totalPrice)}</span>
-                              </div>
-                              {item.extras.map((ex, j) => (
-                                <div key={j} className="flex justify-between text-xs text-gray-400 dark:text-gray-500 pl-4">
-                                  <span>+ {ex.quantity}x {ex.extra.name}</span>
-                                  <span>{formatCurrency(ex.price)}</span>
-                                </div>
-                              ))}
-                              {item.observations && (
-                                <p className="text-xs text-amber-600 dark:text-amber-400 pl-4 flex items-center gap-1"><ChefHat className="w-3 h-3" />{item.observations}</p>
-                              )}
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-
-                      {/* Financial */}
-                      <div className="bg-gray-50 dark:bg-gray-800 rounded-xl p-3 space-y-1 text-sm">
-                        <div className="flex justify-between text-gray-600 dark:text-gray-400">
-                          <span>Subtotal</span><span>{formatCurrency(order.subtotal)}</span>
-                        </div>
-                        <div className="flex justify-between text-gray-600 dark:text-gray-400">
-                          <span>Entrega</span><span>{formatCurrency(order.deliveryFee)}</span>
-                        </div>
-                        <div className="flex justify-between font-bold text-gray-900 dark:text-white border-t dark:border-gray-700 pt-1 mt-1">
-                          <span>Total</span><span>{formatCurrency(order.total)}</span>
-                        </div>
-                      </div>
-
-                      {/* Payment */}
-                      <div>
-                        <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1 flex items-center gap-1">
-                          <CreditCard className="w-3.5 h-3.5" /> Pagamento
-                        </p>
-                        <p className="text-sm text-gray-800 dark:text-gray-200">{getPaymentMethodLabel(order.paymentMethod)}</p>
-                        {order.changeFor && (
-                          <p className="text-xs text-gray-400 dark:text-gray-500">Troco para {formatCurrency(order.changeFor)} → Dar {formatCurrency(order.changeFor - order.total)} de troco</p>
-                        )}
-                        {order.paymentMethod === 'pix' && (
-                          <p className={`text-xs mt-0.5 ${order.pixConfirmed ? 'text-green-500' : 'text-red-400'}`}>{order.pixConfirmed ? '✓ PIX confirmado' : '⚠ PIX pendente'}</p>
-                        )}
-                      </div>
-                    </div>
-                  )}
-
-                  <p className="text-xs text-gray-400 dark:text-gray-500 mt-2">
-                    {expanded ? '▲ Ocultar detalhes' : '▼ Ver detalhes'}
-                  </p>
-                </div>
-              )
-            })}
+            <div className="pt-2 border-t border-gray-100 dark:border-gray-800 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setShowReasonsModal(false)}
+                className="btn-secondary text-xs px-4 py-2"
+              >
+                Concluir
+              </button>
+            </div>
           </div>
-        </>
-      )}
-
-      {orders.length === 0 && !loading && (
-        <p className="text-center text-gray-500 dark:text-gray-400 py-8">Nenhum pedido encontrado para a data selecionada</p>
+        </div>
       )}
     </div>
   )

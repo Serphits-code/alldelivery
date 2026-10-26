@@ -5,6 +5,7 @@ import { printSSEBus } from '@/lib/print-events'
 import { shouldAutoConfirmPixOrder } from '@/lib/pix-mode'
 import { prepareOrderItems } from '@/lib/order-items'
 import { roundMoney } from '@/lib/utils'
+import { getOpenCashierSessionId } from '@/lib/cashier'
 
 // Quick order creation from WhatsApp panel
 export async function POST(req: NextRequest) {
@@ -99,6 +100,9 @@ export async function POST(req: NextRequest) {
       total,
       status: 'em_preparo',
       observations: body.observations || (orderType === 'delivery' ? 'Pedido Rápido (Delivery)' : 'Pedido Rápido (Balcão)'),
+      userId: body.userId || null,
+      operatorName: body.operatorName || 'Balcão',
+      cashierSessionId: body.cashierSessionId || (await getOpenCashierSessionId()),
       items: { create: orderItems },
     },
     include: {

@@ -26,6 +26,8 @@ model User {
   ordersAsCreator Order[] @relation("OrderCreatedBy")
   ordersAsDriver  Order[] @relation("OrderDriver")
   activeDriverRoute DriverActiveRoute? @relation("DriverActiveRoute")
+  cashierSessions CashierSession[] @relation("CashierOperator")
+  cashierTransactions CashierTransaction[] @relation("TransactionOperator")
 
   driverLat       Float?
   driverLng       Float?
@@ -38,6 +40,7 @@ enum Role {
   admin
   garcom
   entregador
+  operador
 }
 
 // ==========================================
@@ -218,6 +221,11 @@ model Order {
   // User who created (garcom/admin)
   userId String?
   user   User?   @relation("OrderCreatedBy", fields: [userId], references: [id])
+  operatorName String? // Nome de auditoria do operador / garçom que lançou o pedido
+
+  // Cashier session that processed/settled this order
+  cashierSessionId String?
+  cashierSession   CashierSession? @relation(fields: [cashierSessionId], references: [id])
 
   // Driver who picked this order for delivery
   driverId String?
@@ -237,6 +245,7 @@ model Order {
   @@index([createdAt])
   @@index([comandaId])
   @@index([driverId])
+  @@index([cashierSessionId])
   @@map("orders")
 }
 
@@ -523,4 +532,63 @@ model WhatsAppPendingMessage {
   @@index([lidNumber])
   @@index([createdAt])
   @@map("whatsapp_pending_messages")
+}
+
+// ==========================================
+// CASHIER / CAIXA GERAL & SESSÕES
+// ==========================================
+
+model CashierSession {
+  id            String    @id @default(cuid())
+  sessionNumber Int       @unique @default(autoincrement())
+  status        String    @default("aberto") // "aberto" | "fechado"
+  operatorId    String?
+  operator      User?     @relation("CashierOperator", fields: [operatorId], references: [id])
+  operatorName  String
+  initialAmount Float     @default(0) // Fundo de caixa inicial posto no electron
+  finalAmount   Float?    // Valor apurado na contagem física de fechamento
+  expectedCash  Float?    // Valor calculado pelo sistema em dinheiro
+  openedAt      DateTime  @default(now())
+  closedAt      DateTime?
+  notes         String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  orders        Order[]
+  transactions  CashierTransaction[]
+
+  @@index([status])
+  @@index([openedAt])
+  @@map("cashier_sessions")
+}
+
+model CashierTransaction {
+  id               String         @id @default(cuid())
+  cashierSessionId String
+  cashierSession   CashierSession @relation(fields: [cashierSessionId], references: [id], onDelete: Cascade)
+  type             String         // "entrada" (suprimento) | "retirada" (sangria)
+  amount           Float
+  reason           String         // Motivo da operação
+  description      String?        // Descrição detalhada
+  operatorId       String?
+  operator         User?          @relation("TransactionOperator", fields: [operatorId], references: [id])
+  operatorName     String
+  createdAt        DateTime       @default(now())
+
+  @@index([cashierSessionId])
+  @@index([createdAt])
+  @@map("cashier_transactions")
+}
+
+model CashierReason {
+  id        String   @id @default(cuid())
+  type      String   // "entrada" | "retirada"
+  title     String
+  active    Boolean  @default(true)
+  order     Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([type])
+  @@map("cashier_reasons")
 }

@@ -4,6 +4,7 @@ import { shouldAutoConfirmPixOrder } from '@/lib/pix-mode'
 import { prepareOrderItems } from '@/lib/order-items'
 import { roundMoney } from '@/lib/utils'
 import { findDeliveryZoneForPoint } from '@/lib/delivery-zones'
+import { getOpenCashierSessionId } from '@/lib/cashier'
 
 export async function POST(req: NextRequest) {
   try {
@@ -126,6 +127,7 @@ export async function POST(req: NextRequest) {
       status: 'novo',
       observations: observations || '',
       changeFor: normalizedPaymentMethod === 'dinheiro' ? parsedChangeFor : null,
+      cashierSessionId: await getOpenCashierSessionId(),
       items: { create: orderItems },
     },
     include: { items: true },

@@ -1,5 +1,6 @@
 import { prisma } from '@/lib/db'
 import { roundMoney } from '@/lib/utils'
+import bcrypt from 'bcryptjs'
 
 export interface OrderItemForSummary {
   id: string
@@ -317,3 +318,354 @@ export async function processCashierClose(): Promise<{
 
   return { ok: true, closedAt, snapshot }
 }
+
+// ==========================================
+// RELATIONAL CASHIER SESSIONS & TRANSACTIONS
+// ==========================================
+
+export async function getOpenCashierSessionId(): Promise<string | null> {
+  try {
+    const session = await prisma.cashierSession.findFirst({
+      where: { status: 'aberto' },
+      select: { id: true },
+      orderBy: { openedAt: 'desc' },
+    })
+    return session?.id || null
+  } catch {
+    return null
+  }
+}
+
+export async function getActiveCashierSession() {
+  const session = await prisma.cashierSession.findFirst({
+    where: { status: 'aberto' },
+    include: {
+      transactions: { orderBy: { createdAt: 'asc' } },
+      orders: {
+        include: {
+          items: {
+            include: {
+              product: { select: { name: true } },
+              extras: { include: { extra: { select: { name: true, price: true } } } },
+            },
+          },
+        },
+        orderBy: { createdAt: 'asc' },
+      },
+    },
+    orderBy: { openedAt: 'desc' },
+  })
+
+  if (!session) {
+    return {
+      session: null,
+      isOpen: false,
+      currentCashBalance: 0,
+      totalInflows: 0,
+      totalOutflows: 0,
+      cashSales: 0,
+    }
+  }
+
+  // Also include unassigned finalized orders that occurred since openedAt
+  const unassignedOrders = await prisma.order.findMany({
+    where: {
+      cashierSessionId: null,
+      createdAt: { gte: session.openedAt },
+      status: { not: 'cancelado' },
+    },
+    include: {
+      items: {
+        include: {
+          product: { select: { name: true } },
+          extras: { include: { extra: { select: { name: true, price: true } } } },
+        },
+      },
+    },
+    orderBy: { createdAt: 'asc' },
+  })
+
+  const allSessionOrders = [...session.orders, ...unassignedOrders]
+
+  // Calculate Inflows & Outflows
+  let totalInflows = 0
+  let totalOutflows = 0
+  for (const t of session.transactions) {
+    if (t.type === 'entrada') {
+      totalInflows = roundMoney(totalInflows + t.amount)
+    } else if (t.type === 'retirada') {
+      totalOutflows = roundMoney(totalOutflows + t.amount)
+    }
+  }
+
+  // Calculate cash sales from finalized/active orders
+  const { breakdown } = parsePaymentBreakdownForOrders(allSessionOrders as any)
+  const cashSales = roundMoney(breakdown.dinheiro?.total || 0)
+
+  const currentCashBalance = roundMoney(
+    Number(session.initialAmount || 0) + totalInflows - totalOutflows + cashSales
+  )
+
+  return {
+    session: {
+      ...session,
+      orders: allSessionOrders,
+    },
+    isOpen: true,
+    currentCashBalance,
+    totalInflows,
+    totalOutflows,
+    cashSales,
+    initialAmount: session.initialAmount,
+    operatorName: session.operatorName,
+    operatorId: session.operatorId,
+  }
+}
+
+export async function openCashierSession({
+  operatorId,
+  operatorName,
+  initialAmount,
+  password,
+}: {
+  operatorId?: string | null
+  operatorName: string
+  initialAmount: number
+  password?: string
+}) {
+  // Check if there is already an open session
+  const existing = await prisma.cashierSession.findFirst({
+    where: { status: 'aberto' },
+  })
+
+  if (existing) {
+    return {
+      ok: false,
+      error: `Já existe um caixa aberto (#${existing.sessionNumber} - Operador ${existing.operatorName}). Feche-o antes de abrir um novo.`,
+      session: existing,
+    }
+  }
+
+  // Validate operator password if operatorId and password provided
+  if (operatorId && password) {
+    const user = await prisma.user.findUnique({ where: { id: operatorId } })
+    if (!user) {
+      return { ok: false, error: 'Operador não encontrado.' }
+    }
+    const isPasswordValid = await bcrypt.compare(password, user.password)
+    if (!isPasswordValid) {
+      return { ok: false, error: 'Senha incorreta do operador.' }
+    }
+  }
+
+  const initial = roundMoney(Math.max(0, Number(initialAmount) || 0))
+
+  const session = await prisma.cashierSession.create({
+    data: {
+      status: 'aberto',
+      operatorId: operatorId || null,
+      operatorName: operatorName.trim() || 'Operador',
+      initialAmount: initial,
+      openedAt: new Date(),
+    },
+    include: {
+      transactions: true,
+    },
+  })
+
+  // Disparar SSE
+  try {
+    const { printSSEBus } = await import('@/lib/print-events')
+    printSSEBus.publish({
+      type: 'cashier_opened',
+      session,
+      currentCashBalance: initial,
+    })
+  } catch {}
+
+  return {
+    ok: true,
+    session,
+    currentCashBalance: initial,
+  }
+}
+
+export async function addCashierTransaction({
+  cashierSessionId,
+  type,
+  amount,
+  reason,
+  description,
+  operatorId,
+  operatorName,
+}: {
+  cashierSessionId?: string
+  type: 'entrada' | 'retirada'
+  amount: number
+  reason: string
+  description?: string
+  operatorId?: string | null
+  operatorName: string
+}) {
+  let sessionId = cashierSessionId
+  if (!sessionId) {
+    const active = await prisma.cashierSession.findFirst({
+      where: { status: 'aberto' },
+      orderBy: { openedAt: 'desc' },
+    })
+    if (!active) {
+      return { ok: false, error: 'Nenhum caixa está aberto no momento. Abra o caixa antes de realizar movimentações.' }
+    }
+    sessionId = active.id
+  }
+
+  const val = roundMoney(Math.max(0.01, Number(amount) || 0))
+
+  const transaction = await prisma.cashierTransaction.create({
+    data: {
+      cashierSessionId: sessionId,
+      type,
+      amount: val,
+      reason: reason.trim(),
+      description: description ? description.trim() : null,
+      operatorId: operatorId || null,
+      operatorName: operatorName.trim() || 'Operador',
+      createdAt: new Date(),
+    },
+  })
+
+  // Calculate new current balance
+  const activeData = await getActiveCashierSession()
+
+  // Disparar SSE
+  try {
+    const { printSSEBus } = await import('@/lib/print-events')
+    printSSEBus.publish({
+      type: 'cashier_transaction',
+      transaction,
+      currentCashBalance: activeData.currentCashBalance,
+    })
+  } catch {}
+
+  return {
+    ok: true,
+    transaction,
+    currentCashBalance: activeData.currentCashBalance,
+  }
+}
+
+export async function closeCashierSession({
+  sessionId,
+  finalAmount,
+  notes,
+  operatorName,
+}: {
+  sessionId?: string
+  finalAmount?: number | null
+  notes?: string | null
+  operatorName?: string
+}) {
+  let session = sessionId
+    ? await prisma.cashierSession.findUnique({
+        where: { id: sessionId },
+        include: {
+          transactions: true,
+          orders: true,
+        },
+      })
+    : await prisma.cashierSession.findFirst({
+        where: { status: 'aberto' },
+        include: {
+          transactions: true,
+          orders: true,
+        },
+        orderBy: { openedAt: 'desc' },
+      })
+
+  if (!session) {
+    // Fallback: run processCashierClose for legacy
+    const legacyRes = await processCashierClose()
+    return { ok: true, closedAt: legacyRes.closedAt, session: null, snapshot: legacyRes.snapshot }
+  }
+
+  const closedAtDate = new Date()
+  const closedAt = closedAtDate.toISOString()
+
+  // Vincular todos os pedidos não vinculados que foram gerados entre openedAt e closedAt
+  await prisma.order.updateMany({
+    where: {
+      cashierSessionId: null,
+      createdAt: { gte: session.openedAt, lte: closedAtDate },
+    },
+    data: {
+      cashierSessionId: session.id,
+    },
+  })
+
+  // Recalcular saldo esperado em dinheiro
+  let totalInflows = 0
+  let totalOutflows = 0
+  for (const t of session.transactions) {
+    if (t.type === 'entrada') totalInflows = roundMoney(totalInflows + t.amount)
+    else if (t.type === 'retirada') totalOutflows = roundMoney(totalOutflows + t.amount)
+  }
+
+  const allOrders = await prisma.order.findMany({
+    where: { cashierSessionId: session.id, status: { not: 'cancelado' } },
+  })
+  const { breakdown } = parsePaymentBreakdownForOrders(allOrders as any)
+  const cashSales = roundMoney(breakdown.dinheiro?.total || 0)
+
+  const expectedCash = roundMoney(
+    Number(session.initialAmount || 0) + totalInflows - totalOutflows + cashSales
+  )
+
+  const finalVal = finalAmount != null ? roundMoney(Number(finalAmount)) : expectedCash
+
+  const updatedSession = await prisma.cashierSession.update({
+    where: { id: session.id },
+    data: {
+      status: 'fechado',
+      closedAt: closedAtDate,
+      finalAmount: finalVal,
+      expectedCash,
+      notes: notes || null,
+    },
+    include: {
+      transactions: { orderBy: { createdAt: 'asc' } },
+      orders: {
+        include: {
+          items: {
+            include: {
+              product: { select: { name: true } },
+              extras: { include: { extra: { select: { name: true, price: true } } } },
+            },
+          },
+        },
+        orderBy: { createdAt: 'asc' },
+      },
+    },
+  })
+
+  // Também roda o snapshot legado para sincronia com relatórios anteriores
+  const legacy = await processCashierClose()
+
+  // Disparar SSE
+  try {
+    const { printSSEBus } = await import('@/lib/print-events')
+    printSSEBus.publish({
+      type: 'cashier_closed',
+      closedAt,
+      session: updatedSession,
+      snapshot: legacy.snapshot,
+    })
+  } catch {}
+
+  return {
+    ok: true,
+    closedAt,
+    session: updatedSession,
+    snapshot: legacy.snapshot,
+  }
+}
+

@@ -521,6 +521,11 @@ function formatReceiptHTML({
       <span class="order-date">${formattedDate}</span>
       ${customerPhone ? `<span class="order-phone">TEL: ${escapeHtml(formatPhone(customerPhone))}</span>` : ''}
     </div>
+    ${(order.operatorName || order.user?.name) ? `
+      <div style="font-size: ${is58mm ? '10px' : '11px'}; font-weight: 800; margin-top: 2px; text-transform: uppercase;">
+        ATENDENTE: ${escapeHtml(order.operatorName || order.user?.name)}
+      </div>
+    ` : ''}
     ${isRetirada ? `
       <div style="border: 2px solid #000; background: #000; color: #fff; text-align: center; font-weight: 900; padding: 4px 2px; margin-top: 5px; font-size: ${is58mm ? '12px' : '14px'}; letter-spacing: 0.5px; border-radius: 2px;">
         *** RETIRADA NO BALCÃO ***
@@ -832,5 +837,330 @@ function formatComandaBillHTML({
   `.trim()
 }
 
-module.exports = { formatReceiptHTML, formatComandaBillHTML }
+function formatCashierOpenHTML({
+  storeName = 'Delícias da Quiteira',
+  paperWidth = '80mm',
+  session = {},
+  operatorName = 'Operador',
+  initialAmount = 0,
+}) {
+  const is58mm = paperWidth === '58mm'
+  const maxWidth = is58mm ? '45mm' : '65mm'
+  const baseFontSize = is58mm ? '11px' : '13px'
+  const titleFontSize = is58mm ? '16px' : '18px'
+
+  const formattedDate = new Date(session.openedAt || Date.now()).toLocaleString('pt-BR', {
+    timeZone: 'America/Recife',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+
+  return `
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <style>
+    @page { margin: 0; size: ${paperWidth} auto; }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-print-color-adjust: exact; }
+    body {
+      width: ${maxWidth};
+      max-width: ${maxWidth};
+      margin: 0;
+      padding: 4px 1mm 24px 0.5mm;
+      font-size: ${baseFontSize};
+      color: #000;
+      background: #fff;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      font-weight: 600;
+      line-height: 1.25;
+    }
+    .header { text-align: center; border: 2px solid #000; padding: 4px; border-radius: 3px; margin-bottom: 6px; }
+    .store-name { font-size: ${is58mm ? '12px' : '14px'}; font-weight: 900; }
+    .title { font-size: ${titleFontSize}; font-weight: 900; text-transform: uppercase; margin-top: 2px; }
+    .divider { border-top: 1px dashed #000; margin: 6px 0; }
+    .divider-double { border-top: 2px solid #000; margin: 6px 0; }
+    .row { display: flex; justify-content: space-between; margin-bottom: 4px; }
+    .highlight-box { border: 1.5px solid #000; padding: 6px; text-align: center; margin: 8px 0; }
+    .highlight-label { font-size: 11px; font-weight: 700; text-transform: uppercase; }
+    .highlight-value { font-size: ${is58mm ? '17px' : '20px'}; font-weight: 900; }
+    .signature-area { margin-top: 24px; text-align: center; }
+    .sig-line { border-top: 1px solid #000; width: 85%; margin: 0 auto 4px auto; }
+    .sig-text { font-size: 10px; font-weight: 700; text-transform: uppercase; }
+    .footer-credit { margin-top: 12px; text-align: center; font-size: 9px; font-weight: 700; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="store-name">${escapeHtml(storeName)}</div>
+    <div class="title">ABERTURA DE CAIXA</div>
+  </div>
+
+  <div class="row"><span>DATA / HORA:</span><strong>${formattedDate}</strong></div>
+  <div class="row"><span>OPERADOR:</span><strong>${escapeHtml(operatorName || session.operatorName || 'Não informado')}</strong></div>
+  ${session.id ? `<div class="row" style="font-size:10px;"><span>SESSÃO:</span><span>#${escapeHtml(session.id.slice(-6).toUpperCase())}</span></div>` : ''}
+
+  <div class="divider-double"></div>
+
+  <div class="highlight-box">
+    <div class="highlight-label">FUNDO DE CAIXA (VALOR INICIAL)</div>
+    <div class="highlight-value">${formatCurrencyBRL(initialAmount ?? session.initialAmount ?? 0)}</div>
+  </div>
+
+  <div class="divider"></div>
+
+  <div class="signature-area">
+    <div class="sig-line"></div>
+    <div class="sig-text">${escapeHtml(operatorName || session.operatorName || 'OPERADOR RESPONSÁVEL')}</div>
+  </div>
+
+  <div class="footer-credit">
+    ALMEIDA ESTÚDIOS • GESTÃO DE CAIXA
+  </div>
+</body>
+</html>
+  `.trim()
+}
+
+function formatCashierTransactionHTML({
+  storeName = 'Delícias da Quiteira',
+  paperWidth = '80mm',
+  transaction = {},
+  operatorName = 'Operador',
+  currentCashBalance = null,
+}) {
+  const is58mm = paperWidth === '58mm'
+  const maxWidth = is58mm ? '45mm' : '65mm'
+  const baseFontSize = is58mm ? '11px' : '13px'
+  const titleFontSize = is58mm ? '16px' : '18px'
+
+  const isEntrada = (transaction.type || '').toUpperCase() === 'ENTRADA'
+  const title = isEntrada ? 'SUPRIMENTO / ENTRADA' : 'SANGRIA / RETIRADA'
+  const sign = isEntrada ? '+' : '-'
+
+  const formattedDate = new Date(transaction.createdAt || Date.now()).toLocaleString('pt-BR', {
+    timeZone: 'America/Recife',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+
+  return `
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <style>
+    @page { margin: 0; size: ${paperWidth} auto; }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-print-color-adjust: exact; }
+    body {
+      width: ${maxWidth};
+      max-width: ${maxWidth};
+      margin: 0;
+      padding: 4px 1mm 24px 0.5mm;
+      font-size: ${baseFontSize};
+      color: #000;
+      background: #fff;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      font-weight: 600;
+      line-height: 1.25;
+    }
+    .header { text-align: center; border: 2px solid #000; padding: 4px; border-radius: 3px; margin-bottom: 6px; }
+    .store-name { font-size: ${is58mm ? '12px' : '14px'}; font-weight: 900; }
+    .title { font-size: ${titleFontSize}; font-weight: 900; text-transform: uppercase; margin-top: 2px; }
+    .divider { border-top: 1px dashed #000; margin: 6px 0; }
+    .divider-double { border-top: 2px solid #000; margin: 6px 0; }
+    .row { display: flex; justify-content: space-between; margin-bottom: 4px; }
+    .highlight-box { border: 2px solid #000; padding: 6px; text-align: center; margin: 8px 0; }
+    .highlight-label { font-size: 11px; font-weight: 700; text-transform: uppercase; }
+    .highlight-value { font-size: ${is58mm ? '18px' : '22px'}; font-weight: 900; }
+    .obs-box { background: #eee; padding: 4px; border-radius: 2px; font-size: 11px; margin-top: 4px; }
+    .signature-area { margin-top: 24px; text-align: center; }
+    .sig-line { border-top: 1px solid #000; width: 85%; margin: 0 auto 4px auto; }
+    .sig-text { font-size: 10px; font-weight: 700; text-transform: uppercase; }
+    .footer-credit { margin-top: 12px; text-align: center; font-size: 9px; font-weight: 700; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="store-name">${escapeHtml(storeName)}</div>
+    <div class="title">${escapeHtml(title)}</div>
+  </div>
+
+  <div class="row"><span>DATA / HORA:</span><strong>${formattedDate}</strong></div>
+  <div class="row"><span>OPERADOR:</span><strong>${escapeHtml(operatorName || transaction.operatorName || 'Não informado')}</strong></div>
+  <div class="row"><span>MOTIVO:</span><strong>${escapeHtml(transaction.reason || 'Outro')}</strong></div>
+
+  ${transaction.description ? `
+    <div class="obs-box">
+      <strong>DETALHES:</strong> ${escapeHtml(transaction.description)}
+    </div>
+  ` : ''}
+
+  <div class="divider-double"></div>
+
+  <div class="highlight-box">
+    <div class="highlight-label">VALOR DA OPERAÇÃO</div>
+    <div class="highlight-value">${sign} ${formatCurrencyBRL(transaction.amount || 0)}</div>
+  </div>
+
+  ${currentCashBalance !== null && currentCashBalance !== undefined ? `
+    <div class="row" style="font-size:12px; font-weight:800; margin-top:6px;">
+      <span>SALDO FÍSICO ATUAL:</span>
+      <span>${formatCurrencyBRL(currentCashBalance)}</span>
+    </div>
+  ` : ''}
+
+  <div class="divider"></div>
+
+  <div class="signature-area">
+    <div class="sig-line"></div>
+    <div class="sig-text">${escapeHtml(operatorName || transaction.operatorName || 'RESPONSÁVEL')}</div>
+  </div>
+
+  <div class="footer-credit">
+    ALMEIDA ESTÚDIOS • CONTROLE DE CAIXA
+  </div>
+</body>
+</html>
+  `.trim()
+}
+
+function formatCashierCloseHTML({
+  storeName = 'Delícias da Quiteira',
+  paperWidth = '80mm',
+  session = {},
+  snapshot = {},
+  operatorName = 'Operador',
+}) {
+  const is58mm = paperWidth === '58mm'
+  const maxWidth = is58mm ? '45mm' : '65mm'
+  const baseFontSize = is58mm ? '11px' : '13px'
+  const titleFontSize = is58mm ? '16px' : '18px'
+
+  const openDate = session.openedAt ? new Date(session.openedAt).toLocaleString('pt-BR', {
+    timeZone: 'America/Recife',
+    day: '2-digit',
+    month: '2-digit',
+    year: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  }) : '-'
+
+  const closeDate = new Date(session.closedAt || Date.now()).toLocaleString('pt-BR', {
+    timeZone: 'America/Recife',
+    day: '2-digit',
+    month: '2-digit',
+    year: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+
+  const initialAmount = Number(session.initialAmount || 0)
+  const totalCashSales = Number(snapshot.cashSales ?? snapshot.dinheiro ?? 0)
+  const totalInflows = Number(snapshot.inflows ?? snapshot.entradas ?? 0)
+  const totalOutflows = Number(snapshot.outflows ?? snapshot.retiradas ?? 0)
+  const totalExpectedCash = Number(snapshot.expectedCash ?? (initialAmount + totalCashSales + totalInflows - totalOutflows))
+
+  const totalPixSales = Number(snapshot.pixSales ?? snapshot.pix ?? 0)
+  const totalCardSales = Number(snapshot.cardSales ?? snapshot.cartao ?? 0)
+  const totalSales = Number(snapshot.totalSales ?? (totalCashSales + totalPixSales + totalCardSales))
+
+  return `
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <style>
+    @page { margin: 0; size: ${paperWidth} auto; }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-print-color-adjust: exact; }
+    body {
+      width: ${maxWidth};
+      max-width: ${maxWidth};
+      margin: 0;
+      padding: 4px 1mm 24px 0.5mm;
+      font-size: ${baseFontSize};
+      color: #000;
+      background: #fff;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      font-weight: 600;
+      line-height: 1.25;
+    }
+    .header { text-align: center; border: 2px solid #000; padding: 4px; border-radius: 3px; margin-bottom: 6px; }
+    .store-name { font-size: ${is58mm ? '12px' : '14px'}; font-weight: 900; }
+    .title { font-size: ${titleFontSize}; font-weight: 900; text-transform: uppercase; margin-top: 2px; }
+    .divider { border-top: 1px dashed #000; margin: 6px 0; }
+    .divider-double { border-top: 2px solid #000; margin: 6px 0; }
+    .row { display: flex; justify-content: space-between; margin-bottom: 4px; }
+    .section-title { font-size: 11px; font-weight: 900; text-transform: uppercase; margin: 6px 0 3px 0; }
+    .highlight-box { border: 2px solid #000; padding: 6px; text-align: center; margin: 8px 0; }
+    .highlight-label { font-size: 11px; font-weight: 800; text-transform: uppercase; }
+    .highlight-value { font-size: ${is58mm ? '18px' : '22px'}; font-weight: 900; }
+    .signature-area { margin-top: 24px; text-align: center; }
+    .sig-line { border-top: 1px solid #000; width: 85%; margin: 0 auto 4px auto; }
+    .sig-text { font-size: 10px; font-weight: 700; text-transform: uppercase; }
+    .footer-credit { margin-top: 12px; text-align: center; font-size: 9px; font-weight: 700; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="store-name">${escapeHtml(storeName)}</div>
+    <div class="title">FECHAMENTO DE CAIXA</div>
+  </div>
+
+  <div class="row"><span>ABERTURA:</span><span>${openDate}</span></div>
+  <div class="row"><span>FECHAMENTO:</span><span>${closeDate}</span></div>
+  <div class="row"><span>OPERADOR:</span><strong>${escapeHtml(operatorName || session.operatorName || 'Não informado')}</strong></div>
+
+  <div class="divider-double"></div>
+
+  <div class="section-title">CONFERÊNCIA DE DINHEIRO EM GAVETA</div>
+  <div class="row"><span>(+) Fundo Inicial:</span><span>${formatCurrencyBRL(initialAmount)}</span></div>
+  <div class="row"><span>(+) Vendas Dinheiro:</span><span>${formatCurrencyBRL(totalCashSales)}</span></div>
+  <div class="row"><span>(+) Suprimentos / Entradas:</span><span>${formatCurrencyBRL(totalInflows)}</span></div>
+  <div class="row"><span>(-) Sangrias / Retiradas:</span><span>${formatCurrencyBRL(totalOutflows)}</span></div>
+
+  <div class="highlight-box">
+    <div class="highlight-label">TOTAL ESPERADO EM DINHEIRO</div>
+    <div class="highlight-value">${formatCurrencyBRL(totalExpectedCash)}</div>
+  </div>
+
+  <div class="divider"></div>
+
+  <div class="section-title">FATURAMENTO TOTAL DO TURNO</div>
+  <div class="row"><span>Dinheiro:</span><span>${formatCurrencyBRL(totalCashSales)}</span></div>
+  <div class="row"><span>PIX:</span><span>${formatCurrencyBRL(totalPixSales)}</span></div>
+  <div class="row"><span>Cartões:</span><span>${formatCurrencyBRL(totalCardSales)}</span></div>
+  <div class="row" style="font-weight:900; font-size:${is58mm ? '12px' : '14px'}; border-top:1px dashed #000; padding-top:3px; margin-top:3px;">
+    <span>TOTAL VENDAS:</span>
+    <span>${formatCurrencyBRL(totalSales)}</span>
+  </div>
+
+  <div class="divider-double"></div>
+
+  <div class="signature-area">
+    <div class="sig-line"></div>
+    <div class="sig-text">${escapeHtml(operatorName || session.operatorName || 'OPERADOR RESPONSÁVEL')}</div>
+  </div>
+
+  <div class="footer-credit">
+    ALMEIDA ESTÚDIOS • FECHAMENTO DE CAIXA
+  </div>
+</body>
+</html>
+  `.trim()
+}
+
+module.exports = {
+  formatReceiptHTML,
+  formatComandaBillHTML,
+  formatCashierOpenHTML,
+  formatCashierTransactionHTML,
+  formatCashierCloseHTML,
+}
 

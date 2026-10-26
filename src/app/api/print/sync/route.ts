@@ -3,6 +3,7 @@ import { prisma } from '@/lib/db'
 import { buildOrderItemsFromSnapshot } from '@/lib/order-items'
 import { printSSEBus } from '@/lib/print-events'
 import { roundMoney } from '@/lib/utils'
+import { getOpenCashierSessionId } from '@/lib/cashier'
 
 export const dynamic = 'force-dynamic'
 
@@ -117,6 +118,9 @@ export async function POST(req: NextRequest) {
           customerLng: orderData.customerLng ? parseFloat(orderData.customerLng) : null,
           deliveryZoneId: orderData.deliveryZoneId || null,
           comandaId: orderData.comandaId || null,
+          userId: orderData.userId || null,
+          operatorName: orderData.operatorName || orderData.waiterName || null,
+          cashierSessionId: orderData.cashierSessionId || (await getOpenCashierSessionId()),
           createdAt: orderData.createdAt ? new Date(orderData.createdAt) : undefined,
           items: { create: orderItems },
         },

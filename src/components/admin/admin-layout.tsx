@@ -25,6 +25,7 @@ import {
   LogOut,
   ChevronDown,
   Zap,
+  Wallet,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
@@ -43,7 +44,7 @@ const adminMenu = [
   { href: '/admin/zonas', icon: MapPin, label: 'Zonas de Entrega' },
   { href: '/admin/mapa', icon: MapPinned, label: 'Mapa' },
   { href: '/admin/comandas', icon: Hash, label: 'Comandas' },
-  { href: '/admin/resumo', icon: CalendarCheck, label: 'Resumo Diário' },
+  { href: '/admin/resumo', icon: Wallet, label: 'Caixa Geral' },
   { href: '/admin/configuracoes', icon: Settings, label: 'Configurações' },
 ]
 

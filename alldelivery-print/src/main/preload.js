@@ -49,10 +49,18 @@ contextBridge.exposeInMainWorld('api', {
   getDeliveryStatus: () => ipcRenderer.invoke('get-delivery-status'),
   setDeliveryStatus: (enabled) => ipcRenderer.invoke('set-delivery-status', enabled),
 
-  // Controle de Casa Aberta / Fechada e Fechamento de Caixa
+  // Controle de Casa Aberta / Fechada e Caixa
   getHouseStatus: () => ipcRenderer.invoke('get-house-status'),
   setHouseStatus: (enabled) => ipcRenderer.invoke('set-house-status', enabled),
-  closeCashier: () => ipcRenderer.invoke('close-cashier'),
+  getCashierStatus: () => ipcRenderer.invoke('get-cashier-status'),
+  openCashier: (data) => ipcRenderer.invoke('open-cashier', data),
+  closeCashier: (data) => ipcRenderer.invoke('close-cashier', data),
+  cashierTransaction: (data) => ipcRenderer.invoke('cashier-transaction', data),
+
+  // Gestão de Usuários (Operadores e Garçons)
+  getUsers: () => ipcRenderer.invoke('get-users'),
+  createUser: (userData) => ipcRenderer.invoke('create-user', userData),
+  deleteUser: (userId) => ipcRenderer.invoke('delete-user', userId),
 
   // Listeners
   onDeliveryStatusChanged: (callback) => {
@@ -65,10 +73,20 @@ contextBridge.exposeInMainWorld('api', {
     ipcRenderer.on('house-status-changed', sub)
     return () => ipcRenderer.removeListener('house-status-changed', sub)
   },
+  onCashierOpened: (callback) => {
+    const sub = (event, data) => callback(data)
+    ipcRenderer.on('cashier-opened', sub)
+    return () => ipcRenderer.removeListener('cashier-opened', sub)
+  },
   onCashierClosed: (callback) => {
     const sub = (event, data) => callback(data)
     ipcRenderer.on('cashier-closed', sub)
     return () => ipcRenderer.removeListener('cashier-closed', sub)
+  },
+  onCashierTransaction: (callback) => {
+    const sub = (event, data) => callback(data)
+    ipcRenderer.on('cashier-transaction', sub)
+    return () => ipcRenderer.removeListener('cashier-transaction', sub)
   },
   onPrintLogAdded: (callback) => {
     const sub = (event, data) => callback(data)

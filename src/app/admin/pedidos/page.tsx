@@ -599,8 +599,7 @@ export default function OrdersKanbanPage() {
   const [searchQuery, setSearchQuery] = useState('')
   const [deliveryOpen, setDeliveryOpen] = useState(false)
   const [houseOpen, setHouseOpen] = useState(true)
-  const [showCashierModal, setShowCashierModal] = useState(false)
-  const [isClosingCashier, setIsClosingCashier] = useState(false)
+  const [channelFilter, setChannelFilter] = useState<'all' | 'delivery' | 'retirada'>('all')
 
   // Modais de Edição e Impressão
   const [editingOrder, setEditingOrder] = useState<Order | null>(null)
@@ -767,26 +766,6 @@ export default function OrdersKanbanPage() {
       }
     } catch {
       toast.error('Erro ao alterar status da casa')
-    }
-  }
-
-  const confirmCloseCashier = async () => {
-    setIsClosingCashier(true)
-    try {
-      const res = await fetch('/api/admin/cashier/close', {
-        method: 'POST',
-      })
-      if (res.ok) {
-        setShowCashierModal(false)
-        toast.success('Fechamento de caixa processado! Kanban limpo.')
-        fetchOrders()
-      } else {
-        toast.error('Erro ao processar fechamento de caixa')
-      }
-    } catch {
-      toast.error('Erro ao processar fechamento de caixa')
-    } finally {
-      setIsClosingCashier(false)
     }
   }
 
@@ -1046,6 +1025,8 @@ export default function OrdersKanbanPage() {
   }
 
   const filteredOrders = orders.filter((order) => {
+    if (channelFilter === 'delivery' && order.type !== 'delivery') return false
+    if (channelFilter === 'retirada' && order.type !== 'retirada') return false
     if (!searchQuery.trim()) return true
     const q = searchQuery.toLowerCase().trim()
     const cleanQ = q.replace('#', '')
@@ -1088,59 +1069,88 @@ export default function OrdersKanbanPage() {
                 ? 'bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-200 dark:hover:bg-emerald-900/50 border border-emerald-300 dark:border-emerald-800'
                 : 'bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400 hover:bg-red-200 dark:hover:bg-red-900/50 border border-red-300 dark:border-red-800'
             }`}
-            title="Ligar ou desligar o recebimento de pedidos no site de delivery (não afeta pedidos locais)"
+            title="Ligar ou desligar o recebimento de pedidos no site de delivery"
           >
             {deliveryOpen ? <ToggleRight className="w-4 h-4 text-emerald-600" /> : <ToggleLeft className="w-4 h-4 text-red-600" />}
             <span>{deliveryOpen ? '🟢 Delivery Aberto' : '🔴 Delivery Fechado'}</span>
           </button>
 
-          {/* Botão 2: Casa Aberta/Fechada */}
+          {/* Botão 2: Retirada Aberta/Fechada */}
           <button
             onClick={toggleHouse}
             className={`flex items-center gap-2 px-3.5 py-2 rounded-xl font-bold text-xs transition-all shadow-sm ${
               houseOpen
-                ? 'bg-indigo-100 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-400 hover:bg-indigo-200 dark:hover:bg-indigo-900/50 border border-indigo-300 dark:border-indigo-800'
-                : 'bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 hover:bg-amber-200 dark:hover:bg-amber-900/50 border border-amber-300 dark:border-amber-800'
+                ? 'bg-amber-100 dark:bg-amber-900/30 text-amber-800 dark:text-amber-300 hover:bg-amber-200 dark:hover:bg-amber-900/50 border border-amber-300 dark:border-amber-800'
+                : 'bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400 hover:bg-red-200 dark:hover:bg-red-900/50 border border-red-300 dark:border-red-800'
             }`}
-            title="Controla o funcionamento do atendimento presencial da casa"
+            title="Ligar ou desligar pedidos para retirada no balcão"
           >
             <Store className="w-4 h-4" />
-            <span>{houseOpen ? '🟢 Casa Aberta' : '🔴 Casa Fechada'}</span>
-          </button>
-
-          {/* Botão 3: Processar Fechamento de Caixa */}
-          <button
-            onClick={() => setShowCashierModal(true)}
-            className="flex items-center gap-2 px-3.5 py-2 rounded-xl font-bold text-xs transition-all bg-gray-900 hover:bg-black text-white dark:bg-gray-800 dark:hover:bg-gray-700 shadow-sm border border-gray-700 hover:border-gray-500 active:scale-95"
-            title="Encerra o caixa do turno, limpa o Kanban e consolida dados no Resumo Diário"
-          >
-            <Lock className="w-4 h-4 text-amber-400" />
-            <span>Processar Fechamento de Caixa</span>
+            <span>{houseOpen ? '🟢 Retirada Aberta' : '🔴 Retirada Fechada'}</span>
           </button>
         </div>
       </div>
 
-      {/* BARRA DE PESQUISA REATIVA */}
-      <div className="relative mb-5">
-        <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-gray-400">
-          <Search className="w-4 h-4" />
+      {/* BARRA DE PESQUISA REATIVA E FILTROS DE CANAL */}
+      <div className="flex flex-col sm:flex-row gap-3 items-center mb-5">
+        <div className="relative flex-1 w-full">
+          <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-gray-400">
+            <Search className="w-4 h-4" />
+          </div>
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="🔍 Buscar por nº do pedido (#123) ou nome do cliente..."
+            className="w-full pl-10 pr-10 py-2.5 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 shadow-sm transition-all text-gray-900 dark:text-white placeholder:text-gray-400"
+          />
+          {searchQuery && (
+            <button
+              onClick={() => setSearchQuery('')}
+              className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
+            >
+              ✕
+            </button>
+          )}
         </div>
-        <input
-          type="text"
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder="🔍 Buscar por nº do pedido (#123) ou nome do cliente..."
-          className="w-full pl-10 pr-10 py-2.5 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 shadow-sm transition-all text-gray-900 dark:text-white placeholder:text-gray-400"
-        />
-        {searchQuery && (
+
+        <div className="flex items-center gap-1 self-stretch sm:self-auto bg-white dark:bg-gray-900 p-1 rounded-xl border border-gray-200 dark:border-gray-800 text-xs shrink-0">
           <button
-            onClick={() => setSearchQuery('')}
-            className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
-            title="Limpar busca"
+            type="button"
+            onClick={() => setChannelFilter('all')}
+            className={`px-3 py-1.5 rounded-lg font-bold transition-all ${
+              channelFilter === 'all'
+                ? 'bg-indigo-600 text-white shadow-sm'
+                : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white'
+            }`}
           >
-            <X className="w-4 h-4" />
+            Todos
           </button>
-        )}
+          <button
+            type="button"
+            onClick={() => setChannelFilter('delivery')}
+            className={`px-3 py-1.5 rounded-lg font-bold transition-all flex items-center gap-1.5 ${
+              channelFilter === 'delivery'
+                ? 'bg-indigo-600 text-white shadow-sm'
+                : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white'
+            }`}
+          >
+            <Truck className="w-3.5 h-3.5" />
+            Delivery
+          </button>
+          <button
+            type="button"
+            onClick={() => setChannelFilter('retirada')}
+            className={`px-3 py-1.5 rounded-lg font-bold transition-all flex items-center gap-1.5 ${
+              channelFilter === 'retirada'
+                ? 'bg-indigo-600 text-white shadow-sm'
+                : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white'
+            }`}
+          >
+            <Store className="w-3.5 h-3.5" />
+            Retirada
+          </button>
+        </div>
       </div>
 
       {/* Kanban Board */}
@@ -1804,55 +1814,6 @@ export default function OrdersKanbanPage() {
               >
                 <Printer className="w-4 h-4" />
                 <span>Imprimir</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Modal de Fechamento de Caixa */}
-      {showCashierModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-          <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-2xl w-full max-w-md p-6 border border-gray-200 dark:border-gray-800">
-            <div className="flex items-center gap-3 mb-4">
-              <div className="w-10 h-10 rounded-full bg-red-100 dark:bg-red-900/30 flex items-center justify-center flex-shrink-0">
-                <AlertTriangle className="w-5 h-5 text-red-600 dark:text-red-400" />
-              </div>
-              <div>
-                <h2 className="text-lg font-bold text-gray-900 dark:text-white">Processar Fechamento de Caixa?</h2>
-                <p className="text-xs text-gray-500 dark:text-gray-400">Encerramento do turno e arquivamento das vendas</p>
-              </div>
-            </div>
-            <p className="text-sm text-gray-600 dark:text-gray-300 mb-3">
-              Ao confirmar o fechamento de caixa, o turno atual será encerrado.
-            </p>
-            <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-xl p-3 mb-5">
-              <p className="text-sm font-medium text-amber-800 dark:text-amber-300 mb-1">As seguintes listas ativas serão limpas do Kanban:</p>
-              <ul className="text-xs text-amber-700 dark:text-amber-400 space-y-1 list-disc list-inside">
-                <li>Novos Pedidos</li>
-                <li>Em Preparo</li>
-                <li>Em Rota</li>
-                <li>Balcão</li>
-                <li>Entregues</li>
-              </ul>
-              <p className="text-xs text-emerald-700 dark:text-emerald-400 font-bold mt-2">
-                ✓ Todos os pedidos entregues e finalizados estarão no Resumo Diário.
-              </p>
-            </div>
-            <div className="flex gap-3">
-              <button
-                onClick={() => setShowCashierModal(false)}
-                className="flex-1 btn-secondary"
-                disabled={isClosingCashier}
-              >
-                Cancelar
-              </button>
-              <button
-                onClick={confirmCloseCashier}
-                disabled={isClosingCashier}
-                className="flex-1 bg-red-600 hover:bg-red-700 text-white font-bold py-2.5 px-4 rounded-xl transition-colors text-xs shadow-md shadow-red-900/30"
-              >
-                {isClosingCashier ? 'Fechando...' : 'Confirmar Fechamento de Caixa'}
               </button>
             </div>
           </div>

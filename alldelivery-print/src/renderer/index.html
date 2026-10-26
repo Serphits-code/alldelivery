@@ -70,6 +70,9 @@
       🌐 Rede Local & Garçons (Wi-Fi)
       <span id="queueBadge" class="badge-amber">0 fila</span>
     </button>
+    <button class="nav-tab" data-tab="tab-users">
+      👥 Usuários & Garçons
+    </button>
     <button class="nav-tab" data-tab="tab-config">
       ⚙️ Conexão Nuvem (VPS)
     </button>
@@ -77,6 +80,39 @@
       📋 Histórico de Impressão
     </button>
   </nav>
+
+  <!-- BARRA GLOBAL DE CAIXA (PERSISTENTE EM TODAS AS TELAS) -->
+  <div id="cashierGlobalBar" class="bg-slate-900/95 border-b border-slate-800 px-6 py-2.5 flex flex-wrap items-center justify-between gap-4 sticky top-[61px] z-40 backdrop-blur">
+    <div class="flex items-center gap-3">
+      <div id="cashierStatusIndicator" class="flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold bg-amber-500/10 text-amber-400 border border-amber-500/20">
+        <span id="cashierStatusDot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+        <span id="cashierStatusText">CAIXA FECHADO</span>
+      </div>
+      <div class="flex items-center gap-2 text-xs">
+        <span class="text-slate-400">Operador:</span>
+        <span id="cashierOperatorText" class="font-bold text-slate-200">Nenhum</span>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-3">
+      <div class="flex items-center gap-2 bg-slate-950/80 border border-slate-800 px-3 py-1.5 rounded-xl">
+        <span class="text-xs text-slate-400">Gaveta:</span>
+        <span id="cashierBalanceText" class="text-sm font-extrabold text-emerald-400 font-mono">R$ 0,00</span>
+      </div>
+
+      <button id="btnOpenModalEntrada" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 hover:bg-emerald-500/20 transition flex items-center gap-1.5" style="display: none;">
+        ➕ Entrada / Suprimento
+      </button>
+
+      <button id="btnOpenModalRetirada" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-rose-500/10 text-rose-400 border border-rose-500/20 hover:bg-rose-500/20 transition flex items-center gap-1.5" style="display: none;">
+        ➖ Retirada / Sangria
+      </button>
+
+      <button id="btnToggleCashier" class="px-4 py-1.5 rounded-xl text-xs font-bold bg-indigo-600 text-white hover:bg-indigo-500 transition shadow-lg shadow-indigo-600/30 flex items-center gap-1.5">
+        🔓 Abrir Caixa
+      </button>
+    </div>
+  </div>
 
   <!-- MAIN CONTENT AREA -->
   <main class="flex-1 p-6 max-w-7xl w-full mx-auto overflow-y-auto">
@@ -842,6 +878,47 @@
       </div>
     </section>
 
+    <!-- ============================================== -->
+    <!-- TAB: USUÁRIOS & GARÇONS                        -->
+    <!-- ============================================== -->
+    <section id="tab-users" class="tab-pane space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-slate-900/60 p-4 rounded-xl border border-slate-800">
+        <div>
+          <h2 class="text-lg font-bold text-white flex items-center gap-2">
+            👥 Garçons & Operadores de Caixa
+          </h2>
+          <p class="text-xs text-slate-400 mt-0.5">
+            Cadastre os garçons que utilizam o app mobile pelo Wi-Fi e os operadores responsáveis pela abertura de caixa.
+          </p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="btnRefreshUsers" class="btn-secondary text-xs px-3 py-2 flex items-center gap-1.5">
+            🔄 Atualizar
+          </button>
+          <button id="btnOpenCreateUserModal" class="btn-primary text-xs px-4 py-2 flex items-center gap-1.5 shadow-lg shadow-indigo-600/30">
+            ➕ Novo Usuário
+          </button>
+        </div>
+      </div>
+
+      <div class="bg-slate-900 rounded-xl border border-slate-800 overflow-hidden">
+        <table class="w-full text-left text-xs border-collapse">
+          <thead>
+            <tr class="bg-slate-950/80 border-b border-slate-800 text-slate-400 font-semibold">
+              <th class="py-3 px-4">Nome do Colaborador</th>
+              <th class="py-3 px-4">Login / E-mail</th>
+              <th class="py-3 px-4">Função / Cargo</th>
+              <th class="py-3 px-4">Status</th>
+              <th class="py-3 px-4 text-right">Ações</th>
+            </tr>
+          </thead>
+          <tbody id="usersTableBody" class="divide-y divide-slate-800/60">
+            <!-- Usuários renderizados dinamicamente via app.js -->
+          </tbody>
+        </table>
+      </div>
+    </section>
+
   </main>
 
   <!-- MODAL: TRANSFERIR ITEM DE COMANDA (MIGRATE) -->
@@ -995,6 +1072,99 @@
     </div>
   </div>
 
+  <!-- MODAL: ABERTURA DE CAIXA -->
+  <div id="modalOpenCashier" class="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4 hidden">
+    <div class="bg-slate-900 border border-slate-800 rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-2xl bg-indigo-950/60 border border-indigo-500/30 flex items-center justify-center flex-shrink-0 text-indigo-400 text-lg">
+          🔓
+        </div>
+        <div>
+          <h2 class="text-lg font-bold text-white">Abertura de Caixa</h2>
+          <p class="text-xs text-slate-400">Inicie um novo turno operacional</p>
+        </div>
+      </div>
+
+      <div class="space-y-3 pt-2">
+        <div>
+          <label class="text-xs font-bold text-slate-300 block mb-1">Operador Responsável *</label>
+          <select id="selectOpenCashierOperator" class="input w-full text-xs font-medium">
+            <option value="">Carregando colaboradores...</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="text-xs font-bold text-slate-300 block mb-1">Senha do Operador *</label>
+          <input type="password" id="inputOpenCashierPassword" class="input w-full text-xs" placeholder="••••••••">
+        </div>
+
+        <div>
+          <label class="text-xs font-bold text-slate-300 block mb-1">Fundo de Troco / Dinheiro Inicial (R$) *</label>
+          <input type="number" id="inputOpenCashierInitial" class="input w-full text-sm font-mono font-bold" placeholder="0,00" step="0.01" value="0.00">
+          <p class="text-[11px] text-slate-400 mt-1">Valor físico em notas e moedas presente na gaveta no momento da abertura.</p>
+        </div>
+
+        <div id="openCashierError" class="text-xs text-rose-400 bg-rose-950/30 border border-rose-500/20 p-2.5 rounded-xl font-bold hidden"></div>
+      </div>
+
+      <div class="flex items-center gap-3 pt-2">
+        <button id="btnCancelOpenCashier" class="flex-1 btn-secondary py-3 text-xs font-bold">
+          Cancelar
+        </button>
+        <button id="btnConfirmOpenCashier" class="flex-1 btn-primary py-3 text-xs font-bold bg-indigo-600 hover:bg-indigo-500 shadow-lg shadow-indigo-950/50">
+          Abrir Caixa
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: MOVIMENTAÇÃO DE CAIXA (ENTRADA OU RETIRADA) -->
+  <div id="modalCashierTransaction" class="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4 hidden">
+    <div class="bg-slate-900 border border-slate-800 rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
+      <div class="flex items-center gap-3">
+        <div id="modalTransactionIconBox" class="w-10 h-10 rounded-2xl bg-emerald-950/60 border border-emerald-500/30 flex items-center justify-center flex-shrink-0 text-emerald-400 text-lg">
+          ➕
+        </div>
+        <div>
+          <h2 id="modalTransactionTitle" class="text-lg font-bold text-white">Entrada / Suprimento</h2>
+          <p id="modalTransactionSubtitle" class="text-xs text-slate-400">Adicione dinheiro à gaveta do caixa</p>
+        </div>
+      </div>
+
+      <input type="hidden" id="inputTransactionType" value="ENTRADA">
+
+      <div class="space-y-3 pt-2">
+        <div>
+          <label class="text-xs font-bold text-slate-300 block mb-1">Valor da Operação (R$) *</label>
+          <input type="number" id="inputTransactionAmount" class="input w-full text-base font-mono font-black" placeholder="0,00" step="0.01">
+        </div>
+
+        <div>
+          <label class="text-xs font-bold text-slate-300 block mb-1">Motivo Padronizado *</label>
+          <select id="selectTransactionReason" class="input w-full text-xs font-medium">
+            <option value="">Selecione um motivo...</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="text-xs font-bold text-slate-300 block mb-1">Observação / Justificativa (Opcional)</label>
+          <textarea id="inputTransactionDesc" class="input w-full text-xs h-20 resize-none" placeholder="Ex: Aporte adicional para troco de notas de 50 ou compra de gelo"></textarea>
+        </div>
+
+        <div id="transactionError" class="text-xs text-rose-400 bg-rose-950/30 border border-rose-500/20 p-2.5 rounded-xl font-bold hidden"></div>
+      </div>
+
+      <div class="flex items-center gap-3 pt-2">
+        <button id="btnCancelTransaction" class="flex-1 btn-secondary py-3 text-xs font-bold">
+          Cancelar
+        </button>
+        <button id="btnConfirmTransaction" class="flex-1 btn-primary py-3 text-xs font-bold shadow-lg">
+          Confirmar e Imprimir
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- MODAL: CONFIRMAÇÃO DE FECHAMENTO DE CAIXA -->
   <div id="modalCloseCashier" class="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4 hidden">
     <div class="bg-slate-900 border border-slate-800 rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
@@ -1003,35 +1173,86 @@
           🔒
         </div>
         <div>
-          <h2 class="text-lg font-bold text-white">Processar Fechamento de Caixa?</h2>
-          <p class="text-xs text-slate-400">Encerramento do turno e arquivamento das vendas</p>
+          <h2 class="text-lg font-bold text-white">Fechar Caixa e Encerrar Turno?</h2>
+          <p class="text-xs text-slate-400">Emissão de comprovante térmico e arquivamento</p>
         </div>
       </div>
 
-      <p class="text-xs text-slate-300">
-        Ao confirmar o fechamento de caixa, o turno atual será encerrado.
-      </p>
+      <div class="bg-slate-950/60 border border-slate-800 rounded-2xl p-3 flex items-center justify-between">
+        <span class="text-xs text-slate-400">Saldo em Gaveta Calculado:</span>
+        <span id="closeCashierBalanceDisplay" class="text-base font-extrabold text-emerald-400 font-mono">R$ 0,00</span>
+      </div>
 
-      <div class="bg-amber-950/30 border border-amber-500/30 rounded-2xl p-4 space-y-2">
-        <p class="text-xs font-bold text-amber-300">As seguintes listas ativas serão limpas do Kanban:</p>
-        <ul class="text-xs text-amber-200/90 space-y-1 list-disc list-inside font-medium">
-          <li>Novos Pedidos</li>
-          <li>Em Preparo</li>
-          <li>Em Rota</li>
-          <li>Balcão</li>
-          <li>Entregues</li>
-        </ul>
-        <p class="text-xs text-emerald-400 font-bold pt-1">
-          ✓ Todos os pedidos entregues e finalizados estarão no Resumo Diário.
+      <div class="space-y-1">
+        <label class="text-xs font-bold text-slate-300 block">Observações do Fechamento (Opcional)</label>
+        <textarea id="inputCloseCashierNotes" class="input w-full text-xs h-16 resize-none" placeholder="Ex: Conferido com o operador, valores exatos"></textarea>
+      </div>
+
+      <div class="bg-amber-950/30 border border-amber-500/30 rounded-2xl p-3.5 space-y-1.5">
+        <p class="text-xs font-bold text-amber-300">Atenção ao encerrar:</p>
+        <p class="text-xs text-amber-200/90 leading-relaxed font-medium">
+          O comprovante térmico de fechamento com o resumo financeiro detalhado será impresso automaticamente e a sessão será arquivada no Caixa Geral.
         </p>
       </div>
 
       <div class="flex items-center gap-3 pt-2">
         <button id="btnCancelCloseCashier" class="flex-1 btn-secondary py-3 text-xs font-bold">
-          Cancelar
+          Voltar
         </button>
         <button id="btnConfirmCloseCashier" class="flex-1 bg-red-600 hover:bg-red-700 text-white font-bold py-3 px-4 rounded-xl transition text-xs shadow-lg shadow-red-950/50">
           Confirmar Fechamento
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: CADASTRAR NOVO USUÁRIO -->
+  <div id="modalCreateUser" class="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4 hidden">
+    <div class="bg-slate-900 border border-slate-800 rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-2xl bg-indigo-950/60 border border-indigo-500/30 flex items-center justify-center flex-shrink-0 text-indigo-400 text-lg">
+          👤
+        </div>
+        <div>
+          <h2 class="text-lg font-bold text-white">Novo Usuário / Colaborador</h2>
+          <p class="text-xs text-slate-400">Cadastre um garçom, operador ou administrador</p>
+        </div>
+      </div>
+
+      <div class="space-y-3 pt-2">
+        <div>
+          <label class="text-xs font-bold text-slate-300 block mb-1">Nome Completo *</label>
+          <input type="text" id="inputCreateUserName" class="input w-full text-xs" placeholder="Ex: João da Silva">
+        </div>
+
+        <div>
+          <label class="text-xs font-bold text-slate-300 block mb-1">Login / E-mail *</label>
+          <input type="text" id="inputCreateUserEmail" class="input w-full text-xs" placeholder="Ex: joao ou joao@empresa.com">
+        </div>
+
+        <div>
+          <label class="text-xs font-bold text-slate-300 block mb-1">Senha de Acesso *</label>
+          <input type="password" id="inputCreateUserPassword" class="input w-full text-xs" placeholder="••••••••">
+        </div>
+
+        <div>
+          <label class="text-xs font-bold text-slate-300 block mb-1">Cargo / Função *</label>
+          <select id="selectCreateUserRole" class="input w-full text-xs">
+            <option value="garcom">Garçom (Lança pedidos via Wi-Fi)</option>
+            <option value="operador">Operador de Caixa (Abertura e fechamento)</option>
+            <option value="admin">Administrador (Acesso completo)</option>
+          </select>
+        </div>
+
+        <div id="createUserError" class="text-xs text-rose-400 bg-rose-950/30 border border-rose-500/20 p-2.5 rounded-xl font-bold hidden"></div>
+      </div>
+
+      <div class="flex items-center gap-3 pt-2">
+        <button id="btnCancelCreateUser" class="flex-1 btn-secondary py-3 text-xs font-bold">
+          Cancelar
+        </button>
+        <button id="btnConfirmCreateUser" class="flex-1 btn-primary py-3 text-xs font-bold bg-indigo-600 hover:bg-indigo-500 shadow-lg shadow-indigo-950/50">
+          Cadastrar Usuário
         </button>
       </div>
     </div>

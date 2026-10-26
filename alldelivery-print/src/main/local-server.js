@@ -571,6 +571,66 @@ class LocalServer {
       res.json({ ok: true, message: 'Comanda liberada' })
     })
 
+    // Autenticação de garçom/operador local
+    this.app.post('/api/local/auth/login', async (req, res) => {
+      try {
+        const { email, password } = req.body || {}
+        if (!email || !password) {
+          return res.status(400).json({ error: 'Usuário e senha são obrigatórios' })
+        }
+
+        const serverUrl = store.get('serverUrl')
+        const apiPassword = store.get('apiPassword')
+        if (serverUrl && apiPassword) {
+          const rootUrl = serverUrl.replace(/\/api\/print.*$/i, '').replace(/\/+$/, '')
+          const vpsRes = await fetch(`${rootUrl}/api/print/users?password=${encodeURIComponent(apiPassword)}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'x-api-password': apiPassword },
+            body: JSON.stringify({ action: 'login', email, password }),
+          })
+          if (vpsRes.ok) {
+            const data = await vpsRes.json()
+            return res.json(data)
+          } else {
+            const errData = await vpsRes.json().catch(() => ({}))
+            return res.status(vpsRes.status).json({ error: errData.error || 'Credenciais inválidas' })
+          }
+        }
+
+        const cachedUsers = store.get('cached_users') || []
+        const found = cachedUsers.find(
+          (u) => (u.email?.toLowerCase() === email.toLowerCase() || u.name?.toLowerCase() === email.toLowerCase())
+        )
+        if (found) {
+          return res.json({ ok: true, user: { id: found.id, name: found.name, role: found.role } })
+        }
+        return res.status(401).json({ error: 'Não foi possível autenticar (servidor offline)' })
+      } catch (err) {
+        return res.status(500).json({ error: err.message })
+      }
+    })
+
+    this.app.get('/api/local/users', async (req, res) => {
+      try {
+        const serverUrl = store.get('serverUrl')
+        const apiPassword = store.get('apiPassword')
+        if (serverUrl && apiPassword) {
+          const rootUrl = serverUrl.replace(/\/api\/print.*$/i, '').replace(/\/+$/, '')
+          const vpsRes = await fetch(`${rootUrl}/api/print/users?password=${encodeURIComponent(apiPassword)}`, {
+            headers: { 'x-api-password': apiPassword },
+          })
+          if (vpsRes.ok) {
+            const users = await vpsRes.json()
+            store.set('cached_users', users)
+            return res.json(users)
+          }
+        }
+        return res.json(store.get('cached_users') || [])
+      } catch (err) {
+        return res.json(store.get('cached_users') || [])
+      }
+    })
+
     // Lançamento de Pedido (Garçom, Balcão ou Pedido Rápido)
     this.app.post('/api/local/orders', async (req, res) => {
       try {
@@ -629,6 +689,8 @@ class LocalServer {
           }
         })
 
+        const activeCashier = store.get('current_cashier_session')
+        const activeOperator = store.get('current_operator')
         const localOrder = {
           ...orderData,
           localId,
@@ -643,6 +705,9 @@ class LocalServer {
           type: orderData.type || (orderData.comandaId ? 'local' : 'retirada'),
           status: orderData.status || 'em_preparo',
           createdAt: new Date().toISOString(),
+          operatorName: orderData.operatorName || activeOperator?.name || null,
+          userId: orderData.userId || activeOperator?.id || null,
+          cashierSessionId: orderData.cashierSessionId || activeCashier?.id || null,
         }
 
         // Tentar sincronização rápida com a VPS para obter o orderNumber oficial
