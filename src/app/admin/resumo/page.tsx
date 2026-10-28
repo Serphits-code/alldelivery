@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
 import {
   AlertTriangle,
@@ -539,10 +540,13 @@ export default function CaixaGeralPage() {
   return (
     <div className="space-y-6 pb-12">
       {/* CABEÇALHO */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-gray-200 dark:border-gray-800 pb-4">
         <div>
           <div className="flex items-center gap-2.5">
-            <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Caixa Geral</h1>
+            <h1 className="text-2xl font-black text-gray-900 dark:text-white flex items-center gap-2">
+              <Wallet className="w-7 h-7 text-indigo-600 dark:text-indigo-400" />
+              Caixa Geral & Turnos
+            </h1>
             {sessions.some((s) => s.status === 'aberto') && (
               <span className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 animate-pulse">
                 <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
@@ -553,6 +557,29 @@ export default function CaixaGeralPage() {
           <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
             Gestão consolidada de turnos, operadores, entradas, sangrias e auditoria de pedidos
           </p>
+        </div>
+
+        {/* ABAS SUBPÁGINA */}
+        <div className="flex items-center gap-2 bg-gray-100 dark:bg-gray-800 p-1.5 rounded-2xl">
+          <Link
+            href="/admin/resumo"
+            className="px-4 py-2 rounded-xl text-xs font-bold transition-all bg-white dark:bg-gray-900 text-indigo-600 dark:text-indigo-400 shadow-sm flex items-center gap-2"
+          >
+            📊 Resumo Diário
+          </Link>
+          <Link
+            href="/admin/resumo/caixas"
+            className="px-4 py-2 rounded-xl text-xs font-bold transition-all text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white flex items-center gap-2"
+          >
+            🗂️ Todos os Caixas
+          </Link>
+        </div>
+      </div>
+
+      {/* BARRA DE AÇÕES DO RESUMO DIÁRIO */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="text-xs font-bold text-gray-500 flex items-center gap-1.5">
+          <Calendar className="w-4 h-4 text-indigo-500" /> Resumo Consolidado por Data
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">

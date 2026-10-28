@@ -45,6 +45,7 @@ const adminMenu = [
   { href: '/admin/mapa', icon: MapPinned, label: 'Mapa' },
   { href: '/admin/comandas', icon: Hash, label: 'Comandas' },
   { href: '/admin/resumo', icon: Wallet, label: 'Caixa Geral' },
+  { href: '/admin/resumo/caixas', icon: CalendarCheck, label: 'Todos os Caixas' },
   { href: '/admin/configuracoes', icon: Settings, label: 'Configurações' },
 ]
 
