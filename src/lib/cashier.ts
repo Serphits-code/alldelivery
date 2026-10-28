@@ -111,6 +111,7 @@ export function parsePaymentBreakdownForOrders(
         else if (rawMethod.includes('crédito') || rawMethod.includes('credito')) normMethod = 'cartao_credito'
         else if (rawMethod.includes('débito') || rawMethod.includes('debito')) normMethod = 'cartao_debito'
         else if (rawMethod.includes('dinheiro')) normMethod = 'dinheiro'
+        else if (rawMethod.includes('cartao') || rawMethod.includes('cartão')) normMethod = 'cartao_debito'
 
         let sliceChangeFor: number | null = null
         const trocoMatch = /troco\s*p\/\s*r\$\s*([\d.,]+)/i.exec(mMatch[2])
@@ -154,6 +155,7 @@ export function parsePaymentBreakdownForOrders(
       else if (m.includes('crédito') || m.includes('credito')) m = 'cartao_credito'
       else if (m.includes('débito') || m.includes('debito')) m = 'cartao_debito'
       else if (m.includes('dinheiro')) m = 'dinheiro'
+      else if (m.includes('cartao') || m.includes('cartão')) m = 'cartao_debito'
 
       if (!breakdown[m]) breakdown[m] = { count: 0, total: 0 }
       breakdown[m].count += 1
@@ -461,6 +463,7 @@ export async function getActiveCashierSession() {
   const debitSales = roundMoney(finalizedBreakdown.cartao_debito?.total || 0)
   const creditSales = roundMoney(finalizedBreakdown.cartao_credito?.total || 0)
   const cardSales = roundMoney(debitSales + creditSales)
+  const totalSales = roundMoney(cashSales + pixSales + debitSales + creditSales)
 
   // Faturamento total do turno (incluindo pedidos ainda em preparo/rota)
   const { total: totalOrdersValue } = parsePaymentBreakdownForOrders(billableOrders as any)
@@ -480,7 +483,10 @@ export async function getActiveCashierSession() {
     totalOutflows,
     cashSales,
     pixSales,
+    debitSales,
+    creditSales,
     cardSales,
+    totalSales,
     totalOrdersValue,
     totalChangeGiven,
     grossCashInflow,

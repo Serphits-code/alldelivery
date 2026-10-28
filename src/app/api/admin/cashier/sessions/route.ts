@@ -97,6 +97,8 @@ export async function GET(req: NextRequest) {
       const pixSales = roundMoney(finalizedBreakdown.pix?.total || 0)
       const debitSales = roundMoney(finalizedBreakdown.cartao_debito?.total || 0)
       const creditSales = roundMoney(finalizedBreakdown.cartao_credito?.total || 0)
+      const cardSales = roundMoney(debitSales + creditSales)
+      const totalSales = roundMoney(cashSales + pixSales + debitSales + creditSales)
 
       const initialAmount = roundMoney(targetSession.initialAmount || 0)
       const currentOrExpectedCash = roundMoney(initialAmount + totalInflows - totalOutflows + cashSales)
@@ -111,7 +113,10 @@ export async function GET(req: NextRequest) {
         pixSales,
         debitSales,
         creditSales,
+        cardSales,
+        totalSales,
         breakdown,
+        finalizedBreakdown,
         expectedCash: targetSession.status === 'fechado' ? (targetSession.expectedCash ?? currentOrExpectedCash) : currentOrExpectedCash,
         currentCashBalance: currentOrExpectedCash,
       })
@@ -185,6 +190,8 @@ export async function GET(req: NextRequest) {
       const pixSales = roundMoney(finalizedBreakdown.pix?.total || 0)
       const debitSales = roundMoney(finalizedBreakdown.cartao_debito?.total || 0)
       const creditSales = roundMoney(finalizedBreakdown.cartao_credito?.total || 0)
+      const cardSales = roundMoney(debitSales + creditSales)
+      const totalSales = roundMoney(cashSales + pixSales + debitSales + creditSales)
 
       const initialAmount = roundMoney(s.initialAmount || 0)
       const currentOrExpectedCash = roundMoney(initialAmount + totalInflows - totalOutflows + cashSales)
@@ -209,6 +216,8 @@ export async function GET(req: NextRequest) {
         pixSales,
         debitSales,
         creditSales,
+        cardSales,
+        totalSales,
         notes: s.notes,
         transactionsCount: s.transactions.length,
       }

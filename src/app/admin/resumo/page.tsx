@@ -25,6 +25,7 @@ import {
   TrendingDown,
   TrendingUp,
   Truck,
+  Unlock,
   UserCheck,
   Users,
   Utensils,
@@ -104,6 +105,11 @@ interface CashierSessionData {
   totalInflows: number
   totalOutflows: number
   cashSales: number
+  pixSales?: number
+  debitSales?: number
+  creditSales?: number
+  cardSales?: number
+  totalSales?: number
   notes?: string | null
   summary: any
   transactions: CashierTransaction[]
@@ -151,6 +157,166 @@ function statusColor(status: string) {
   }
 }
 
+interface AuditEntry {
+  id: string
+  timestamp: Date
+  timeFormatted: string
+  type: 'entrada' | 'saida' | 'abertura' | 'fechamento'
+  category: 'fundo' | 'suprimento' | 'sangria' | 'venda' | 'fechamento'
+  title: string
+  paymentMethod: string
+  amount: number
+  operatorOrWaiter: string
+  roleBadge: string
+  details: string
+  orderNumber?: number
+  channel?: string
+}
+
+function getSessionAuditEntries(session: CashierSessionData): AuditEntry[] {
+  const entries: AuditEntry[] = []
+
+  // 1. Fundo Inicial (Abertura do Caixa)
+  if (session.initialAmount > 0 || session.openedAt) {
+    const d = new Date(session.openedAt)
+    entries.push({
+      id: `init-${session.id}`,
+      timestamp: d,
+      timeFormatted: d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
+      type: 'abertura',
+      category: 'fundo',
+      title: `Abertura do Caixa #${session.sessionNumber}`,
+      paymentMethod: 'Dinheiro (Fundo Inicial)',
+      amount: session.initialAmount,
+      operatorOrWaiter: session.operatorName || 'Operador',
+      roleBadge: 'Operador de Caixa',
+      details: 'Fundo inicial de troco para abertura da gaveta',
+    })
+  }
+
+  // 2. Movimentações Avulsas (Suprimentos e Sangrias)
+  for (const t of session.transactions || []) {
+    const isEntrada = String(t.type || '').toLowerCase() === 'entrada'
+    const d = new Date(t.createdAt)
+    entries.push({
+      id: `tx-${t.id}`,
+      timestamp: d,
+      timeFormatted: d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
+      type: isEntrada ? 'entrada' : 'saida',
+      category: isEntrada ? 'suprimento' : 'sangria',
+      title: isEntrada ? `Suprimento: ${t.reason}` : `Sangria: ${t.reason}`,
+      paymentMethod: 'Dinheiro (Gaveta)',
+      amount: t.amount,
+      operatorOrWaiter: t.operatorName || session.operatorName,
+      roleBadge: 'Operador de Caixa',
+      details: t.description ? `${t.reason} • ${t.description}` : t.reason,
+    })
+  }
+
+  // 3. Vendas dos Pedidos
+  for (const o of session.orders || []) {
+    if (o.status === 'cancelado') continue
+    if (o.observations && o.observations.includes('Liberada sem baixa de pagamento')) continue
+
+    const waiterName = o.operatorName || o.user?.name || (o.type === 'delivery' ? 'Cliente Online' : 'Balcão / Caixa')
+    const roleBadge = o.user?.role === 'garcom'
+      ? 'Garçom'
+      : o.user?.role === 'admin'
+      ? 'Administrador'
+      : o.type === 'delivery'
+      ? 'Online'
+      : 'Atendente'
+
+    const channel = o.type === 'delivery'
+      ? 'Delivery'
+      : o.comanda?.number
+      ? `Mesa #${o.comanda.number}`
+      : 'Balcão / Rápido'
+
+    const d = new Date(o.deliveredAt || o.createdAt)
+    const timeFormatted = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+
+    const itemsText = (o.items || [])
+      .map((it) => `${it.quantity}x ${it.product?.name || 'Item'}`)
+      .join(', ')
+
+    if (o.observations && o.observations.includes('Baixa Múltipla:')) {
+      const matchSection = o.observations.split('Baixa Múltipla:')[1]
+      const regex = /R\$\s*([\d.,]+)\s*\[([^\]]+)\]/g
+      let mMatch
+      let sliceIdx = 0
+      while ((mMatch = regex.exec(matchSection)) !== null) {
+        sliceIdx++
+        const rawAmt = mMatch[1].replace(',', '.')
+        const amt = parseFloat(rawAmt) || 0
+        const methodDesc = mMatch[2]
+
+        entries.push({
+          id: `ord-${o.id}-s${sliceIdx}`,
+          timestamp: d,
+          timeFormatted,
+          type: 'entrada',
+          category: 'venda',
+          title: `Venda #${o.orderNumber} (${channel}) [Fatia ${sliceIdx}]`,
+          paymentMethod: methodDesc,
+          amount: amt,
+          operatorOrWaiter: waiterName,
+          roleBadge,
+          details: itemsText ? `${itemsText} • Cliente: ${o.customerName}` : `Cliente: ${o.customerName}`,
+          orderNumber: o.orderNumber,
+          channel,
+        })
+      }
+    } else {
+      let methodLabel = 'Dinheiro'
+      const m = (o.paymentMethod || 'dinheiro').toLowerCase()
+      if (m.includes('pix')) methodLabel = 'PIX'
+      else if (m.includes('crédito') || m.includes('credito')) methodLabel = 'Cartão de Crédito'
+      else if (m.includes('débito') || m.includes('debito')) methodLabel = 'Cartão de Débito'
+      else if (o.changeFor && o.changeFor > o.total) {
+        methodLabel = `Dinheiro (Troco p/ R$ ${o.changeFor.toFixed(2)})`
+      }
+
+      entries.push({
+        id: `ord-${o.id}`,
+        timestamp: d,
+        timeFormatted,
+        type: 'entrada',
+        category: 'venda',
+        title: `Venda #${o.orderNumber} (${channel})`,
+        paymentMethod: methodLabel,
+        amount: o.total,
+        operatorOrWaiter: waiterName,
+        roleBadge,
+        details: itemsText ? `${itemsText} • Cliente: ${o.customerName}` : `Cliente: ${o.customerName}`,
+        orderNumber: o.orderNumber,
+        channel,
+      })
+    }
+  }
+
+  // 4. Fechamento de Caixa (se fechado)
+  if (session.status === 'fechado' && session.closedAt) {
+    const d = new Date(session.closedAt)
+    entries.push({
+      id: `close-${session.id}`,
+      timestamp: d,
+      timeFormatted: d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
+      type: 'fechamento',
+      category: 'fechamento',
+      title: `Fechamento do Caixa #${session.sessionNumber}`,
+      paymentMethod: 'Conferência Física',
+      amount: session.finalAmount != null ? session.finalAmount : session.expectedCash,
+      operatorOrWaiter: session.operatorName || 'Operador',
+      roleBadge: 'Operador de Caixa',
+      details: session.notes ? `Obs: ${session.notes}` : 'Caixa encerrado e auditado',
+    })
+  }
+
+  // Ordenar decrescente (mais recentes primeiro)
+  return entries.sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime())
+}
+
 export default function CaixaGeralPage() {
   const [date, setDate] = useState(() => getLocalDateString())
   const [orders, setOrders] = useState<OrderSummary[]>([])
@@ -167,7 +333,9 @@ export default function CaixaGeralPage() {
   // Modos de Visualização
   const [mainView, setMainView] = useState<'caixas' | 'pedidos'>('caixas')
   const [expandedSessionId, setExpandedSessionId] = useState<string | null>(null)
-  const [sessionActiveTab, setSessionActiveTab] = useState<Record<string, 'pedidos' | 'movimentacoes'>>({})
+  const [sessionActiveTab, setSessionActiveTab] = useState<Record<string, 'pedidos' | 'movimentacoes' | 'auditoria'>>({})
+  const [auditSearch, setAuditSearch] = useState('')
+  const [auditCategoryFilter, setAuditCategoryFilter] = useState<'todos' | 'entradas' | 'saidas' | 'dinheiro' | 'pix' | 'cartao'>('todos')
 
   // Filtros de Pedidos
   const [selectedChannel, setSelectedChannel] = useState<'all' | 'delivery' | 'comanda' | 'rapido'>('all')
@@ -910,20 +1078,31 @@ export default function CaixaGeralPage() {
 
                         <div className="text-right bg-indigo-50 dark:bg-indigo-950/40 px-3 py-1.5 rounded-xl border border-indigo-200 dark:border-indigo-800">
                           <span className="text-indigo-600 dark:text-indigo-400 block text-[10px] font-bold uppercase">
-                            Saldo em Dinheiro
+                            Saldo em Gaveta
                           </span>
                           <span className="text-indigo-700 dark:text-indigo-300 font-black text-base">
                             {formatCurrency(session.currentCashBalance)}
+                          </span>
+                        </div>
+
+                        <div className="text-right bg-emerald-50 dark:bg-emerald-950/40 px-3 py-1.5 rounded-xl border border-emerald-200 dark:border-emerald-800">
+                          <span className="text-emerald-600 dark:text-emerald-400 block text-[10px] font-bold uppercase">
+                            Total de Vendas
+                          </span>
+                          <span className="text-emerald-700 dark:text-emerald-300 font-black text-base">
+                            {formatCurrency(session.totalSales ?? (session.cashSales + (session.pixSales || 0) + (session.cardSales || 0)))}
                           </span>
                         </div>
                       </div>
                     </div>
 
                     {/* CONTEÚDO EXPANDIDO DO TURNO */}
-                    {isExpanded && (
+                    {isExpanded && (() => {
+                      const sessionAuditEntries = getSessionAuditEntries(session)
+                      return (
                       <div className="border-t border-gray-100 dark:border-gray-800 p-5 bg-gray-50/50 dark:bg-gray-950/40 space-y-5">
                         {/* GRID DE DETALHES DE PAGAMENTO DO CAIXA */}
-                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
                           <div className="bg-white dark:bg-gray-900 p-3 rounded-xl border border-gray-200 dark:border-gray-800">
                             <span className="text-gray-400 font-medium">💵 Vendas em Dinheiro</span>
                             <p className="text-base font-bold text-gray-900 dark:text-white mt-0.5">
@@ -934,26 +1113,33 @@ export default function CaixaGeralPage() {
                           <div className="bg-white dark:bg-gray-900 p-3 rounded-xl border border-gray-200 dark:border-gray-800">
                             <span className="text-gray-400 font-medium">📱 Vendas em PIX</span>
                             <p className="text-base font-bold text-gray-900 dark:text-white mt-0.5">
-                              {formatCurrency(session.summary?.paymentBreakdown?.pix?.total || 0)}
+                              {formatCurrency(session.pixSales ?? session.summary?.finalizedPaymentBreakdown?.pix?.total ?? 0)}
                             </p>
                           </div>
 
                           <div className="bg-white dark:bg-gray-900 p-3 rounded-xl border border-gray-200 dark:border-gray-800">
                             <span className="text-gray-400 font-medium">💳 Cartão de Crédito</span>
                             <p className="text-base font-bold text-gray-900 dark:text-white mt-0.5">
-                              {formatCurrency(session.summary?.paymentBreakdown?.cartao_credito?.total || 0)}
+                              {formatCurrency(session.creditSales ?? session.summary?.finalizedPaymentBreakdown?.cartao_credito?.total ?? 0)}
                             </p>
                           </div>
 
                           <div className="bg-white dark:bg-gray-900 p-3 rounded-xl border border-gray-200 dark:border-gray-800">
                             <span className="text-gray-400 font-medium">💳 Cartão de Débito</span>
                             <p className="text-base font-bold text-gray-900 dark:text-white mt-0.5">
-                              {formatCurrency(session.summary?.paymentBreakdown?.cartao_debito?.total || 0)}
+                              {formatCurrency(session.debitSales ?? session.summary?.finalizedPaymentBreakdown?.cartao_debito?.total ?? 0)}
+                            </p>
+                          </div>
+
+                          <div className="bg-gradient-to-br from-indigo-50 to-emerald-50 dark:from-indigo-950/40 dark:to-emerald-950/30 p-3 rounded-xl border border-indigo-200 dark:border-indigo-800 col-span-2 sm:col-span-1">
+                            <span className="text-indigo-600 dark:text-indigo-400 font-bold block">✨ Total de Vendas</span>
+                            <p className="text-base font-black text-emerald-600 dark:text-emerald-400 mt-0.5">
+                              {formatCurrency(session.totalSales ?? (session.cashSales + (session.pixSales || 0) + (session.cardSales || 0)))}
                             </p>
                           </div>
                         </div>
 
-                        {/* ABAS INTERNAS DO CAIXA (PEDIDOS vs MOVIMENTAÇÕES) */}
+                        {/* ABAS INTERNAS DO CAIXA (PEDIDOS vs MOVIMENTAÇÕES vs AUDITORIA) */}
                         <div className="flex items-center justify-between border-b border-gray-200 dark:border-gray-800 pb-2">
                           <div className="flex items-center gap-2">
                             <button
@@ -977,6 +1163,17 @@ export default function CaixaGeralPage() {
                               }`}
                             >
                               💸 Entradas e Sangrias ({session.transactions.length})
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setSessionActiveTab((prev) => ({ ...prev, [session.id]: 'auditoria' }))}
+                              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                                activeTab === 'auditoria'
+                                  ? 'bg-indigo-600 text-white shadow-sm'
+                                  : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white'
+                              }`}
+                            >
+                              🔍 Auditoria ({sessionAuditEntries.length})
                             </button>
                           </div>
 
@@ -1065,8 +1262,209 @@ export default function CaixaGeralPage() {
                             )}
                           </div>
                         )}
+
+                        {/* ABA 3: AUDITORIA GERAL (FLUXO COMPLETO DE ENTRADAS, SAÍDAS, VENDAS E GARÇOM) */}
+                        {activeTab === 'auditoria' && (() => {
+                          const allEntries = sessionAuditEntries
+                          const filtered = allEntries.filter((item) => {
+                            if (auditCategoryFilter === 'entradas' && item.type !== 'entrada' && item.type !== 'abertura') return false
+                            if (auditCategoryFilter === 'saidas' && item.type !== 'saida') return false
+                            if (auditCategoryFilter === 'dinheiro' && !item.paymentMethod.toLowerCase().includes('dinheiro')) return false
+                            if (auditCategoryFilter === 'pix' && !item.paymentMethod.toLowerCase().includes('pix')) return false
+                            if (auditCategoryFilter === 'cartao' && !item.paymentMethod.toLowerCase().includes('cart') && !item.paymentMethod.toLowerCase().includes('débito') && !item.paymentMethod.toLowerCase().includes('crédito')) return false
+
+                            if (auditSearch.trim()) {
+                              const q = auditSearch.toLowerCase().trim()
+                              const matchName = item.operatorOrWaiter.toLowerCase().includes(q)
+                              const matchTitle = item.title.toLowerCase().includes(q)
+                              const matchDetails = item.details.toLowerCase().includes(q)
+                              const matchMethod = item.paymentMethod.toLowerCase().includes(q)
+                              const matchOrder = item.orderNumber ? String(item.orderNumber).includes(q) : false
+                              if (!matchName && !matchTitle && !matchDetails && !matchMethod && !matchOrder) return false
+                            }
+                            return true
+                          })
+
+                          return (
+                            <div className="space-y-4">
+                              {/* BARRA DE FILTROS E BUSCA DA AUDITORIA */}
+                              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white dark:bg-gray-900 p-3 rounded-2xl border border-gray-200 dark:border-gray-800">
+                                <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold">
+                                  <span className="text-gray-400 mr-1 text-[11px] uppercase font-bold">Filtrar:</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => setAuditCategoryFilter('todos')}
+                                    className={`px-2.5 py-1 rounded-lg transition-all ${
+                                      auditCategoryFilter === 'todos'
+                                        ? 'bg-indigo-600 text-white font-bold shadow-sm'
+                                        : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white'
+                                    }`}
+                                  >
+                                    Todos ({allEntries.length})
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setAuditCategoryFilter('entradas')}
+                                    className={`px-2.5 py-1 rounded-lg transition-all ${
+                                      auditCategoryFilter === 'entradas'
+                                        ? 'bg-emerald-600 text-white font-bold shadow-sm'
+                                        : 'bg-gray-100 dark:bg-gray-800 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/30'
+                                    }`}
+                                  >
+                                    🟢 Entradas
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setAuditCategoryFilter('saidas')}
+                                    className={`px-2.5 py-1 rounded-lg transition-all ${
+                                      auditCategoryFilter === 'saidas'
+                                        ? 'bg-rose-600 text-white font-bold shadow-sm'
+                                        : 'bg-gray-100 dark:bg-gray-800 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30'
+                                    }`}
+                                  >
+                                    🔴 Sangrias
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setAuditCategoryFilter('dinheiro')}
+                                    className={`px-2.5 py-1 rounded-lg transition-all ${
+                                      auditCategoryFilter === 'dinheiro'
+                                        ? 'bg-amber-600 text-white font-bold shadow-sm'
+                                        : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white'
+                                    }`}
+                                  >
+                                    💵 Dinheiro
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setAuditCategoryFilter('pix')}
+                                    className={`px-2.5 py-1 rounded-lg transition-all ${
+                                      auditCategoryFilter === 'pix'
+                                        ? 'bg-teal-600 text-white font-bold shadow-sm'
+                                        : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white'
+                                    }`}
+                                  >
+                                    📱 PIX
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setAuditCategoryFilter('cartao')}
+                                    className={`px-2.5 py-1 rounded-lg transition-all ${
+                                      auditCategoryFilter === 'cartao'
+                                        ? 'bg-blue-600 text-white font-bold shadow-sm'
+                                        : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white'
+                                    }`}
+                                  >
+                                    💳 Cartões
+                                  </button>
+                                </div>
+
+                                <div className="flex items-center gap-2">
+                                  <div className="relative">
+                                    <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                                    <input
+                                      type="text"
+                                      value={auditSearch}
+                                      onChange={(e) => setAuditSearch(e.target.value)}
+                                      placeholder="Buscar garçom, pedido, cliente..."
+                                      className="text-xs pl-8 pr-3 py-1.5 rounded-xl bg-gray-50 dark:bg-gray-950 border border-gray-200 dark:border-gray-800 text-gray-900 dark:text-white placeholder:text-gray-400 focus:outline-none focus:ring-1 focus:ring-indigo-500 w-full sm:w-64"
+                                    />
+                                  </div>
+                                </div>
+                              </div>
+
+                              {/* TABELA DE AUDITORIA */}
+                              {filtered.length === 0 ? (
+                                <p className="text-xs text-gray-400 text-center py-8">
+                                  Nenhum registro de auditoria encontrado com os filtros selecionados.
+                                </p>
+                              ) : (
+                                <div className="overflow-x-auto rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 shadow-sm">
+                                  <table className="w-full text-left text-xs">
+                                    <thead>
+                                      <tr className="border-b border-gray-200 dark:border-gray-800 bg-gray-50/75 dark:bg-gray-950/60 text-gray-400 uppercase tracking-wider text-[10px]">
+                                        <th className="py-3 px-3">Horário</th>
+                                        <th className="py-3 px-3">Fluxo</th>
+                                        <th className="py-3 px-3">Operação / Origem</th>
+                                        <th className="py-3 px-3">Forma de Pagamento</th>
+                                        <th className="py-3 px-3">Quem Operou / Garçom</th>
+                                        <th className="py-3 px-3">Detalhes / Itens</th>
+                                        <th className="py-3 px-3 text-right">Valor</th>
+                                      </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-gray-100 dark:divide-gray-800/60 font-medium">
+                                      {filtered.map((item) => {
+                                        const isEntrada = item.type === 'entrada' || item.type === 'abertura'
+                                        const isSaida = item.type === 'saida'
+                                        return (
+                                          <tr key={item.id} className="hover:bg-gray-50/80 dark:hover:bg-gray-800/40 transition-colors">
+                                            <td className="py-2.5 px-3 font-mono text-gray-500 whitespace-nowrap">
+                                              {item.timeFormatted}
+                                            </td>
+                                            <td className="py-2.5 px-3 whitespace-nowrap">
+                                              {item.type === 'abertura' ? (
+                                                <span className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/40 px-2 py-0.5 rounded-md border border-blue-200 dark:border-blue-800">
+                                                  <Unlock className="w-3 h-3" /> Abertura
+                                                </span>
+                                              ) : item.type === 'fechamento' ? (
+                                                <span className="inline-flex items-center gap-1 text-[11px] font-bold text-purple-600 dark:text-purple-400 bg-purple-50 dark:bg-purple-950/40 px-2 py-0.5 rounded-md border border-purple-200 dark:border-purple-800">
+                                                  <Lock className="w-3 h-3" /> Fechamento
+                                                </span>
+                                              ) : isEntrada ? (
+                                                <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded-md border border-emerald-200 dark:border-emerald-800">
+                                                  <TrendingUp className="w-3 h-3" /> Entrada
+                                                </span>
+                                              ) : (
+                                                <span className="inline-flex items-center gap-1 text-[11px] font-bold text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/40 px-2 py-0.5 rounded-md border border-red-200 dark:border-red-800">
+                                                  <TrendingDown className="w-3 h-3" /> Sangria
+                                                </span>
+                                              )}
+                                            </td>
+                                            <td className="py-2.5 px-3 font-bold text-gray-900 dark:text-white">
+                                              {item.title}
+                                            </td>
+                                            <td className="py-2.5 px-3">
+                                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 font-bold text-[11px]">
+                                                {item.paymentMethod}
+                                              </span>
+                                            </td>
+                                            <td className="py-2.5 px-3 whitespace-nowrap">
+                                              <div className="flex items-center gap-1.5">
+                                                <span className="font-extrabold text-gray-900 dark:text-gray-100">
+                                                  {item.operatorOrWaiter}
+                                                </span>
+                                                <span className="text-[10px] px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 font-bold border border-indigo-200/50 dark:border-indigo-800/50">
+                                                  {item.roleBadge}
+                                                </span>
+                                              </div>
+                                            </td>
+                                            <td className="py-2.5 px-3 text-gray-500 max-w-xs truncate" title={item.details}>
+                                              {item.details || '—'}
+                                            </td>
+                                            <td
+                                              className={`py-2.5 px-3 text-right font-black font-mono text-sm whitespace-nowrap ${
+                                                item.type === 'fechamento'
+                                                  ? 'text-purple-600 dark:text-purple-400'
+                                                  : isEntrada
+                                                  ? 'text-emerald-600 dark:text-emerald-400'
+                                                  : 'text-red-600 dark:text-red-400'
+                                              }`}
+                                            >
+                                              {isEntrada ? '+' : isSaida ? '-' : ''}{formatCurrency(item.amount)}
+                                            </td>
+                                          </tr>
+                                        )
+                                      })}
+                                    </tbody>
+                                  </table>
+                                </div>
+                              )}
+                            </div>
+                          )
+                        })()}
                       </div>
-                    )}
+                    )
+                    })()}
                   </div>
                 )
               })}

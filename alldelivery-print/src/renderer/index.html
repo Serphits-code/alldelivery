@@ -100,6 +100,11 @@
         <span id="cashierBalanceText" class="text-sm font-extrabold text-emerald-400 font-mono">R$ 0,00</span>
       </div>
 
+      <div id="cashierTotalSalesBox" class="flex items-center gap-2 bg-slate-950/80 border border-slate-800 px-3 py-1.5 rounded-xl" style="display: none;">
+        <span class="text-xs text-slate-400">Total Vendas:</span>
+        <span id="cashierTotalSalesText" class="text-sm font-extrabold text-indigo-400 font-mono">R$ 0,00</span>
+      </div>
+
       <button id="btnOpenModalEntrada" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 hover:bg-emerald-500/20 transition flex items-center gap-1.5" style="display: none;">
         ➕ Entrada / Suprimento
       </button>
@@ -1178,9 +1183,15 @@
         </div>
       </div>
 
-      <div class="bg-slate-950/60 border border-slate-800 rounded-2xl p-3 flex items-center justify-between">
-        <span class="text-xs text-slate-400">Saldo em Gaveta Calculado:</span>
-        <span id="closeCashierBalanceDisplay" class="text-base font-extrabold text-emerald-400 font-mono">R$ 0,00</span>
+      <div class="grid grid-cols-2 gap-2">
+        <div class="bg-slate-950/60 border border-slate-800 rounded-2xl p-3 flex flex-col justify-between">
+          <span class="text-[11px] text-slate-400">Saldo em Gaveta (Dinheiro):</span>
+          <span id="closeCashierBalanceDisplay" class="text-base font-extrabold text-emerald-400 font-mono mt-1">R$ 0,00</span>
+        </div>
+        <div class="bg-slate-950/60 border border-slate-800 rounded-2xl p-3 flex flex-col justify-between">
+          <span class="text-[11px] text-slate-400">Total Vendas (Todas Formas):</span>
+          <span id="closeCashierTotalSalesDisplay" class="text-base font-extrabold text-indigo-400 font-mono mt-1">R$ 0,00</span>
+        </div>
       </div>
 
       <div class="space-y-1.5">

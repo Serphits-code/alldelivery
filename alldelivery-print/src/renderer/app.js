@@ -3304,6 +3304,10 @@ let currentCashierState = {
   isOpen: false,
   session: null,
   currentCashBalance: 0,
+  totalSales: 0,
+  cashSales: 0,
+  pixSales: 0,
+  cardSales: 0,
   reasons: [],
   operatorName: null,
 }
@@ -3317,6 +3321,10 @@ async function refreshCashierStatus() {
         isOpen: Boolean(res.isOpen),
         session: res.session,
         currentCashBalance: Number(res.currentCashBalance || 0),
+        totalSales: Number(res.totalSales || 0),
+        cashSales: Number(res.cashSales || 0),
+        pixSales: Number(res.pixSales || 0),
+        cardSales: Number(res.cardSales || 0),
         reasons: res.reasons || [],
         operatorName: res.operatorName || (res.session ? res.session.operatorName : null),
       }
@@ -3333,12 +3341,21 @@ function updateCashierGlobalUI() {
   const statusText = document.getElementById('cashierStatusText')
   const operatorText = document.getElementById('cashierOperatorText')
   const balanceText = document.getElementById('cashierBalanceText')
+  const totalSalesBox = document.getElementById('cashierTotalSalesBox')
+  const totalSalesText = document.getElementById('cashierTotalSalesText')
   const btnEntrada = document.getElementById('btnOpenModalEntrada')
   const btnRetirada = document.getElementById('btnOpenModalRetirada')
   const btnToggle = document.getElementById('btnToggleCashier')
 
   if (balanceText) {
     balanceText.textContent = `R$ ${Number(currentCashierState.currentCashBalance || 0).toFixed(2).replace('.', ',')}`
+  }
+
+  if (totalSalesText) {
+    totalSalesText.textContent = `R$ ${Number(currentCashierState.totalSales || 0).toFixed(2).replace('.', ',')}`
+  }
+  if (totalSalesBox) {
+    totalSalesBox.style.display = currentCashierState.isOpen ? 'inline-flex' : 'none'
   }
 
   if (currentCashierState.isOpen) {
@@ -3648,12 +3665,17 @@ function updateCloseCashierDiff() {
 function openCloseCashierModal() {
   const modal = document.getElementById('modalCloseCashier')
   const display = document.getElementById('closeCashierBalanceDisplay')
+  const totalDisplay = document.getElementById('closeCashierTotalSalesDisplay')
   const finalInput = document.getElementById('inputCloseCashierFinalAmount')
   const notes = document.getElementById('inputCloseCashierNotes')
   const expected = Number(currentCashierState.currentCashBalance || 0)
+  const totalSales = Number(currentCashierState.totalSales || 0)
 
   if (display) {
     display.textContent = `R$ ${expected.toFixed(2).replace('.', ',')}`
+  }
+  if (totalDisplay) {
+    totalDisplay.textContent = `R$ ${totalSales.toFixed(2).replace('.', ',')}`
   }
   if (finalInput) {
     finalInput.value = expected > 0 ? expected.toFixed(2) : '0.00'

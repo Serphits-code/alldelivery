@@ -144,6 +144,11 @@ export async function GET(req: NextRequest) {
 
       const sessionSummary = computeShiftSummary(allSessionOrders as any)
       const cashSales = roundMoney(sessionSummary.finalizedPaymentBreakdown?.dinheiro?.total || 0)
+      const pixSales = roundMoney(sessionSummary.finalizedPaymentBreakdown?.pix?.total || 0)
+      const debitSales = roundMoney(sessionSummary.finalizedPaymentBreakdown?.cartao_debito?.total || 0)
+      const creditSales = roundMoney(sessionSummary.finalizedPaymentBreakdown?.cartao_credito?.total || 0)
+      const cardSales = roundMoney(debitSales + creditSales)
+      const totalSales = roundMoney(cashSales + pixSales + debitSales + creditSales)
       const initialAmount = roundMoney(s.initialAmount || 0)
       const currentOrExpectedCash = roundMoney(initialAmount + totalInflows - totalOutflows + cashSales)
 
@@ -162,6 +167,11 @@ export async function GET(req: NextRequest) {
         totalInflows,
         totalOutflows,
         cashSales,
+        pixSales,
+        debitSales,
+        creditSales,
+        cardSales,
+        totalSales,
         notes: s.notes,
         summary: sessionSummary,
         transactions: s.transactions,
