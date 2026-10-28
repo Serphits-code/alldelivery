@@ -1218,7 +1218,8 @@ function createKanbanOrderCard(order) {
       const isQuick = (!order.comandaId && !order.comanda && order.type !== 'delivery') ||
         (order.observations || '').toLowerCase().includes('rápido') ||
         (order.observations || '').toLowerCase().includes('rapido')
-      const needsSettle = (order.type === 'retirada' || isQuick) && !order.settled && order.status !== 'entregue'
+      const isCashDelivery = order.type === 'delivery' && (order.paymentMethod || '').toLowerCase().includes('dinheiro')
+      const needsSettle = (order.type === 'retirada' || isQuick || isCashDelivery) && !order.settled && order.status !== 'entregue'
 
       if (nextSt === 'entregue' && needsSettle) {
         openQuickOrderCheckout(order)
@@ -4907,7 +4908,7 @@ function renderComandaPaymentsList() {
   })
 }
 
-function handleAddComandaPayment() {
+async function handleAddComandaPayment() {
   if (!selectedComandaForCheckout) return
   const activeOrders = selectedComandaForCheckout.orders || []
   const comandaTotal = Math.round((activeOrders.reduce((s, o) => s + Number(o.total || 0), 0) + Number.EPSILON) * 100) / 100
@@ -4943,7 +4944,8 @@ function handleAddComandaPayment() {
         changeFor = cashVal
         const changeNeeded = cashVal - amount
         if (currentCashierState.isOpen && changeNeeded > (currentCashierState.currentCashBalance || 0)) {
-          if (!confirm(`⚠️ ATENÇÃO: O troco a devolver (R$ ${changeNeeded.toFixed(2).replace('.', ',')}) é MAIOR que o saldo disponível na gaveta (R$ ${Number(currentCashierState.currentCashBalance || 0).toFixed(2).replace('.', ',')})!\n\nDeseja continuar mesmo assim?`)) {
+          const proceed = await window.confirm(`⚠️ ATENÇÃO: O troco a devolver (R$ ${changeNeeded.toFixed(2).replace('.', ',')}) é MAIOR que o saldo disponível na gaveta (R$ ${Number(currentCashierState.currentCashBalance || 0).toFixed(2).replace('.', ',')})!\n\nDeseja continuar mesmo assim?`)
+          if (!proceed) {
             return
           }
         }
@@ -5565,7 +5567,7 @@ function updateQuickTrocoCalc() {
   }
 }
 
-function addQuickPaymentEntry() {
+async function addQuickPaymentEntry() {
   if (!selectedQuickOrderForCheckout) return
   const inputAmount = document.getElementById('quickInputAmountToPay')
   const inputCash = document.getElementById('quickInputCashGiven')
@@ -5591,7 +5593,8 @@ function addQuickPaymentEntry() {
   if (changeFor && currentCashierState.isOpen) {
     const changeNeeded = cashGiven - amount
     if (changeNeeded > (currentCashierState.currentCashBalance || 0)) {
-      if (!confirm(`⚠️ ATENÇÃO: O troco a devolver (R$ ${changeNeeded.toFixed(2).replace('.', ',')}) é MAIOR que o saldo disponível na gaveta (R$ ${Number(currentCashierState.currentCashBalance || 0).toFixed(2).replace('.', ',')})!\n\nDeseja continuar mesmo assim?`)) {
+      const proceed = await window.confirm(`⚠️ ATENÇÃO: O troco a devolver (R$ ${changeNeeded.toFixed(2).replace('.', ',')}) é MAIOR que o saldo disponível na gaveta (R$ ${Number(currentCashierState.currentCashBalance || 0).toFixed(2).replace('.', ',')})!\n\nDeseja continuar mesmo assim?`)
+      if (!proceed) {
         return
       }
     }

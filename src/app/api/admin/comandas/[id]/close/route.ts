@@ -103,10 +103,13 @@ export async function POST(
             }
 
             const take = roundMoney(Math.min(orderNeed, curPayment.remaining))
+            const sliceChangeFor = curPayment.changeFor
+            curPayment.changeFor = null // Consumido para não duplicar troco nos próximos pedidos da comanda
+
             orderSlices.push({
               method: curPayment.method,
               amount: take,
-              changeFor: curPayment.changeFor,
+              changeFor: sliceChangeFor,
             })
 
             curPayment.remaining = roundMoney(curPayment.remaining - take)
@@ -167,21 +170,21 @@ export async function POST(
       const activeCashierId = await getOpenCashierSessionId()
 
       await prisma.$transaction(async (tx) => {
-        await tx.order.updateMany({
-          where: {
-            comandaId: id,
-            status: { notIn: ['cancelado'] },
-          },
-          data: {
-            status: 'entregue',
-            paymentMethod: finalPaymentMethod,
-            changeFor: finalChangeFor,
-            deliveredAt: now,
-            pixConfirmed: true,
-            comandaId: null,
-            cashierSessionId: activeCashierId,
-          },
-        })
+        for (let i = 0; i < activeOrders.length; i++) {
+          const o = activeOrders[i]
+          await tx.order.update({
+            where: { id: o.id },
+            data: {
+              status: 'entregue',
+              paymentMethod: finalPaymentMethod,
+              changeFor: i === 0 ? finalChangeFor : null,
+              deliveredAt: now,
+              pixConfirmed: true,
+              comandaId: null,
+              cashierSessionId: activeCashierId,
+            },
+          })
+        }
 
         updatedComanda = await tx.comanda.update({
           where: { id },

@@ -176,6 +176,7 @@ export function parsePaymentBreakdownForOrders(
   const breakdownSum = roundMoney(Object.values(breakdown).reduce((s, p) => s + p.total, 0))
   const breakdownDiff = roundMoney(totalSum - breakdownSum)
   if (breakdownDiff !== 0) {
+    // Reconciliar micro diferença de centavo no método com centavos fracionados ou no maior método
     const largestMethod = Object.keys(breakdown).reduce((maxM, curM) =>
       breakdown[curM].total > (breakdown[maxM]?.total || 0) ? curM : maxM
     , 'dinheiro')
@@ -193,14 +194,16 @@ export function parsePaymentBreakdownForOrders(
 }
 
 export function computeShiftSummary(orders: OrderForSummary[]): ShiftSummaryData {
-  // Regra de negócio: todo pedido entregue ou pronto para retirada tem seu PIX confirmado
+  // Regra de negócio: todo pedido entregue tem seu PIX confirmado
   for (const o of orders) {
-    if (o.status === 'entregue' || o.status === 'pronto_retirada') {
+    if (o.status === 'entregue') {
       o.pixConfirmed = true
     }
   }
 
-  const billableOrders = orders.filter((o) => o.status !== 'cancelado')
+  const billableOrders = orders.filter(
+    (o) => o.status !== 'cancelado' && !(o.observations && o.observations.includes('Liberada sem baixa de pagamento'))
+  )
   const total = roundMoney(billableOrders.reduce((s, o) => s + roundMoney(o.total), 0))
   const totalDeliveries = billableOrders.filter((o) => o.type === 'delivery').length
   const totalDeliveryFees = roundMoney(
@@ -209,11 +212,11 @@ export function computeShiftSummary(orders: OrderForSummary[]): ShiftSummaryData
       .reduce((s, o) => s + roundMoney(o.deliveryFee || 0), 0)
   )
 
-  const finalizedOrders = billableOrders.filter((o) => ['entregue', 'pronto_retirada'].includes(o.status))
+  const finalizedOrders = billableOrders.filter((o) => o.status === 'entregue')
   const finalizedCount = finalizedOrders.length
   const finalizedTotal = roundMoney(finalizedOrders.reduce((s, o) => s + roundMoney(o.total), 0))
 
-  const unfinalizedOrders = billableOrders.filter((o) => !['entregue', 'pronto_retirada'].includes(o.status))
+  const unfinalizedOrders = billableOrders.filter((o) => o.status !== 'entregue')
   const unfinalizedCount = unfinalizedOrders.length
   const unfinalizedTotal = roundMoney(unfinalizedOrders.reduce((s, o) => s + roundMoney(o.total), 0))
 
@@ -437,7 +440,7 @@ export async function getActiveCashierSession() {
   )
 
   // Pedidos efetivamente finalizados que geraram entrada de dinheiro real na gaveta
-  const finalizedOrders = billableOrders.filter((o) => ['entregue', 'pronto_retirada'].includes(o.status))
+  const finalizedOrders = billableOrders.filter((o) => o.status === 'entregue')
 
   // Calculate Inflows & Outflows
   let totalInflows = 0
@@ -681,7 +684,7 @@ export async function closeCashierSession({
   const finalizedOrders = await prisma.order.findMany({
     where: {
       cashierSessionId: session.id,
-      status: { in: ['entregue', 'pronto_retirada'] },
+      status: 'entregue',
       NOT: {
         observations: { contains: 'Liberada sem baixa de pagamento' },
       },

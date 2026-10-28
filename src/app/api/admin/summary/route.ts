@@ -143,7 +143,7 @@ export async function GET(req: NextRequest) {
       }
 
       const sessionSummary = computeShiftSummary(allSessionOrders as any)
-      const cashSales = roundMoney(sessionSummary.paymentBreakdown?.dinheiro?.total || 0)
+      const cashSales = roundMoney(sessionSummary.finalizedPaymentBreakdown?.dinheiro?.total || 0)
       const initialAmount = roundMoney(s.initialAmount || 0)
       const currentOrExpectedCash = roundMoney(initialAmount + totalInflows - totalOutflows + cashSales)
 
@@ -181,7 +181,7 @@ export async function GET(req: NextRequest) {
     }> = {}
 
     for (const o of orders) {
-      if (o.status === 'cancelado') continue
+      if (o.status === 'cancelado' || (o.observations && o.observations.includes('Liberada sem baixa de pagamento'))) continue
       const waiterName = o.operatorName || o.user?.name || 'Não identificado / Balcão'
       const key = o.userId || waiterName
 

@@ -89,7 +89,7 @@ export async function GET(req: NextRequest) {
       const billableOrders = allOrders.filter(
         (o) => o.status !== 'cancelado' && !(o.observations && o.observations.includes('Liberada sem baixa de pagamento'))
       )
-      const finalizedOrders = billableOrders.filter((o) => ['entregue', 'pronto_retirada'].includes(o.status))
+      const finalizedOrders = billableOrders.filter((o) => o.status === 'entregue')
 
       const { breakdown, total: totalOrdersValue, totalChangeGiven, grossCashInflow } = parsePaymentBreakdownForOrders(billableOrders as any)
       const { breakdown: finalizedBreakdown } = parsePaymentBreakdownForOrders(finalizedOrders as any)
@@ -178,7 +178,7 @@ export async function GET(req: NextRequest) {
       const billable = s.orders.filter(
         (o) => o.status !== 'cancelado' && !(o.observations && o.observations.includes('Liberada sem baixa de pagamento'))
       )
-      const finalized = billable.filter((o) => ['entregue', 'pronto_retirada'].includes(o.status))
+      const finalized = billable.filter((o) => o.status === 'entregue')
       const { breakdown: finalizedBreakdown } = parsePaymentBreakdownForOrders(finalized as any)
       const { breakdown, total: totalOrdersValue } = parsePaymentBreakdownForOrders(billable as any)
       const cashSales = roundMoney(finalizedBreakdown.dinheiro?.total || 0)
@@ -287,7 +287,7 @@ export async function POST(req: NextRequest) {
           else if (tType === 'retirada') totalOut = roundMoney(totalOut + t.amount)
         }
         const finalized = (targetSession.orders || []).filter(
-          (o) => ['entregue', 'pronto_retirada'].includes(o.status) && !(o.observations && o.observations.includes('Liberada sem baixa de pagamento'))
+          (o) => o.status === 'entregue' && !(o.observations && o.observations.includes('Liberada sem baixa de pagamento'))
         )
         const { breakdown } = parsePaymentBreakdownForOrders(finalized as any)
         const cashSales = roundMoney(breakdown.dinheiro?.total || 0)
