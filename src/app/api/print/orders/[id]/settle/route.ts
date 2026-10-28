@@ -3,6 +3,7 @@ import { prisma } from '@/lib/db'
 import { PaymentMethod } from '@prisma/client'
 import { printSSEBus } from '@/lib/print-events'
 import { roundMoney } from '@/lib/utils'
+import { getOpenCashierSessionId } from '@/lib/cashier'
 
 export async function POST(
   req: NextRequest,
@@ -101,6 +102,7 @@ export async function POST(
       paymentMethod: primaryMethod,
       changeFor,
       observations: updatedObs,
+      cashierSessionId: order.cashierSessionId || (await getOpenCashierSessionId()),
     },
     include: {
       driver: { select: { id: true, name: true } },

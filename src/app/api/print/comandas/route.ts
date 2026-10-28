@@ -4,6 +4,7 @@ import { PaymentMethod } from '@prisma/client'
 import { printSSEBus } from '@/lib/print-events'
 import { prepareOrderItems } from '@/lib/order-items'
 import { roundMoney } from '@/lib/utils'
+import { getOpenCashierSessionId } from '@/lib/cashier'
 
 const RELEASE_MARKER = 'Liberada sem baixa de pagamento'
 const RELEASE_MARKER_REGEX = /\s*\|\s*Liberada sem baixa de pagamento\.?\s*$/i
@@ -167,6 +168,7 @@ export async function POST(req: NextRequest) {
     }
 
     const { subtotal, orderItems } = preparedOrderItems
+    const activeCashierId = await getOpenCashierSessionId()
 
     const order = await prisma.order.create({
       data: {
@@ -183,6 +185,7 @@ export async function POST(req: NextRequest) {
         total: subtotal,
         status: 'em_preparo',
         comandaId: comanda.id,
+        cashierSessionId: activeCashierId,
         items: { create: orderItems },
       },
       include: {
@@ -524,13 +527,17 @@ export async function POST(req: NextRequest) {
           if (orderSlices.length > 1) {
             paymentSummary = ' | Baixa Múltipla: ' + orderSlices.map((s) => {
               const m = s.method === 'pix' ? 'PIX' : s.method === 'dinheiro' ? 'Dinheiro' : s.method === 'cartao_credito' ? 'Crédito' : 'Débito'
-              return `R$ ${s.amount.toFixed(2)} [${m}]`
+              const changeStr = s.method === 'dinheiro' && s.changeFor && s.changeFor > s.amount
+                ? ` (Troco p/ R$ ${s.changeFor.toFixed(2)})`
+                : ''
+              return `R$ ${s.amount.toFixed(2)} [${m}${changeStr}]`
             }).join(' + ')
           }
 
           const cleanObs = (o.observations || '').replace(/\s*\|\s*Baixa Múltipla:.*$/i, '').trim()
           const updatedObs = paymentSummary ? (cleanObs ? `${cleanObs}${paymentSummary}` : paymentSummary.replace(/^\s*\|\s*/, '')) : cleanObs
 
+          const activeCashierId = await getOpenCashierSessionId()
           await tx.order.update({
             where: { id: o.id },
             data: {
@@ -541,6 +548,7 @@ export async function POST(req: NextRequest) {
               pixConfirmed: true,
               comandaId: null,
               observations: updatedObs,
+              cashierSessionId: o.cashierSessionId || activeCashierId,
             },
           })
         }
@@ -559,6 +567,7 @@ export async function POST(req: NextRequest) {
         : 'dinheiro'
 
       const finalChangeFor = finalPaymentMethod === 'dinheiro' && changeFor ? Number(changeFor) : null
+      const activeCashierId = await getOpenCashierSessionId()
 
       await prisma.$transaction(async (tx) => {
         await tx.order.updateMany({
@@ -573,6 +582,7 @@ export async function POST(req: NextRequest) {
             deliveredAt: now,
             pixConfirmed: true,
             comandaId: null,
+            cashierSessionId: activeCashierId,
           },
         })
 

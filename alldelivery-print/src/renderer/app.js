@@ -1228,6 +1228,7 @@ function createKanbanOrderCard(order) {
       if (nextSt && targetId && window.api && window.api.updateOrderStatus) {
         await window.api.updateOrderStatus(targetId, nextSt)
         await loadLiveOrders()
+        await refreshCashierStatus()
       }
     })
   })
@@ -2854,6 +2855,7 @@ function setupRealtimeListeners() {
   // Pedido Atualizado em Tempo Real (SSE ou Nuvem)
   window.api.onLiveOrdersUpdated?.(() => {
     loadLiveOrders()
+    refreshCashierStatus()
   })
 
   // Adaptador Local Atualizado
@@ -2865,6 +2867,7 @@ function setupRealtimeListeners() {
   window.api.onComandasUpdated?.(() => {
     loadComandas()
     loadLiveOrders()
+    refreshCashierStatus()
   })
 
   // Eventos de Caixa em Tempo Real
@@ -3619,13 +3622,43 @@ async function handleConfirmTransaction() {
   }
 }
 
+function updateCloseCashierDiff() {
+  const finalInput = document.getElementById('inputCloseCashierFinalAmount')
+  const diffDisplay = document.getElementById('closeCashierDiffDisplay')
+  if (!finalInput || !diffDisplay) return
+
+  const expected = Number(currentCashierState.currentCashBalance || 0)
+  const val = parseFloat(finalInput.value || '0')
+  const diff = val - expected
+
+  diffDisplay.classList.remove('hidden')
+  if (Math.abs(diff) < 0.005) {
+    diffDisplay.className = 'text-xs font-bold px-2.5 py-1.5 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
+    diffDisplay.textContent = '✓ Conferência bateu exatamente (Diferença: R$ 0,00)'
+  } else if (diff > 0) {
+    diffDisplay.className = 'text-xs font-bold px-2.5 py-1.5 rounded-xl bg-cyan-500/10 text-cyan-400 border border-cyan-500/20'
+    diffDisplay.textContent = `+ Sobra de Caixa: R$ ${diff.toFixed(2).replace('.', ',')}`
+  } else {
+    diffDisplay.className = 'text-xs font-bold px-2.5 py-1.5 rounded-xl bg-rose-500/10 text-rose-400 border border-rose-500/20'
+    diffDisplay.textContent = `- Falta no Caixa (Quebra): R$ ${Math.abs(diff).toFixed(2).replace('.', ',')}`
+  }
+}
+
 function openCloseCashierModal() {
   const modal = document.getElementById('modalCloseCashier')
   const display = document.getElementById('closeCashierBalanceDisplay')
+  const finalInput = document.getElementById('inputCloseCashierFinalAmount')
   const notes = document.getElementById('inputCloseCashierNotes')
+  const expected = Number(currentCashierState.currentCashBalance || 0)
+
   if (display) {
-    display.textContent = `R$ ${Number(currentCashierState.currentCashBalance || 0).toFixed(2).replace('.', ',')}`
+    display.textContent = `R$ ${expected.toFixed(2).replace('.', ',')}`
   }
+  if (finalInput) {
+    finalInput.value = expected > 0 ? expected.toFixed(2) : '0.00'
+    finalInput.oninput = updateCloseCashierDiff
+  }
+  updateCloseCashierDiff()
   if (notes) notes.value = ''
   if (modal) modal.classList.remove('hidden')
 }
@@ -3638,16 +3671,23 @@ function closeCloseCashierModal() {
 async function confirmCloseCashierFromModal() {
   const btn = document.getElementById('btnConfirmCloseCashier')
   const notes = document.getElementById('inputCloseCashierNotes')?.value || ''
+  const finalInput = document.getElementById('inputCloseCashierFinalAmount')
+  const finalAmount = finalInput && finalInput.value !== '' ? parseFloat(finalInput.value) : Number(currentCashierState.currentCashBalance || 0)
 
   if (btn) {
     btn.disabled = true
     btn.textContent = 'Fechando Caixa...'
   }
   try {
-    const res = await window.api.closeCashier({ notes })
+    const res = await window.api.closeCashier({ notes, finalAmount })
     if (res && res.ok) {
       closeCloseCashierModal()
-      alert('✅ Caixa fechado com sucesso!\nComprovante de fechamento e prestação de contas impresso.\nAs vendas foram arquivadas no Caixa Geral.')
+      const diff = finalAmount - Number(currentCashierState.currentCashBalance || 0)
+      const diffMsg = Math.abs(diff) < 0.005
+        ? 'Diferença: R$ 0,00 (Caixa Exato)'
+        : (diff > 0 ? `Sobra: +R$ ${diff.toFixed(2).replace('.', ',')}` : `Falta: -R$ ${Math.abs(diff).toFixed(2).replace('.', ',')}`)
+
+      alert(`✅ Caixa fechado com sucesso!\n\nSaldo Esperado: R$ ${Number(currentCashierState.currentCashBalance || 0).toFixed(2).replace('.', ',')}\nContagem Física: R$ ${finalAmount.toFixed(2).replace('.', ',')}\n${diffMsg}\n\nComprovante de fechamento impresso e arquivado no Caixa Geral.`)
       await refreshCashierStatus()
       await loadLiveOrders()
     } else {
@@ -4901,6 +4941,12 @@ function handleAddComandaPayment() {
       cashGiven = cashVal
       if (cashVal > amount) {
         changeFor = cashVal
+        const changeNeeded = cashVal - amount
+        if (currentCashierState.isOpen && changeNeeded > (currentCashierState.currentCashBalance || 0)) {
+          if (!confirm(`⚠️ ATENÇÃO: O troco a devolver (R$ ${changeNeeded.toFixed(2).replace('.', ',')}) é MAIOR que o saldo disponível na gaveta (R$ ${Number(currentCashierState.currentCashBalance || 0).toFixed(2).replace('.', ',')})!\n\nDeseja continuar mesmo assim?`)) {
+            return
+          }
+        }
       }
     }
   }
@@ -4965,6 +5011,7 @@ async function handleConfirmComandaCheckout() {
       closeComandaCheckoutModal()
       await loadComandas()
       await loadLiveOrders()
+      await refreshCashierStatus()
       if (selectedDedicatedComandaId) {
         showComandaDedicatedView(selectedDedicatedComandaId)
       } else {
@@ -5541,6 +5588,15 @@ function addQuickPaymentEntry() {
   const cashGiven = quickCheckoutPaymentMethod === 'dinheiro' && inputCash?.value ? parseFloat(inputCash.value) : null
   const changeFor = cashGiven && cashGiven > amount ? cashGiven : null
 
+  if (changeFor && currentCashierState.isOpen) {
+    const changeNeeded = cashGiven - amount
+    if (changeNeeded > (currentCashierState.currentCashBalance || 0)) {
+      if (!confirm(`⚠️ ATENÇÃO: O troco a devolver (R$ ${changeNeeded.toFixed(2).replace('.', ',')}) é MAIOR que o saldo disponível na gaveta (R$ ${Number(currentCashierState.currentCashBalance || 0).toFixed(2).replace('.', ',')})!\n\nDeseja continuar mesmo assim?`)) {
+        return
+      }
+    }
+  }
+
   quickCheckoutPayments.push({
     method: quickCheckoutPaymentMethod,
     amount: amount,
@@ -5633,6 +5689,7 @@ async function confirmQuickCheckoutAction() {
       alert('✓ Baixa do pedido rápido realizada com sucesso!')
       closeQuickOrderCheckout()
       await loadLiveOrders()
+      await refreshCashierStatus()
       renderQuickOrdersTab()
     } else {
       alert(`Erro ao registrar baixa: ${res?.error || 'Falha ao processar'}`)

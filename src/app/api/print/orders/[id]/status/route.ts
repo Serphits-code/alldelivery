@@ -5,6 +5,7 @@ import { printSSEBus } from '@/lib/print-events'
 import { getOrderStatusUpdateData } from '@/lib/order-status'
 import { clearDriverActiveRoute } from '@/lib/driver-active-route'
 import { notifyCustomerOrderStatus } from '@/lib/push-notifications'
+import { getOpenCashierSessionId } from '@/lib/cashier'
 
 export async function POST(
   req: NextRequest,
@@ -52,7 +53,7 @@ async function handleStatusUpdate(
 
   const previous = await prisma.order.findUnique({
     where: { id },
-    select: { status: true, type: true, driverId: true }
+    select: { status: true, type: true, driverId: true, cashierSessionId: true }
   })
   if (!previous) {
     return NextResponse.json({ error: 'Pedido não encontrado' }, { status: 404 })
@@ -65,9 +66,15 @@ async function handleStatusUpdate(
     return NextResponse.json({ error: 'Pedidos de retirada não vão para rota de entrega' }, { status: 400 })
   }
 
+  const activeCashierId = await getOpenCashierSessionId()
+  const updateData = getOrderStatusUpdateData(nextStatus, previous.status)
+  if (nextStatus === 'entregue' && !previous.cashierSessionId && activeCashierId) {
+    updateData.cashierSessionId = activeCashierId
+  }
+
   const order = await prisma.order.update({
     where: { id },
-    data: getOrderStatusUpdateData(nextStatus, previous.status),
+    data: updateData,
     include: {
       driver: { select: { id: true, name: true } },
       comanda: { select: { number: true } },

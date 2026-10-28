@@ -6,6 +6,8 @@ import { prisma } from '@/lib/db'
 import { getOrderStatusUpdateData } from '@/lib/order-status'
 import { clearDriverActiveRoute } from '@/lib/driver-active-route'
 import { notifyCustomerOrderStatus } from '@/lib/push-notifications'
+import { printSSEBus } from '@/lib/print-events'
+import { getOpenCashierSessionId } from '@/lib/cashier'
 
 export async function PATCH(
   req: NextRequest,
@@ -66,7 +68,7 @@ export async function PATCH(
 
     const current = await prisma.order.findUnique({
       where: { id },
-      select: { status: true, driverId: true, customerPhone: true, type: true, orderNumber: true },
+      select: { status: true, driverId: true, customerPhone: true, type: true, orderNumber: true, cashierSessionId: true },
     })
 
     if (!current) {
@@ -78,10 +80,15 @@ export async function PATCH(
     }
 
     const nextStatus = status as OrderStatus
+    const activeCashierId = await getOpenCashierSessionId()
+    const updateData = getOrderStatusUpdateData(nextStatus, current.status)
+    if (nextStatus === 'entregue' && !current.cashierSessionId && activeCashierId) {
+      updateData.cashierSessionId = activeCashierId
+    }
 
     const order = await prisma.order.update({
       where: { id },
-      data: getOrderStatusUpdateData(nextStatus, current.status),
+      data: updateData,
       select: {
         id: true,
         orderNumber: true,
@@ -95,6 +102,16 @@ export async function PATCH(
     if (nextStatus === 'entregue') {
       await clearDriverActiveRoute(driverId)
     }
+
+    // Notificar clientes conectados (Electron, Kanban, Web)
+    try {
+      printSSEBus.publish({
+        type: 'order_status_changed',
+        order: order as unknown as Record<string, unknown>,
+        newStatus: nextStatus,
+        previousStatus: current.status,
+      })
+    } catch {}
 
     await notifyCustomerOrderStatus(order, nextStatus, current.status)
 

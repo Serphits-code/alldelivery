@@ -3,6 +3,7 @@ import { prisma } from '@/lib/db'
 import { PaymentMethod } from '@prisma/client'
 import { printSSEBus } from '@/lib/print-events'
 import { roundMoney } from '@/lib/utils'
+import { getOpenCashierSessionId } from '@/lib/cashier'
 
 // Close comanda with full checkout (paymentMethod, changeFor)
 export async function POST(
@@ -123,13 +124,17 @@ export async function POST(
           if (orderSlices.length > 1) {
             paymentSummary = ' | Baixa Múltipla: ' + orderSlices.map((s) => {
               const m = s.method === 'pix' ? 'PIX' : s.method === 'dinheiro' ? 'Dinheiro' : s.method === 'cartao_credito' ? 'Crédito' : 'Débito'
-              return `R$ ${s.amount.toFixed(2)} [${m}]`
+              const changeStr = s.method === 'dinheiro' && s.changeFor && s.changeFor > s.amount
+                ? ` (Troco p/ R$ ${s.changeFor.toFixed(2)})`
+                : ''
+              return `R$ ${s.amount.toFixed(2)} [${m}${changeStr}]`
             }).join(' + ')
           }
 
           const cleanObs = (o.observations || '').replace(/\s*\|\s*Baixa Múltipla:.*$/i, '').trim()
           const updatedObs = paymentSummary ? (cleanObs ? `${cleanObs}${paymentSummary}` : paymentSummary.replace(/^\s*\|\s*/, '')) : cleanObs
 
+          const activeCashierId = await getOpenCashierSessionId()
           await tx.order.update({
             where: { id: o.id },
             data: {
@@ -140,6 +145,7 @@ export async function POST(
               pixConfirmed: true,
               comandaId: null,
               observations: updatedObs,
+              cashierSessionId: o.cashierSessionId || activeCashierId,
             },
           })
         }
@@ -158,6 +164,7 @@ export async function POST(
         : 'dinheiro'
 
       const finalChangeFor = finalPaymentMethod === 'dinheiro' && changeFor ? Number(changeFor) : null
+      const activeCashierId = await getOpenCashierSessionId()
 
       await prisma.$transaction(async (tx) => {
         await tx.order.updateMany({
@@ -172,6 +179,7 @@ export async function POST(
             deliveredAt: now,
             pixConfirmed: true,
             comandaId: null,
+            cashierSessionId: activeCashierId,
           },
         })
 

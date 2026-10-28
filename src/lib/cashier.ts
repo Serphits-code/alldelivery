@@ -74,6 +74,8 @@ export function parsePaymentBreakdownForOrders(
 ): {
   breakdown: Record<string, PaymentBreakdownItem>
   total: number
+  totalChangeGiven: number
+  grossCashInflow: number
 } {
   const breakdown: Record<string, PaymentBreakdownItem> = {
     dinheiro: { count: 0, total: 0 },
@@ -83,8 +85,13 @@ export function parsePaymentBreakdownForOrders(
   }
 
   let totalSum = 0
+  let totalChangeGiven = 0
+  let grossCashInflow = 0
 
   for (const o of ordersList) {
+    if (o.status === 'cancelado') continue
+    if (o.observations && o.observations.includes('Liberada sem baixa de pagamento')) continue
+
     const orderTotal = roundMoney(o.total)
     totalSum = roundMoney(totalSum + orderTotal)
     let parsedSuccessfully = false
@@ -93,7 +100,7 @@ export function parsePaymentBreakdownForOrders(
       const matchSection = o.observations.split('Baixa Múltipla:')[1]
       const regex = /R\$\s*([\d.,]+)\s*\[([^\]]+)\]/g
       let mMatch
-      const slices: Array<{ amount: number; method: string }> = []
+      const slices: Array<{ amount: number; method: string; changeFor?: number | null }> = []
 
       while ((mMatch = regex.exec(matchSection)) !== null) {
         const rawAmt = mMatch[1].replace(',', '.')
@@ -105,7 +112,13 @@ export function parsePaymentBreakdownForOrders(
         else if (rawMethod.includes('débito') || rawMethod.includes('debito')) normMethod = 'cartao_debito'
         else if (rawMethod.includes('dinheiro')) normMethod = 'dinheiro'
 
-        slices.push({ amount, method: normMethod })
+        let sliceChangeFor: number | null = null
+        const trocoMatch = /troco\s*p\/\s*r\$\s*([\d.,]+)/i.exec(mMatch[2])
+        if (trocoMatch) {
+          sliceChangeFor = parseFloat(trocoMatch[1].replace(',', '.')) || null
+        }
+
+        slices.push({ amount, method: normMethod, changeFor: sliceChangeFor })
       }
 
       const slicesSum = roundMoney(slices.reduce((s, sl) => s + sl.amount, 0))
@@ -120,6 +133,16 @@ export function parsePaymentBreakdownForOrders(
           if (!breakdown[sl.method]) breakdown[sl.method] = { count: 0, total: 0 }
           breakdown[sl.method].count += 1
           breakdown[sl.method].total = roundMoney(breakdown[sl.method].total + sl.amount)
+
+          if (sl.method === 'dinheiro') {
+            if (sl.changeFor && sl.changeFor > sl.amount) {
+              const chg = roundMoney(sl.changeFor - sl.amount)
+              totalChangeGiven = roundMoney(totalChangeGiven + chg)
+              grossCashInflow = roundMoney(grossCashInflow + sl.changeFor)
+            } else {
+              grossCashInflow = roundMoney(grossCashInflow + sl.amount)
+            }
+          }
         }
         parsedSuccessfully = true
       }
@@ -135,6 +158,17 @@ export function parsePaymentBreakdownForOrders(
       if (!breakdown[m]) breakdown[m] = { count: 0, total: 0 }
       breakdown[m].count += 1
       breakdown[m].total = roundMoney(breakdown[m].total + orderTotal)
+
+      if (m === 'dinheiro') {
+        const cFor = o.changeFor ? Number(o.changeFor) : null
+        if (cFor && cFor > orderTotal) {
+          const chg = roundMoney(cFor - orderTotal)
+          totalChangeGiven = roundMoney(totalChangeGiven + chg)
+          grossCashInflow = roundMoney(grossCashInflow + cFor)
+        } else {
+          grossCashInflow = roundMoney(grossCashInflow + orderTotal)
+        }
+      }
     }
   }
 
@@ -150,7 +184,12 @@ export function parsePaymentBreakdownForOrders(
     }
   }
 
-  return { breakdown, total: totalSum }
+  return {
+    breakdown,
+    total: totalSum,
+    totalChangeGiven: roundMoney(totalChangeGiven),
+    grossCashInflow: roundMoney(grossCashInflow),
+  }
 }
 
 export function computeShiftSummary(orders: OrderForSummary[]): ShiftSummaryData {
@@ -342,6 +381,9 @@ export async function getActiveCashierSession() {
     include: {
       transactions: { orderBy: { createdAt: 'asc' } },
       orders: {
+        where: {
+          status: { not: 'cancelado' },
+        },
         include: {
           items: {
             include: {
@@ -364,6 +406,8 @@ export async function getActiveCashierSession() {
       totalInflows: 0,
       totalOutflows: 0,
       cashSales: 0,
+      totalChangeGiven: 0,
+      grossCashInflow: 0,
     }
   }
 
@@ -387,6 +431,14 @@ export async function getActiveCashierSession() {
 
   const allSessionOrders = [...session.orders, ...unassignedOrders]
 
+  // Filter billable orders (excluding cancelados e mesas liberadas sem baixa de pagamento)
+  const billableOrders = allSessionOrders.filter(
+    (o) => o.status !== 'cancelado' && !(o.observations && o.observations.includes('Liberada sem baixa de pagamento'))
+  )
+
+  // Pedidos efetivamente finalizados que geraram entrada de dinheiro real na gaveta
+  const finalizedOrders = billableOrders.filter((o) => ['entregue', 'pronto_retirada'].includes(o.status))
+
   // Calculate Inflows & Outflows
   let totalInflows = 0
   let totalOutflows = 0
@@ -399,9 +451,16 @@ export async function getActiveCashierSession() {
     }
   }
 
-  // Calculate cash sales from finalized/active orders
-  const { breakdown } = parsePaymentBreakdownForOrders(allSessionOrders as any)
-  const cashSales = roundMoney(breakdown.dinheiro?.total || 0)
+  // Calculate cash sales from finalized orders (apenas o que foi pago e entrou na gaveta)
+  const { breakdown: finalizedBreakdown, totalChangeGiven, grossCashInflow } = parsePaymentBreakdownForOrders(finalizedOrders as any)
+  const cashSales = roundMoney(finalizedBreakdown.dinheiro?.total || 0)
+  const pixSales = roundMoney(finalizedBreakdown.pix?.total || 0)
+  const debitSales = roundMoney(finalizedBreakdown.cartao_debito?.total || 0)
+  const creditSales = roundMoney(finalizedBreakdown.cartao_credito?.total || 0)
+  const cardSales = roundMoney(debitSales + creditSales)
+
+  // Faturamento total do turno (incluindo pedidos ainda em preparo/rota)
+  const { total: totalOrdersValue } = parsePaymentBreakdownForOrders(billableOrders as any)
 
   const currentCashBalance = roundMoney(
     Number(session.initialAmount || 0) + totalInflows - totalOutflows + cashSales
@@ -417,6 +476,11 @@ export async function getActiveCashierSession() {
     totalInflows,
     totalOutflows,
     cashSales,
+    pixSales,
+    cardSales,
+    totalOrdersValue,
+    totalChangeGiven,
+    grossCashInflow,
     initialAmount: session.initialAmount,
     operatorName: session.operatorName,
     operatorId: session.operatorId,
@@ -613,11 +677,22 @@ export async function closeCashierSession({
     else if (tType === 'retirada') totalOutflows = roundMoney(totalOutflows + t.amount)
   }
 
-  const allOrders = await prisma.order.findMany({
-    where: { cashierSessionId: session.id, status: { not: 'cancelado' } },
+  // Apenas pedidos finalizados que não foram cancelados nem liberados sem pagamento
+  const finalizedOrders = await prisma.order.findMany({
+    where: {
+      cashierSessionId: session.id,
+      status: { in: ['entregue', 'pronto_retirada'] },
+      NOT: {
+        observations: { contains: 'Liberada sem baixa de pagamento' },
+      },
+    },
   })
-  const { breakdown } = parsePaymentBreakdownForOrders(allOrders as any)
+  const { breakdown, total: finalizedTotal, totalChangeGiven, grossCashInflow } = parsePaymentBreakdownForOrders(finalizedOrders as any)
   const cashSales = roundMoney(breakdown.dinheiro?.total || 0)
+  const pixSales = roundMoney(breakdown.pix?.total || 0)
+  const debitSales = roundMoney(breakdown.cartao_debito?.total || 0)
+  const creditSales = roundMoney(breakdown.cartao_credito?.total || 0)
+  const cardSales = roundMoney(debitSales + creditSales)
 
   const expectedCash = roundMoney(
     Number(session.initialAmount || 0) + totalInflows - totalOutflows + cashSales
@@ -653,22 +728,55 @@ export async function closeCashierSession({
   // Também roda o snapshot legado para sincronia com relatórios anteriores
   const legacy = await processCashierClose()
 
+  const enrichedSession = {
+    ...updatedSession,
+    cashSales,
+    pixSales,
+    debitSales,
+    creditSales,
+    cardSales,
+    totalSales: finalizedTotal,
+    totalInflows,
+    totalOutflows,
+    totalChangeGiven,
+    grossCashInflow,
+  }
+
+  const enrichedSnapshot = {
+    ...legacy.snapshot,
+    cashSales,
+    dinheiro: cashSales,
+    pixSales,
+    pix: pixSales,
+    cardSales,
+    cartao: cardSales,
+    inflows: totalInflows,
+    entradas: totalInflows,
+    outflows: totalOutflows,
+    retiradas: totalOutflows,
+    expectedCash,
+    finalAmount: finalVal,
+    totalSales: finalizedTotal,
+    totalChangeGiven,
+    grossCashInflow,
+  }
+
   // Disparar SSE
   try {
     const { printSSEBus } = await import('@/lib/print-events')
     printSSEBus.publish({
       type: 'cashier_closed',
       closedAt,
-      session: updatedSession,
-      snapshot: legacy.snapshot,
+      session: enrichedSession,
+      snapshot: enrichedSnapshot,
     })
   } catch {}
 
   return {
     ok: true,
     closedAt,
-    session: updatedSession,
-    snapshot: legacy.snapshot,
+    session: enrichedSession,
+    snapshot: enrichedSnapshot,
   }
 }
 

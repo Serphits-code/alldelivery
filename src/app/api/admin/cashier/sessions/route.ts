@@ -32,6 +32,7 @@ export async function GET(req: NextRequest) {
             include: { operator: { select: { id: true, name: true } } },
           },
           orders: {
+            where: { status: { not: 'cancelado' } },
             orderBy: { createdAt: 'desc' },
             include: {
               items: {
@@ -58,6 +59,7 @@ export async function GET(req: NextRequest) {
           where: {
             cashierSessionId: null,
             createdAt: { gte: targetSession.openedAt },
+            status: { not: 'cancelado' },
           },
           orderBy: { createdAt: 'desc' },
           include: {
@@ -84,11 +86,17 @@ export async function GET(req: NextRequest) {
       }
 
       // Vendas
-      const { breakdown, total: totalOrdersValue } = parsePaymentBreakdownForOrders(allOrders as any)
-      const cashSales = roundMoney(breakdown.dinheiro?.total || 0)
-      const pixSales = roundMoney(breakdown.pix?.total || 0)
-      const debitSales = roundMoney(breakdown.cartao_debito?.total || 0)
-      const creditSales = roundMoney(breakdown.cartao_credito?.total || 0)
+      const billableOrders = allOrders.filter(
+        (o) => o.status !== 'cancelado' && !(o.observations && o.observations.includes('Liberada sem baixa de pagamento'))
+      )
+      const finalizedOrders = billableOrders.filter((o) => ['entregue', 'pronto_retirada'].includes(o.status))
+
+      const { breakdown, total: totalOrdersValue, totalChangeGiven, grossCashInflow } = parsePaymentBreakdownForOrders(billableOrders as any)
+      const { breakdown: finalizedBreakdown } = parsePaymentBreakdownForOrders(finalizedOrders as any)
+      const cashSales = roundMoney(finalizedBreakdown.dinheiro?.total || 0)
+      const pixSales = roundMoney(finalizedBreakdown.pix?.total || 0)
+      const debitSales = roundMoney(finalizedBreakdown.cartao_debito?.total || 0)
+      const creditSales = roundMoney(finalizedBreakdown.cartao_credito?.total || 0)
 
       const initialAmount = roundMoney(targetSession.initialAmount || 0)
       const currentOrExpectedCash = roundMoney(initialAmount + totalInflows - totalOutflows + cashSales)
@@ -146,6 +154,7 @@ export async function GET(req: NextRequest) {
           select: { id: true, type: true, amount: true, reason: true, description: true, operatorName: true, createdAt: true },
         },
         orders: {
+          where: { status: { not: 'cancelado' } },
           select: {
             id: true,
             total: true,
@@ -166,11 +175,16 @@ export async function GET(req: NextRequest) {
         else if (tType === 'retirada') totalOutflows = roundMoney(totalOutflows + t.amount)
       }
 
-      const { breakdown, total: totalOrdersValue } = parsePaymentBreakdownForOrders(s.orders as any)
-      const cashSales = roundMoney(breakdown.dinheiro?.total || 0)
-      const pixSales = roundMoney(breakdown.pix?.total || 0)
-      const debitSales = roundMoney(breakdown.cartao_debito?.total || 0)
-      const creditSales = roundMoney(breakdown.cartao_credito?.total || 0)
+      const billable = s.orders.filter(
+        (o) => o.status !== 'cancelado' && !(o.observations && o.observations.includes('Liberada sem baixa de pagamento'))
+      )
+      const finalized = billable.filter((o) => ['entregue', 'pronto_retirada'].includes(o.status))
+      const { breakdown: finalizedBreakdown } = parsePaymentBreakdownForOrders(finalized as any)
+      const { breakdown, total: totalOrdersValue } = parsePaymentBreakdownForOrders(billable as any)
+      const cashSales = roundMoney(finalizedBreakdown.dinheiro?.total || 0)
+      const pixSales = roundMoney(finalizedBreakdown.pix?.total || 0)
+      const debitSales = roundMoney(finalizedBreakdown.cartao_debito?.total || 0)
+      const creditSales = roundMoney(finalizedBreakdown.cartao_credito?.total || 0)
 
       const initialAmount = roundMoney(s.initialAmount || 0)
       const currentOrExpectedCash = roundMoney(initialAmount + totalInflows - totalOutflows + cashSales)
@@ -272,7 +286,10 @@ export async function POST(req: NextRequest) {
           if (tType === 'entrada') totalIn = roundMoney(totalIn + t.amount)
           else if (tType === 'retirada') totalOut = roundMoney(totalOut + t.amount)
         }
-        const { breakdown } = parsePaymentBreakdownForOrders(targetSession.orders as any)
+        const finalized = (targetSession.orders || []).filter(
+          (o) => ['entregue', 'pronto_retirada'].includes(o.status) && !(o.observations && o.observations.includes('Liberada sem baixa de pagamento'))
+        )
+        const { breakdown } = parsePaymentBreakdownForOrders(finalized as any)
         const cashSales = roundMoney(breakdown.dinheiro?.total || 0)
         const newExpected = roundMoney((targetSession.initialAmount || 0) + totalIn - totalOut + cashSales)
 

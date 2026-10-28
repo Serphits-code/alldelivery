@@ -1183,6 +1183,18 @@
         <span id="closeCashierBalanceDisplay" class="text-base font-extrabold text-emerald-400 font-mono">R$ 0,00</span>
       </div>
 
+      <div class="space-y-1.5">
+        <div class="flex items-center justify-between">
+          <label class="text-xs font-bold text-slate-300">Valor Físico Contado na Gaveta</label>
+          <span class="text-[10px] text-slate-500">Conferência física</span>
+        </div>
+        <div class="relative">
+          <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">R$</span>
+          <input id="inputCloseCashierFinalAmount" type="number" step="0.01" min="0" class="input w-full pl-10 text-sm font-mono font-bold text-white bg-slate-950 border-slate-700 focus:border-indigo-500" placeholder="0,00" />
+        </div>
+        <div id="closeCashierDiffDisplay" class="text-xs font-bold px-2.5 py-1.5 rounded-xl hidden"></div>
+      </div>
+
       <div class="space-y-1">
         <label class="text-xs font-bold text-slate-300 block">Observações do Fechamento (Opcional)</label>
         <textarea id="inputCloseCashierNotes" class="input w-full text-xs h-16 resize-none" placeholder="Ex: Conferido com o operador, valores exatos"></textarea>

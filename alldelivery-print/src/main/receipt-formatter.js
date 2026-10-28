@@ -1062,14 +1062,70 @@ function formatCashierCloseHTML({
   })
 
   const initialAmount = Number(session.initialAmount || 0)
-  const totalCashSales = Number(snapshot.cashSales ?? snapshot.dinheiro ?? 0)
-  const totalInflows = Number(snapshot.inflows ?? snapshot.entradas ?? 0)
-  const totalOutflows = Number(snapshot.outflows ?? snapshot.retiradas ?? 0)
-  const totalExpectedCash = Number(snapshot.expectedCash ?? (initialAmount + totalCashSales + totalInflows - totalOutflows))
 
-  const totalPixSales = Number(snapshot.pixSales ?? snapshot.pix ?? 0)
-  const totalCardSales = Number(snapshot.cardSales ?? snapshot.cartao ?? 0)
-  const totalSales = Number(snapshot.totalSales ?? (totalCashSales + totalPixSales + totalCardSales))
+  // Calcular Inflows e Outflows das movimentações
+  let calculatedInflows = 0
+  let calculatedOutflows = 0
+  if (Array.isArray(session.transactions)) {
+    for (const t of session.transactions) {
+      const tt = String(t.type || '').toLowerCase().trim()
+      if (tt === 'entrada') calculatedInflows += Number(t.amount || 0)
+      else if (tt === 'retirada') calculatedOutflows += Number(t.amount || 0)
+    }
+  }
+  const totalInflows = Number(session.totalInflows ?? snapshot.inflows ?? snapshot.entradas ?? calculatedInflows)
+  const totalOutflows = Number(session.totalOutflows ?? snapshot.outflows ?? snapshot.retiradas ?? calculatedOutflows)
+
+  // Desdobramento de Pagamentos
+  const pBreakdown = snapshot.finalizedPaymentBreakdown || snapshot.paymentBreakdown || {}
+  const totalCashSales = Number(
+    session.cashSales ??
+    snapshot.cashSales ??
+    snapshot.dinheiro ??
+    pBreakdown.dinheiro?.total ??
+    0
+  )
+  const totalPixSales = Number(
+    session.pixSales ??
+    snapshot.pixSales ??
+    snapshot.pix ??
+    pBreakdown.pix?.total ??
+    0
+  )
+  const totalDebitSales = Number(
+    session.debitSales ??
+    pBreakdown.cartao_debito?.total ??
+    0
+  )
+  const totalCreditSales = Number(
+    session.creditSales ??
+    pBreakdown.cartao_credito?.total ??
+    0
+  )
+  const totalCardSales = Number(
+    session.cardSales ??
+    snapshot.cardSales ??
+    snapshot.cartao ??
+    (totalDebitSales + totalCreditSales)
+  )
+  const totalSales = Number(
+    session.totalSales ??
+    snapshot.finalizedTotal ??
+    snapshot.total ??
+    snapshot.totalSales ??
+    (totalCashSales + totalPixSales + totalCardSales)
+  )
+
+  const totalExpectedCash = Number(
+    session.expectedCash ??
+    snapshot.expectedCash ??
+    (initialAmount + totalCashSales + totalInflows - totalOutflows)
+  )
+
+  const finalAmount = session.finalAmount != null ? Number(session.finalAmount) : (snapshot.finalAmount != null ? Number(snapshot.finalAmount) : null)
+  const cashDifference = finalAmount != null ? (finalAmount - totalExpectedCash) : null
+  const totalChangeGiven = Number(session.totalChangeGiven ?? snapshot.totalChangeGiven ?? 0)
+  const grossCashInflow = Number(session.grossCashInflow ?? snapshot.grossCashInflow ?? (totalCashSales + totalChangeGiven))
 
   return `
 <!DOCTYPE html>
@@ -1121,21 +1177,40 @@ function formatCashierCloseHTML({
 
   <div class="section-title">CONFERÊNCIA DE DINHEIRO EM GAVETA</div>
   <div class="row"><span>(+) Fundo Inicial:</span><span>${formatCurrencyBRL(initialAmount)}</span></div>
-  <div class="row"><span>(+) Vendas Dinheiro:</span><span>${formatCurrencyBRL(totalCashSales)}</span></div>
+  <div class="row"><span>(+) Vendas Dinheiro (Líq.):</span><span>${formatCurrencyBRL(totalCashSales)}</span></div>
+  ${totalChangeGiven > 0 ? `<div class="row" style="font-size:10px; color:#333;"><span>&nbsp;&nbsp;• Notas Recebidas:</span><span>${formatCurrencyBRL(grossCashInflow)}</span></div>` : ''}
+  ${totalChangeGiven > 0 ? `<div class="row" style="font-size:10px; color:#333;"><span>&nbsp;&nbsp;• Troco Devolvido:</span><span>-${formatCurrencyBRL(totalChangeGiven)}</span></div>` : ''}
   <div class="row"><span>(+) Suprimentos / Entradas:</span><span>${formatCurrencyBRL(totalInflows)}</span></div>
   <div class="row"><span>(-) Sangrias / Retiradas:</span><span>${formatCurrencyBRL(totalOutflows)}</span></div>
 
   <div class="highlight-box">
-    <div class="highlight-label">TOTAL ESPERADO EM DINHEIRO</div>
+    <div class="highlight-label">SALDO ESPERADO EM DINHEIRO</div>
     <div class="highlight-value">${formatCurrencyBRL(totalExpectedCash)}</div>
   </div>
+
+  ${finalAmount != null ? `
+  <div class="row"><span>CONFERÊNCIA FÍSICA:</span><strong>${formatCurrencyBRL(finalAmount)}</strong></div>
+  <div class="row" style="font-weight:900;">
+    <span>DIFERENÇA NO CAIXA:</span>
+    <span>
+      ${Math.abs(cashDifference) < 0.01 ? 'R$ 0,00 (EXATO)' : (cashDifference > 0 ? `+${formatCurrencyBRL(cashDifference)} (SOBRA)` : `${formatCurrencyBRL(cashDifference)} (FALTA)`)}
+    </span>
+  </div>
+  ` : ''}
+
+  ${session.notes ? `
+  <div class="divider"></div>
+  <div class="row" style="font-size:10px;"><span>OBS:</span><span>${escapeHtml(session.notes)}</span></div>
+  ` : ''}
 
   <div class="divider"></div>
 
   <div class="section-title">FATURAMENTO TOTAL DO TURNO</div>
   <div class="row"><span>Dinheiro:</span><span>${formatCurrencyBRL(totalCashSales)}</span></div>
   <div class="row"><span>PIX:</span><span>${formatCurrencyBRL(totalPixSales)}</span></div>
-  <div class="row"><span>Cartões:</span><span>${formatCurrencyBRL(totalCardSales)}</span></div>
+  ${totalDebitSales > 0 ? `<div class="row"><span>Cartão Débito:</span><span>${formatCurrencyBRL(totalDebitSales)}</span></div>` : ''}
+  ${totalCreditSales > 0 ? `<div class="row"><span>Cartão Crédito:</span><span>${formatCurrencyBRL(totalCreditSales)}</span></div>` : ''}
+  ${totalDebitSales === 0 && totalCreditSales === 0 ? `<div class="row"><span>Cartões:</span><span>${formatCurrencyBRL(totalCardSales)}</span></div>` : ''}
   <div class="row" style="font-weight:900; font-size:${is58mm ? '12px' : '14px'}; border-top:1px dashed #000; padding-top:3px; margin-top:3px;">
     <span>TOTAL VENDAS:</span>
     <span>${formatCurrencyBRL(totalSales)}</span>
