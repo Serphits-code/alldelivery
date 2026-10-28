@@ -238,9 +238,40 @@
     .modal-footer { padding: 14px 16px; border-top: 1px solid #1e293b; background: #0f172a; display: flex; gap: 10px; align-items: center; }
     
     .chip-group { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
-    .modal-chip { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 6px 12px; font-size: 12px; font-weight: 600; color: #cbd5e1; cursor: pointer; }
-    .modal-chip.selected { background: rgba(99, 102, 241, 0.2); border-color: #6366f1; color: #a5b4fc; }
+    .modal-chip { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 6px 12px; font-size: 12px; font-weight: 600; color: #cbd5e1; cursor: pointer; transition: all 0.15s ease; }
+    .modal-chip:hover { border-color: #6366f1; color: #fff; }
+    .modal-chip.selected { background: rgba(99, 102, 241, 0.25); border-color: #6366f1; color: #a5b4fc; box-shadow: 0 0 0 1px #6366f1; font-weight: 700; }
     
+    /* WAITER LOGIN BARRIER FULL-SCREEN */
+    .waiter-modal-barrier {
+      position: fixed;
+      inset: 0;
+      background: #090d16;
+      z-index: 999999;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      overflow-y: auto;
+    }
+    .waiter-modal-barrier.open {
+      display: flex !important;
+    }
+    .waiter-login-card {
+      background: #0f172a;
+      border: 1px solid #1e293b;
+      border-radius: 24px;
+      width: 100%;
+      max-width: 440px;
+      padding: 26px 20px;
+      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.85);
+      animation: waiterFadeIn 0.25s ease-out;
+    }
+    @keyframes waiterFadeIn {
+      from { opacity: 0; transform: scale(0.96) translateY(8px); }
+      to { opacity: 1; transform: scale(1) translateY(0); }
+    }
+
     .toast { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); background: #10b981; color: #fff; font-size: 13px; font-weight: 700; padding: 8px 16px; border-radius: 20px; z-index: 200; box-shadow: 0 4px 15px rgba(0,0,0,0.4); display: none; }
   </style>
 </head>
@@ -258,8 +289,8 @@
     <div style="display: flex; align-items: center; gap: 8px;">
       <div id="waiterBadgeHeader" style="display: none; align-items: center; gap: 6px; background: #1e293b; border: 1px solid #334155; padding: 4px 10px; border-radius: 12px; font-size: 11px; font-weight: 700;">
         <span style="color: #94a3b8;">Atendente:</span>
-        <span id="waiterNameHeader" style="color: #6ee7b7;">-</span>
-        <button id="btnSwitchWaiter" type="button" style="background: transparent; border: none; color: #a5b4fc; cursor: pointer; font-size: 10px; font-weight: 800; text-decoration: underline; margin-left: 2px;">Trocar</button>
+        <span id="waiterNameHeader" style="color: #6ee7b7; font-weight: 800;">-</span>
+        <button id="btnSwitchWaiter" type="button" style="background: rgba(239, 68, 68, 0.15); border: 1px solid rgba(239, 68, 68, 0.3); color: #fca5a5; cursor: pointer; font-size: 10px; font-weight: 800; border-radius: 6px; padding: 2px 7px; margin-left: 2px;">Sair</button>
       </div>
       <span class="badge-status">Wi-Fi Local</span>
       <button id="btnHeaderCart" class="cart-btn" style="display: none;">
@@ -660,32 +691,37 @@
         </div>
         <textarea id="txtQuickWaOutput" class="search-box" style="height: 110px; font-family: monospace; font-size: 11px; resize: none; background: #0b1120; margin-top: 4px;" readonly></textarea>
       </div>
-  <!-- MODAL / OVERLAY LOGIN GARÇOM -->
-  <div id="waiterLoginModal" class="modal-backdrop" style="z-index: 999;">
-    <div class="modal-content" style="border-radius: 20px; max-width: 440px; margin: auto; padding: 22px; background: #0f172a; border: 1px solid #334155; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.5);">
-      <div style="text-align: center; margin-bottom: 18px;">
-        <div style="font-size: 36px; margin-bottom: 6px;">👨‍🍳</div>
-        <h3 style="font-size: 19px; font-weight: 900; color: #fff;">Identificação do Atendente</h3>
-        <p style="font-size: 12px; color: #94a3b8; margin-top: 4px;">Selecione seu nome e confirme sua senha para iniciar seus atendimentos.</p>
+    </div>
+  </div>
+
+  <!-- MODAL / BLOQUEIO COMPLETO: LOGIN OBRIGATÓRIO DO GARÇOM -->
+  <div id="waiterLoginModal" class="waiter-modal-barrier">
+    <div class="waiter-login-card">
+      <div style="text-align: center; margin-bottom: 20px;">
+        <div style="width: 60px; height: 60px; margin: 0 auto 12px; border-radius: 50%; background: linear-gradient(135deg, rgba(99, 102, 241, 0.25), rgba(79, 70, 229, 0.45)); border: 2px solid #6366f1; display: flex; align-items: center; justify-content: center; font-size: 28px; box-shadow: 0 0 20px rgba(99, 102, 241, 0.35);">
+          👨‍🍳
+        </div>
+        <h3 style="font-size: 20px; font-weight: 900; color: #fff;">Identificação do Atendente</h3>
+        <p style="font-size: 12px; color: #94a3b8; margin-top: 4px; line-height: 1.4;">Selecione seu nome e digite sua senha para liberar o lançamento de pedidos e comandas.</p>
       </div>
 
       <div style="display: flex; flex-direction: column; gap: 14px;">
         <div>
-          <label style="font-size: 11px; font-weight: 800; color: #94a3b8; display: block; margin-bottom: 6px; text-transform: uppercase;">1. Escolha ou digite seu usuário</label>
+          <label style="font-size: 11px; font-weight: 800; color: #94a3b8; display: block; margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.05em;">1. Escolha ou digite seu usuário</label>
           <div id="waiterQuickPills" style="display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px;">
             <!-- Pílulas rápidas com nomes de garçons -->
           </div>
-          <input type="text" id="inputWaiterLogin" class="search-box" placeholder="Nome de usuário ou e-mail" style="width: 100%; font-size: 13px;">
+          <input type="text" id="inputWaiterLogin" class="search-box" placeholder="Nome de usuário ou e-mail" style="width: 100%; font-size: 13.5px;" autocomplete="username">
         </div>
 
         <div>
-          <label style="font-size: 11px; font-weight: 800; color: #94a3b8; display: block; margin-bottom: 6px; text-transform: uppercase;">2. Senha de Acesso</label>
-          <input type="password" id="inputWaiterPassword" class="search-box" placeholder="••••••••" style="width: 100%; font-size: 14px;">
+          <label style="font-size: 11px; font-weight: 800; color: #94a3b8; display: block; margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.05em;">2. Senha de Acesso</label>
+          <input type="password" id="inputWaiterPassword" class="search-box" placeholder="••••••••" style="width: 100%; font-size: 15px;" autocomplete="current-password">
         </div>
 
-        <div id="waiterLoginError" style="color: #f87171; background: rgba(239, 68, 68, 0.15); border: 1px solid rgba(239, 68, 68, 0.3); padding: 8px 12px; border-radius: 8px; font-size: 11px; font-weight: 700; display: none;"></div>
+        <div id="waiterLoginError" style="color: #f87171; background: rgba(239, 68, 68, 0.15); border: 1px solid rgba(239, 68, 68, 0.3); padding: 10px 14px; border-radius: 10px; font-size: 12px; font-weight: 700; display: none;"></div>
 
-        <button type="button" id="btnSubmitWaiterLogin" class="btn-primary" style="margin-top: 6px; padding: 14px; font-size: 14px; font-weight: 800; background: linear-gradient(135deg, #4f46e5, #6366f1); border-radius: 12px;">
+        <button type="button" id="btnSubmitWaiterLogin" class="btn-primary" style="margin-top: 6px; padding: 14px; font-size: 14px; font-weight: 800; background: linear-gradient(135deg, #4f46e5, #6366f1); border-radius: 12px; border: none; box-shadow: 0 4px 14px rgba(99, 102, 241, 0.4);">
           Entrar e Começar Atendimento
         </button>
       </div>
@@ -741,12 +777,16 @@
       const stored = localStorage.getItem('wg_logged_waiter')
       if (stored) {
         try {
-          currentLoggedWaiter = JSON.parse(stored)
-          updateWaiterUI()
-          return
+          const parsed = JSON.parse(stored)
+          if (parsed && parsed.name) {
+            currentLoggedWaiter = parsed
+            updateWaiterUI()
+            return
+          }
         } catch (e) {}
       }
-      openWaiterLoginModal()
+      currentLoggedWaiter = null
+      updateWaiterUI()
     }
 
     async function openWaiterLoginModal() {
@@ -754,15 +794,19 @@
       if (!modal) return
       modal.classList.add('open')
 
+      const pills = document.getElementById('waiterQuickPills')
+      if (pills) {
+        pills.innerHTML = '<span style="font-size: 11px; color: #64748b;">Carregando atendentes...</span>'
+      }
+
       try {
         const res = await fetch('/api/local/users')
         if (res.ok) {
           const users = await res.json()
-          const pills = document.getElementById('waiterQuickPills')
           if (pills && Array.isArray(users) && users.length > 0) {
             pills.innerHTML = users.map(u => `
-              <button type="button" class="modal-chip" data-login="${u.email || u.name}">
-                👤 ${u.name}
+              <button type="button" class="modal-chip ${currentLoggedWaiter?.id === u.id ? 'selected' : ''}" data-login="${escapeHtml(u.email || u.name)}" data-name="${escapeHtml(u.name)}">
+                👤 ${escapeHtml(u.name)}
               </button>
             `).join('')
 
@@ -771,24 +815,49 @@
                 pills.querySelectorAll('.modal-chip').forEach(b => b.classList.remove('selected'))
                 btn.classList.add('selected')
                 document.getElementById('inputWaiterLogin').value = btn.dataset.login
-                document.getElementById('inputWaiterPassword').focus()
+                const pInput = document.getElementById('inputWaiterPassword')
+                pInput.value = ''
+                pInput.focus()
               })
             })
+          } else if (pills) {
+            pills.innerHTML = '<span style="font-size: 11px; color: #64748b;">Nenhum usuário cadastrado. Digite o usuário abaixo:</span>'
           }
         }
-      } catch (err) {}
+      } catch (err) {
+        if (pills) pills.innerHTML = ''
+      }
     }
 
     function updateWaiterUI() {
       const badge = document.getElementById('waiterBadgeHeader')
       const nameEl = document.getElementById('waiterNameHeader')
       const modal = document.getElementById('waiterLoginModal')
+      const mainEl = document.querySelector('main')
+      const switchBar = document.querySelector('.switch-nav-bar')
+
       if (currentLoggedWaiter && currentLoggedWaiter.name) {
         if (badge) badge.style.display = 'flex'
         if (nameEl) nameEl.textContent = currentLoggedWaiter.name
         if (modal) modal.classList.remove('open')
+        if (mainEl) {
+          mainEl.style.filter = 'none'
+          mainEl.style.pointerEvents = 'auto'
+        }
+        if (switchBar) {
+          switchBar.style.filter = 'none'
+          switchBar.style.pointerEvents = 'auto'
+        }
       } else {
         if (badge) badge.style.display = 'none'
+        if (mainEl) {
+          mainEl.style.filter = 'blur(4px)'
+          mainEl.style.pointerEvents = 'none'
+        }
+        if (switchBar) {
+          switchBar.style.filter = 'blur(4px)'
+          switchBar.style.pointerEvents = 'none'
+        }
         openWaiterLoginModal()
       }
     }
@@ -911,6 +980,10 @@
     }
 
     async function selectComanda(c) {
+      if (!currentLoggedWaiter) {
+        openWaiterLoginModal()
+        return
+      }
       selectedComanda = c
       cart = []
       updateCartUI()
@@ -1110,6 +1183,10 @@
     // MODAL DE PRODUTO
     // ==========================================
     function openProductModal(p, mode = 'comanda') {
+      if (!currentLoggedWaiter) {
+        openWaiterLoginModal()
+        return
+      }
       activeModalProduct = p
       modalMode = mode
       modalQty = 1
@@ -1365,6 +1442,11 @@
 
     // Enviar pedido da comanda para a cozinha
     async function submitCartOrder() {
+      if (!currentLoggedWaiter) {
+        openWaiterLoginModal()
+        showToast('Identifique-se como atendente antes de enviar o pedido.')
+        return
+      }
       if (!selectedComanda) {
         showToast('Nenhuma comanda selecionada')
         return
@@ -1956,6 +2038,11 @@
     }
 
     async function submitQuickOrder() {
+      if (!currentLoggedWaiter) {
+        openWaiterLoginModal()
+        showToast('Identifique-se como atendente antes de enviar o pedido.')
+        return
+      }
       if (quickCart.length === 0) {
         showToast('Carrinho vazio')
         return
@@ -2122,6 +2209,10 @@
     }
 
     function switchMode(mode) {
+      if (!currentLoggedWaiter) {
+        openWaiterLoginModal()
+        return
+      }
       currentMode = mode
       const btnComandas = document.getElementById('tabNavComandas')
       const btnQuick = document.getElementById('tabNavQuick')
@@ -2143,44 +2234,69 @@
     function setupEvents() {
       // Autenticação de garçom
       const btnSubmitLogin = document.getElementById('btnSubmitWaiterLogin')
-      if (btnSubmitLogin) {
-        btnSubmitLogin.onclick = async () => {
-          const email = document.getElementById('inputWaiterLogin').value.trim()
-          const password = document.getElementById('inputWaiterPassword').value
-          const errEl = document.getElementById('waiterLoginError')
-          if (!email || !password) {
+      const inputPass = document.getElementById('inputWaiterPassword')
+      const inputLogin = document.getElementById('inputWaiterLogin')
+
+      const doLogin = async () => {
+        const email = (inputLogin?.value || '').trim()
+        const password = inputPass?.value || ''
+        const errEl = document.getElementById('waiterLoginError')
+        if (!email || !password) {
+          if (errEl) {
             errEl.textContent = 'Informe seu usuário e senha.'
             errEl.style.display = 'block'
-            return
           }
+          return
+        }
+        if (btnSubmitLogin) {
           btnSubmitLogin.disabled = true
-          btnSubmitLogin.textContent = 'Verificando...'
-          errEl.style.display = 'none'
-          try {
-            const res = await fetch('/api/local/auth/login', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ email, password }),
-            })
-            const data = await res.json()
-            if (res.ok && data.user) {
-              currentLoggedWaiter = data.user
-              localStorage.setItem('wg_logged_waiter', JSON.stringify(data.user))
-              document.getElementById('inputWaiterPassword').value = ''
-              updateWaiterUI()
-              showToast(`Olá, ${data.user.name}! Bom trabalho!`)
-            } else {
+          btnSubmitLogin.textContent = '⏳ Verificando credenciais...'
+        }
+        if (errEl) errEl.style.display = 'none'
+        try {
+          const res = await fetch('/api/local/auth/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email, password }),
+          })
+          const data = await res.json()
+          if (res.ok && data.user) {
+            currentLoggedWaiter = data.user
+            localStorage.setItem('wg_logged_waiter', JSON.stringify(data.user))
+            if (inputPass) inputPass.value = ''
+            updateWaiterUI()
+            showToast(`✅ Olá, ${data.user.name}! Bom trabalho!`)
+          } else {
+            if (errEl) {
               errEl.textContent = data.error || 'Credenciais inválidas'
               errEl.style.display = 'block'
             }
-          } catch (e) {
-            errEl.textContent = 'Erro ao conectar ao servidor local'
+          }
+        } catch (e) {
+          if (errEl) {
+            errEl.textContent = 'Erro ao conectar ao servidor local. Verifique sua conexão Wi-Fi.'
             errEl.style.display = 'block'
-          } finally {
+          }
+        } finally {
+          if (btnSubmitLogin) {
             btnSubmitLogin.disabled = false
             btnSubmitLogin.textContent = 'Entrar e Começar Atendimento'
           }
         }
+      }
+
+      if (btnSubmitLogin) {
+        btnSubmitLogin.onclick = doLogin
+      }
+      if (inputPass) {
+        inputPass.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') doLogin()
+        })
+      }
+      if (inputLogin) {
+        inputLogin.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') inputPass?.focus()
+        })
       }
 
       const btnSwitch = document.getElementById('btnSwitchWaiter')
@@ -2188,6 +2304,9 @@
         btnSwitch.onclick = () => {
           localStorage.removeItem('wg_logged_waiter')
           currentLoggedWaiter = null
+          const errEl = document.getElementById('waiterLoginError')
+          if (errEl) errEl.style.display = 'none'
+          if (inputPass) inputPass.value = ''
           updateWaiterUI()
         }
       }

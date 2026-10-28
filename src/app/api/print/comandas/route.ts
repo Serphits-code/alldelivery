@@ -152,7 +152,7 @@ export async function POST(req: NextRequest) {
 
   // ACTION 2: ADD ITEMS / CREATE ORDER ON COMANDA
   if (action === 'add-order') {
-    const { items } = body
+    const { items, operatorName, waiterName, userId } = body
     if (!comandaId || !Array.isArray(items) || items.length === 0) {
       return NextResponse.json({ error: 'comandaId e itens são obrigatórios' }, { status: 400 })
     }
@@ -185,6 +185,8 @@ export async function POST(req: NextRequest) {
         total: subtotal,
         status: 'em_preparo',
         comandaId: comanda.id,
+        userId: userId || null,
+        operatorName: operatorName || waiterName || null,
         cashierSessionId: activeCashierId,
         items: { create: orderItems },
       },
