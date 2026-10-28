@@ -1001,7 +1001,7 @@ export default function CaixaGeralPage() {
                                     {session.transactions.map((t) => (
                                       <tr key={t.id} className="hover:bg-white dark:hover:bg-gray-900/60 transition-colors">
                                         <td className="py-2 px-3 font-bold">
-                                          {t.type === 'entrada' ? (
+                                          {String(t.type || '').toLowerCase() === 'entrada' ? (
                                             <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded-md border border-emerald-300 dark:border-emerald-800">
                                               <TrendingUp className="w-3 h-3" /> Entrada
                                             </span>
@@ -1025,10 +1025,10 @@ export default function CaixaGeralPage() {
                                         </td>
                                         <td
                                           className={`py-2 px-3 text-right font-black text-sm ${
-                                            t.type === 'entrada' ? 'text-emerald-600' : 'text-red-600'
+                                            String(t.type || '').toLowerCase() === 'entrada' ? 'text-emerald-600' : 'text-red-600'
                                           }`}
                                         >
-                                          {t.type === 'entrada' ? '+' : '-'}{formatCurrency(t.amount)}
+                                          {String(t.type || '').toLowerCase() === 'entrada' ? '+' : '-'}{formatCurrency(t.amount)}
                                         </td>
                                       </tr>
                                     ))}

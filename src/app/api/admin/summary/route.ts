@@ -125,8 +125,9 @@ export async function GET(req: NextRequest) {
       let totalInflows = 0
       let totalOutflows = 0
       for (const t of s.transactions) {
-        if (t.type === 'entrada') totalInflows = roundMoney(totalInflows + t.amount)
-        else if (t.type === 'retirada') totalOutflows = roundMoney(totalOutflows + t.amount)
+        const tType = String(t.type || '').toLowerCase().trim()
+        if (tType === 'entrada') totalInflows = roundMoney(totalInflows + t.amount)
+        else if (tType === 'retirada') totalOutflows = roundMoney(totalOutflows + t.amount)
       }
 
       // Se a sessão está aberta, anexar pedidos que ocorreram após a abertura sem session vinculada

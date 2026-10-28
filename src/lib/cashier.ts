@@ -391,9 +391,10 @@ export async function getActiveCashierSession() {
   let totalInflows = 0
   let totalOutflows = 0
   for (const t of session.transactions) {
-    if (t.type === 'entrada') {
+    const tType = String(t.type || '').toLowerCase().trim()
+    if (tType === 'entrada') {
       totalInflows = roundMoney(totalInflows + t.amount)
-    } else if (t.type === 'retirada') {
+    } else if (tType === 'retirada') {
       totalOutflows = roundMoney(totalOutflows + t.amount)
     }
   }
@@ -520,11 +521,12 @@ export async function addCashierTransaction({
   }
 
   const val = roundMoney(Math.max(0.01, Number(amount) || 0))
+  const normType = String(type || '').toLowerCase().trim() === 'retirada' ? 'retirada' : 'entrada'
 
   const transaction = await prisma.cashierTransaction.create({
     data: {
       cashierSessionId: sessionId,
-      type,
+      type: normType,
       amount: val,
       reason: reason.trim(),
       description: description ? description.trim() : null,
@@ -606,8 +608,9 @@ export async function closeCashierSession({
   let totalInflows = 0
   let totalOutflows = 0
   for (const t of session.transactions) {
-    if (t.type === 'entrada') totalInflows = roundMoney(totalInflows + t.amount)
-    else if (t.type === 'retirada') totalOutflows = roundMoney(totalOutflows + t.amount)
+    const tType = String(t.type || '').toLowerCase().trim()
+    if (tType === 'entrada') totalInflows = roundMoney(totalInflows + t.amount)
+    else if (tType === 'retirada') totalOutflows = roundMoney(totalOutflows + t.amount)
   }
 
   const allOrders = await prisma.order.findMany({

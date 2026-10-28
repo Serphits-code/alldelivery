@@ -1552,7 +1552,7 @@ ipcMain.handle('cashier-transaction', async (event, payload = {}) => {
       headers: { 'Content-Type': 'application/json', 'x-api-password': apiPassword },
       body: JSON.stringify({
         action: 'transaction',
-        type: payload.type,
+        type: String(payload.type || '').toLowerCase().trim() === 'retirada' ? 'retirada' : 'entrada',
         amount: Number(payload.amount),
         reason: payload.reason,
         description: payload.description,

@@ -3501,7 +3501,10 @@ function openTransactionModal(type = 'ENTRADA') {
   if (inputDesc) inputDesc.value = ''
   if (inputType) inputType.value = type
 
-  const isEntrada = type === 'ENTRADA'
+  const isEntrada = String(type || '').toLowerCase().trim() === 'entrada'
+  const normType = isEntrada ? 'entrada' : 'retirada'
+  if (inputType) inputType.value = normType
+
   if (title) title.textContent = isEntrada ? 'Entrada / Suprimento' : 'Retirada / Sangria'
   if (subtitle) subtitle.textContent = isEntrada ? 'Adicione dinheiro à gaveta do caixa' : 'Retire dinheiro da gaveta do caixa'
   if (iconBox) {
@@ -3517,13 +3520,20 @@ function openTransactionModal(type = 'ENTRADA') {
   }
 
   if (selectReason) {
-    const reasons = (currentCashierState.reasons || []).filter(r => r.type === type || r.type === 'AMBOS')
+    const reasons = (currentCashierState.reasons || []).filter(r => {
+      if (r.active === false) return false
+      const rType = String(r.type || '').toLowerCase().trim()
+      return rType === normType || rType === 'ambos'
+    })
+
     if (reasons.length > 0) {
-      selectReason.innerHTML = '<option value="">Selecione um motivo padronizado...</option>' +
+      selectReason.innerHTML = `<option value="">Selecione o motivo de ${isEntrada ? 'entrada' : 'retirada'} (obrigatório)...</option>` +
         reasons.map(r => `<option value="${r.title}">${r.title}</option>`).join('') +
         '<option value="Outro">Outro Motivo</option>'
     } else {
-      selectReason.innerHTML = '<option value="">Selecione um motivo...</option><option value="Suprimento Geral">Suprimento Geral</option><option value="Sangria de Caixa">Sangria de Caixa</option><option value="Outro">Outro</option>'
+      selectReason.innerHTML = isEntrada
+        ? '<option value="">Selecione o motivo de entrada (obrigatório)...</option><option value="Aporte de Troco Inicial">Aporte de Troco Inicial</option><option value="Suprimento Administrativo">Suprimento Administrativo</option><option value="Reforço de Caixa / Moedas">Reforço de Caixa / Moedas</option><option value="Outro">Outro Motivo</option>'
+        : '<option value="">Selecione o motivo de retirada (obrigatório)...</option><option value="Sangria de Segurança">Sangria de Segurança</option><option value="Pagamento de Fornecedor">Pagamento de Fornecedor</option><option value="Adiantamento / Vale Funcionário">Adiantamento / Vale Funcionário</option><option value="Despesa Operacional">Despesa Operacional</option><option value="Troco de Moedas / Câmbio">Troco de Moedas / Câmbio</option><option value="Outro">Outro Motivo</option>'
     }
   }
 
@@ -3543,7 +3553,9 @@ async function handleConfirmTransaction() {
   const errBox = document.getElementById('transactionError')
   const btn = document.getElementById('btnConfirmTransaction')
 
-  const type = inputType ? inputType.value : 'ENTRADA'
+  const rawType = inputType ? inputType.value : 'entrada'
+  const isEntrada = String(rawType || '').toLowerCase().trim() === 'entrada'
+  const type = isEntrada ? 'entrada' : 'retirada'
   const amount = inputAmount ? parseFloat(inputAmount.value) : 0
   const reason = selectReason ? selectReason.value : ''
   const description = inputDesc ? inputDesc.value.trim() : ''
@@ -3558,13 +3570,13 @@ async function handleConfirmTransaction() {
 
   if (!reason) {
     if (errBox) {
-      errBox.textContent = 'Selecione um motivo para a operação.'
+      errBox.textContent = `Selecione um motivo de ${isEntrada ? 'entrada' : 'retirada'} para continuar (obrigatório).`
       errBox.classList.remove('hidden')
     }
     return
   }
 
-  if (type === 'RETIRADA' && amount > (currentCashierState.currentCashBalance || 0)) {
+  if (type === 'retirada' && amount > (currentCashierState.currentCashBalance || 0)) {
     if (!confirm(`Atenção: O valor de sangria (R$ ${amount.toFixed(2)}) é maior que o saldo atual registrado em gaveta (R$ ${Number(currentCashierState.currentCashBalance || 0).toFixed(2)}). Deseja continuar mesmo assim?`)) {
       return
     }
@@ -3586,7 +3598,7 @@ async function handleConfirmTransaction() {
 
     if (res && res.ok) {
       closeTransactionModal()
-      alert(`✅ ${type === 'ENTRADA' ? 'Entrada / Suprimento' : 'Retirada / Sangria'} de R$ ${amount.toFixed(2).replace('.', ',')} realizada com sucesso!\nComprovante emitido na impressora térmica.`)
+      alert(`✅ ${isEntrada ? 'Entrada / Suprimento' : 'Retirada / Sangria'} de R$ ${amount.toFixed(2).replace('.', ',')} realizada com sucesso!\nComprovante emitido na impressora térmica.`)
       await refreshCashierStatus()
     } else {
       if (errBox) {

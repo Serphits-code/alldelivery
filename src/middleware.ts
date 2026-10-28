@@ -35,13 +35,13 @@ export async function middleware(request: NextRequest) {
   // Role-based access
   const role = token.role as string
 
-  if (pathname.startsWith('/admin') && !pathname.startsWith('/api/admin') && role !== 'admin') {
+  if (pathname.startsWith('/admin') && !pathname.startsWith('/api/admin') && role !== 'admin' && role !== 'operador') {
     const loginUrl = new URL('/login', request.url)
     loginUrl.searchParams.set('callbackUrl', pathname)
     return NextResponse.redirect(loginUrl)
   }
 
-  // /api/admin/* requires admin role (except specific endpoints accessible by garcom)
+  // /api/admin/* requires admin role (except specific endpoints accessible by garcom / operador)
   if (pathname.startsWith('/api/admin') && role !== 'admin') {
     const isAllowedForGarcom = [
       '/api/admin/comandas',
@@ -50,7 +50,17 @@ export async function middleware(request: NextRequest) {
       '/api/admin/orders'
     ].some((path) => pathname === path || pathname.startsWith(path + '/'))
 
-    if (!(role === 'garcom' && isAllowedForGarcom)) {
+    const isAllowedForOperador = [
+      '/api/admin/summary',
+      '/api/admin/cashier',
+      '/api/admin/comandas',
+      '/api/admin/categories',
+      '/api/admin/products',
+      '/api/admin/orders',
+      '/api/admin/pedido-rapido'
+    ].some((path) => pathname === path || pathname.startsWith(path + '/'))
+
+    if (!((role === 'garcom' && isAllowedForGarcom) || (role === 'operador' && isAllowedForOperador))) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
   }
