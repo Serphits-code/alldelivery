@@ -3390,7 +3390,10 @@ async function openOpenCashierModal() {
         select.innerHTML = '<option value="">Nenhum colaborador encontrado (crie na aba Usuários)</option>'
       } else {
         select.innerHTML = '<option value="">Selecione o operador...</option>' +
-          eligible.map(u => `<option value="${u.id}" data-name="${u.name}">${u.name} (${u.role === 'operador' ? 'Operador' : u.role === 'admin' ? 'Administrador' : 'Garçom'})</option>`).join('')
+          eligible.map(u => {
+            const roleLabel = u.role === 'operador' ? 'Operador' : u.role === 'admin' ? 'Administrador' : u.role === 'entregador' ? 'Entregador' : 'Garçom'
+            return `<option value="${u.id}" data-name="${u.name}">${u.name} (${roleLabel})</option>`
+          }).join('')
       }
     } catch {
       select.innerHTML = '<option value="">Erro ao carregar colaboradores</option>'

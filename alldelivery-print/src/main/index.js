@@ -1469,7 +1469,7 @@ ipcMain.handle('get-cashier-status', async () => {
     const data = await res.json()
     if (data.session) {
       store.set('current_cashier_session', data.session)
-      store.set('current_operator', { id: data.session.userId, name: data.session.operatorName })
+      store.set('current_operator', { id: data.session.operatorId || data.session.userId, name: data.session.operatorName })
     } else {
       store.delete('current_cashier_session')
       store.delete('current_operator')
@@ -1508,7 +1508,7 @@ ipcMain.handle('open-cashier', async (event, payload = {}) => {
 
     const data = await res.json()
     store.set('current_cashier_session', data.session)
-    store.set('current_operator', { id: data.session.userId, name: data.session.operatorName })
+    store.set('current_operator', { id: data.session.operatorId || data.session.userId, name: data.session.operatorName })
 
     try {
       const storeName = store.get('storeName', 'AllDelivery')

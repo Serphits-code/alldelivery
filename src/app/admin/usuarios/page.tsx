@@ -51,8 +51,8 @@ export default function UsersPage() {
     if (res.ok) { toast.success('Excluído'); fetchUsers() }
   }
 
-  const roleLabels: Record<string, string> = { admin: 'Admin', garcom: 'Garçom', entregador: 'Entregador' }
-  const roleColors: Record<string, string> = { admin: 'bg-purple-100 dark:bg-purple-900/30 text-purple-700 dark:text-purple-400', garcom: 'bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400', entregador: 'bg-orange-100 dark:bg-orange-900/30 text-orange-700 dark:text-orange-400' }
+  const roleLabels: Record<string, string> = { admin: 'Admin', garcom: 'Garçom', entregador: 'Entregador', operador: 'Operador de Caixa' }
+  const roleColors: Record<string, string> = { admin: 'bg-purple-100 dark:bg-purple-900/30 text-purple-700 dark:text-purple-400', garcom: 'bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400', entregador: 'bg-orange-100 dark:bg-orange-900/30 text-orange-700 dark:text-orange-400', operador: 'bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400' }
 
   return (
     <div>
@@ -71,6 +71,7 @@ export default function UsersPage() {
             <div><label className="label">Papel</label>
               <select value={role} onChange={(e) => setRole(e.target.value)} className="input">
                 <option value="admin">Admin</option>
+                <option value="operador">Operador de Caixa</option>
                 <option value="garcom">Garçom</option>
                 <option value="entregador">Entregador</option>
               </select>
