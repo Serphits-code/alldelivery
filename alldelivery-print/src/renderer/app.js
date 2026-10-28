@@ -5456,7 +5456,7 @@ function openQuickOrderCheckout(order) {
 
   const orderNum = order.orderNumber ? `#${order.orderNumber}` : order.displayId ? `#${order.displayId}` : '#00'
   const title = document.getElementById('quickCheckoutTitle')
-  if (title) title.textContent = `💳 Baixa no Pedido Rápido ${orderNum}`
+  if (title) title.textContent = `💳 Baixa no Pedido ${orderNum}`
 
   const summaryEl = document.getElementById('quickCheckoutItemsSummary')
   if (summaryEl) {
@@ -5475,18 +5475,35 @@ function openQuickOrderCheckout(order) {
       .join('') || '<div class="text-slate-500 text-xs text-center">Nenhum item</div>'
   }
 
-  // Reset botões de método para dinheiro
+  let initialMethod = 'dinheiro'
+  const rawM = (order.paymentMethod || '').toLowerCase()
+  if (rawM.includes('pix')) initialMethod = 'pix'
+  else if (rawM.includes('crédito') || rawM.includes('credito')) initialMethod = 'cartao_credito'
+  else if (rawM.includes('débito') || rawM.includes('debito')) initialMethod = 'cartao_debito'
+
+  quickCheckoutPaymentMethod = initialMethod
+
+  // Selecionar botão de método de acordo com o pedido
   document.querySelectorAll('.quick-modal-pay-btn').forEach((b) => {
-    const isDin = b.getAttribute('data-method') === 'dinheiro'
-    b.className = isDin
+    const isSel = b.getAttribute('data-method') === initialMethod
+    b.className = isSel
       ? 'quick-modal-pay-btn py-2 px-2 rounded-xl text-xs font-bold border transition bg-indigo-600 text-white border-indigo-500 flex flex-col items-center gap-0.5'
       : 'quick-modal-pay-btn py-2 px-2 rounded-xl text-xs font-bold border transition bg-slate-900 border-slate-800 text-slate-300 hover:text-white flex flex-col items-center gap-0.5'
   })
 
   const cashContainer = document.getElementById('quickCashFieldsContainer')
-  if (cashContainer) cashContainer.style.display = 'block'
+  if (cashContainer) cashContainer.style.display = initialMethod === 'dinheiro' ? 'block' : 'none'
 
   updateQuickCheckoutUI()
+
+  // Se o pedido já tiver troco definido (ex: delivery em dinheiro com troco p/ R$ 50)
+  if (initialMethod === 'dinheiro' && order.changeFor && Number(order.changeFor) > Number(order.total || 0)) {
+    const inputCash = document.getElementById('quickInputCashGiven')
+    if (inputCash) {
+      inputCash.value = Number(order.changeFor).toFixed(2)
+      updateQuickTrocoCalc()
+    }
+  }
 
   const modal = document.getElementById('modalQuickOrderCheckout')
   if (modal) modal.classList.remove('hidden')

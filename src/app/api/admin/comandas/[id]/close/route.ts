@@ -103,8 +103,14 @@ export async function POST(
             }
 
             const take = roundMoney(Math.min(orderNeed, curPayment.remaining))
-            const sliceChangeFor = curPayment.changeFor
-            curPayment.changeFor = null // Consumido para não duplicar troco nos próximos pedidos da comanda
+            let sliceChangeFor: number | null = null
+            if (curPayment.changeFor != null) {
+              if (curPayment.changeFor > curPayment.amount) {
+                const realChange = roundMoney(curPayment.changeFor - curPayment.amount)
+                sliceChangeFor = roundMoney(take + realChange)
+              }
+              curPayment.changeFor = null // Consumido para não duplicar troco nos próximos pedidos da comanda
+            }
 
             orderSlices.push({
               method: curPayment.method,
@@ -166,18 +172,21 @@ export async function POST(
         ? (paymentMethod as PaymentMethod)
         : 'dinheiro'
 
-      const finalChangeFor = finalPaymentMethod === 'dinheiro' && changeFor ? Number(changeFor) : null
+      const rawChangeFor = finalPaymentMethod === 'dinheiro' && changeFor ? Number(changeFor) : null
+      const comandaTotal = roundMoney(activeOrders.reduce((s, o) => s + o.total, 0))
+      const realChange = rawChangeFor && rawChangeFor > comandaTotal ? roundMoney(rawChangeFor - comandaTotal) : null
       const activeCashierId = await getOpenCashierSessionId()
 
       await prisma.$transaction(async (tx) => {
         for (let i = 0; i < activeOrders.length; i++) {
           const o = activeOrders[i]
+          const orderChangeFor = i === 0 && realChange != null ? roundMoney(o.total + realChange) : null
           await tx.order.update({
             where: { id: o.id },
             data: {
               status: 'entregue',
               paymentMethod: finalPaymentMethod,
-              changeFor: i === 0 ? finalChangeFor : null,
+              changeFor: orderChangeFor,
               deliveredAt: now,
               pixConfirmed: true,
               comandaId: null,
