@@ -27,6 +27,7 @@ import {
   Zap,
   Wallet,
   BarChart3,
+  Image as ImageIcon,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
@@ -42,6 +43,7 @@ const adminMenu: Array<{
   { href: '/admin/pedido-rapido', icon: Zap, label: 'Pedido Rápido' },
   { href: '/admin/whatsapp', icon: MessageCircle, label: 'WhatsApp' },
   { href: '/admin/produtos', icon: Package, label: 'Produtos' },
+  { href: '/admin/banners', icon: ImageIcon, label: 'Banners', adminOnly: true },
   { href: '/admin/categorias', icon: FolderOpen, label: 'Categorias' },
   { href: '/admin/ingredientes', icon: Egg, label: 'Ingredientes' },
   { href: '/admin/adicionais', icon: PlusCircle, label: 'Adicionais' },

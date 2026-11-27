@@ -91,8 +91,29 @@ model Product {
   flavors     ProductFlavor[]
   complements ProductComplement[]
   orderItems  OrderItem[]
+  banners     Banner[]
 
   @@map("products")
+}
+
+// ==========================================
+// PROMOTIONAL BANNERS
+// ==========================================
+
+model Banner {
+  id           String   @id @default(cuid())
+  title        String?
+  desktopImage String?
+  mobileImage  String?
+  productId    String?
+  product      Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+  order        Int      @default(0)
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([active, order])
+  @@map("banners")
 }
 
 model ProductFlavor {

@@ -35,7 +35,12 @@ export async function middleware(request: NextRequest) {
   // Role-based access
   const role = token.role as string
 
-  if ((pathname.startsWith('/admin/relatorios') || pathname.startsWith('/api/admin/reports')) && role !== 'admin') {
+  if (
+    (pathname.startsWith('/admin/relatorios') ||
+      pathname.startsWith('/api/admin/reports') ||
+      pathname.startsWith('/admin/banners')) &&
+    role !== 'admin'
+  ) {
     if (pathname.startsWith('/api/')) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
