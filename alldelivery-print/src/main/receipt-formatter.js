@@ -38,7 +38,7 @@ function formatReceiptHTML({
   title = 'COZINHA',
   order = {},
   items = [],
-  storeName = 'Delícias da Quiteira',
+  storeName = 'AllDelivery',
   paperWidth = '80mm',
   showPrices = false,
   isTest = false,
@@ -574,7 +574,7 @@ function formatComandaBillHTML({
   items = [],
   total = 0,
   subtotal = 0,
-  storeName = 'Delícias da Quiteira',
+  storeName = 'AllDelivery',
   paperWidth = '80mm',
 }) {
   const is58mm = paperWidth === '58mm'
@@ -838,7 +838,7 @@ function formatComandaBillHTML({
 }
 
 function formatCashierOpenHTML({
-  storeName = 'Delícias da Quiteira',
+  storeName = 'AllDelivery',
   paperWidth = '80mm',
   session = {},
   operatorName = 'Operador',
@@ -926,7 +926,7 @@ function formatCashierOpenHTML({
 }
 
 function formatCashierTransactionHTML({
-  storeName = 'Delícias da Quiteira',
+  storeName = 'AllDelivery',
   paperWidth = '80mm',
   transaction = {},
   operatorName = 'Operador',
@@ -1032,7 +1032,7 @@ function formatCashierTransactionHTML({
 }
 
 function formatCashierCloseHTML({
-  storeName = 'Delícias da Quiteira',
+  storeName = 'AllDelivery',
   paperWidth = '80mm',
   session = {},
   snapshot = {},

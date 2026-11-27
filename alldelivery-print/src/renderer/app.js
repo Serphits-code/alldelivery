@@ -109,7 +109,7 @@ let appConfig = {
   cards: [],
   serverUrl: '',
   apiPassword: '',
-  storeName: 'Delícias da Quiteira',
+  storeName: 'AllDelivery',
   localServerPort: 3333,
 }
 
@@ -1574,7 +1574,7 @@ function renderReceiptPreviewInModal(order) {
   if (!container) return
 
   const num = order.orderNumber ? `#${order.orderNumber}` : order.displayId ? `#${order.displayId}` : '#00'
-  const storeName = appConfig.storeName || 'Delícias da Quiteira'
+  const storeName = appConfig.storeName || 'AllDelivery'
   const dateStr = order.createdAt ? new Date(order.createdAt).toLocaleString('pt-BR') : new Date().toLocaleString('pt-BR')
 
   let itemsHtml = ''
@@ -2213,7 +2213,7 @@ async function geocodeQuickAddressAction() {
   }
 }
 
-function formatQuickOrderWhatsapp(order, storeName = 'Delícias da Quiteira') {
+function formatQuickOrderWhatsapp(order, storeName = 'AllDelivery') {
   const lines = []
   const orderNum = order.orderNumber ? `#${order.orderNumber}` : order.displayId || `#${String(order.id).slice(-6)}`
   const orderTypeLabel = order.type === 'delivery' ? '🛵 DELIVERY' : order.type === 'local' ? '🍽️ CONSUMO LOCAL' : '⚡ RETIRADA / BALCÃO'
@@ -2304,9 +2304,9 @@ function formatQuickOrderWhatsapp(order, storeName = 'Delícias da Quiteira') {
   }
 
   // Link de rastreamento / acompanhamento do pedido em tempo real
-  const rootUrl = (appConfig.serverUrl || '').replace(/\/api\/print.*$/i, '').replace(/\/+$/, '') || 'https://deliciasdaquiteira.almeida.marketing'
+  const rootUrl = (appConfig.serverUrl || '').replace(/\/api\/print.*$/i, '').replace(/\/+$/, '')
   const trackingId = order.id || order.localId
-  if (trackingId) {
+  if (trackingId && rootUrl) {
     lines.push('────────────────────────')
     lines.push('🛵 *Acompanhe seu pedido em tempo real:*')
     lines.push(`${rootUrl}/pedido/${trackingId}`)
@@ -2719,7 +2719,7 @@ async function submitQuickOrderAction() {
     const res = await window.api.submitQuickOrder(orderData)
     if (res.ok && res.order) {
       lastSubmittedQuickOrder = res.order
-      const waText = formatQuickOrderWhatsapp(res.order, appConfig.storeName || 'Delícias da Quiteira')
+      const waText = formatQuickOrderWhatsapp(res.order, appConfig.storeName || 'AllDelivery')
       
       const textEl = document.getElementById('quickWhatsappFormattedText')
       if (textEl) textEl.value = waText

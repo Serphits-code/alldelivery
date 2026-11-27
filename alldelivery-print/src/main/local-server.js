@@ -241,9 +241,14 @@ class LocalServer {
         products: [],
         comandas: [],
       }
+      const storeName = store.get('storeName') || catalog.storeName || 'AllDelivery'
+      const serverUrl = store.get('serverUrl') || ''
+      const appUrl = serverUrl.replace(/\/api\/print.*$/i, '').replace(/\/+$/, '')
       res.json({
         ok: true,
         ...catalog,
+        storeName,
+        appUrl,
       })
     })
 

@@ -63,3 +63,4 @@ docker-compose.override.yml
 whatsapp-resolve
 
 backups/
+ecosystem.local.js

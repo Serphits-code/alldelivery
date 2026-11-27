@@ -11,7 +11,7 @@ const schema = {
   },
   storeName: {
     type: 'string',
-    default: 'Delícias da Quiteira',
+    default: 'AllDelivery',
   },
   localServerPort: {
     type: 'number',

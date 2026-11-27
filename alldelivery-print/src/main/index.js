@@ -176,7 +176,7 @@ ipcMain.handle('get-config', async () => {
   return {
     serverUrl: store.get('serverUrl', ''),
     apiPassword: store.get('apiPassword', ''),
-    storeName: store.get('storeName', 'Delícias da Quiteira'),
+    storeName: store.get('storeName', 'AllDelivery'),
     localServerPort: store.get('localServerPort', 3333),
     autoStartWithSystem: store.get('autoStartWithSystem', true),
     cards: store.get('cards', []),
@@ -219,7 +219,7 @@ ipcMain.handle('get-printers', async () => {
 
 ipcMain.handle('test-print-card', async (event, card) => {
   try {
-    const storeName = store.get('storeName', 'Delícias da Quiteira')
+    const storeName = store.get('storeName', 'AllDelivery')
     await printerManager.testPrintCard(card, storeName)
     return { ok: true }
   } catch (err) {

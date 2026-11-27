@@ -74,7 +74,7 @@ export async function GET(req: NextRequest) {
 
   return NextResponse.json({
     ok: true,
-    storeName: storeNameSetting?.value || 'Delícias da Quiteira',
+    storeName: storeNameSetting?.value || process.env.NEXT_PUBLIC_APP_NAME || 'AllDelivery',
     categories,
     products: products.map(({ costPrice: _costPrice, ...rest }) => rest),
     comandas,

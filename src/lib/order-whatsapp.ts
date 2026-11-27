@@ -28,13 +28,15 @@ export interface OrderDataForWhatsapp {
   type?: string
   deliveryZoneName?: string | null
   trackingUrl?: string | null
+  storeName?: string | null
 }
 
 export function formatOrderForWhatsapp(order: OrderDataForWhatsapp): string {
   const isDelivery = order.type === 'delivery'
   const lines: string[] = []
+  const storeLabel = (order.storeName || process.env.NEXT_PUBLIC_APP_NAME || 'AllDelivery').trim().toUpperCase()
 
-  lines.push(`🛵 *PEDIDO #${order.orderNumber} — DELÍCIAS DA QUITÉRIA*`)
+  lines.push(`🛵 *PEDIDO #${order.orderNumber} — ${storeLabel}*`)
   lines.push(`----------------------------------------`)
   lines.push(`👤 *Cliente:* ${order.customerName}`)
   if (order.customerPhone) {
@@ -52,10 +54,11 @@ export function formatOrderForWhatsapp(order: OrderDataForWhatsapp): string {
   }
 
   // Link de rastreamento / acompanhamento do pedido
-  const baseUrl = typeof window !== 'undefined' && window.location.origin
+  const baseUrl = (typeof window !== 'undefined' && window.location.origin
     ? window.location.origin
-    : (process.env.NEXT_PUBLIC_APP_URL || 'https://deliciasdaquiteira.almeida.marketing')
-  const trackingLink = order.trackingUrl || (order.id ? `${baseUrl}/pedido/${order.id}` : null)
+    : (process.env.NEXT_PUBLIC_APP_URL || '')
+  ).replace(/\/+$/, '')
+  const trackingLink = order.trackingUrl || (order.id && baseUrl ? `${baseUrl}/pedido/${order.id}` : null)
 
   if (trackingLink) {
     lines.push(`🔗 *Acompanhe seu pedido em tempo real:*`)

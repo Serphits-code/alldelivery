@@ -172,7 +172,7 @@ class PrinterManager {
   /**
    * Imprime um cupom de teste para calibrar e verificar a impressora do card
    */
-  async testPrintCard(card, storeName = 'Delícias da Quiteira') {
+  async testPrintCard(card, storeName = 'AllDelivery') {
     if (!card.printerName) {
       throw new Error('Nenhuma impressora selecionada neste card.')
     }

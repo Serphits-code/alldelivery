@@ -746,6 +746,8 @@
     let wgQuickType = 'retirada' // 'retirada' | 'delivery'
     let wgQuickDeliveryFee = 0
     let wgDeliveryZones = []
+    let wgStoreName = 'AllDelivery'
+    let wgAppUrl = ''
     let wgQuickSelectedZone = null
     let wgCustomerLat = null
     let wgCustomerLng = null
@@ -929,6 +931,8 @@
           products = data.products || []
           comandas = data.comandas || []
           wgDeliveryZones = data.deliveryZones || []
+          if (data.storeName) wgStoreName = data.storeName
+          if (data.appUrl) wgAppUrl = String(data.appUrl).replace(/\/+$/, '')
           renderComandasGrid()
           renderAccordion('menu')
           renderAccordion('quick')
@@ -1933,7 +1937,7 @@
       }
     }
 
-    function formatWgOrderWhatsapp(order, storeName = 'Delícias da Quiteira') {
+    function formatWgOrderWhatsapp(order, storeName = wgStoreName || 'AllDelivery') {
       const lines = []
       const orderNum = order.orderNumber ? `#${order.orderNumber}` : order.displayId || `#${String(order.id).slice(-6)}`
       const orderTypeLabel = order.type === 'delivery' ? '🛵 DELIVERY' : order.type === 'local' ? '🍽️ CONSUMO LOCAL' : '⚡ RETIRADA / BALCÃO'
@@ -2025,10 +2029,10 @@
 
       // Link de rastreamento / acompanhamento do pedido em tempo real
       const orderTrackingId = order.id || order.localId
-      if (orderTrackingId) {
+      if (orderTrackingId && wgAppUrl) {
         lines.push('────────────────────────')
         lines.push('🛵 *Acompanhe seu pedido em tempo real:*')
-        lines.push(`https://deliciasdaquiteira.almeida.marketing/pedido/${orderTrackingId}`)
+        lines.push(`${wgAppUrl}/pedido/${orderTrackingId}`)
       }
 
       lines.push('')
@@ -2146,7 +2150,7 @@
           showToast('⚡ Pedido finalizado com sucesso!')
           
           // Formatar texto para o WhatsApp
-          const waText = formatWgOrderWhatsapp(created, 'Delícias da Quiteira')
+          const waText = formatWgOrderWhatsapp(created, wgStoreName || 'AllDelivery')
           const outputEl = document.getElementById('txtQuickWaOutput')
           if (outputEl) outputEl.value = waText
 

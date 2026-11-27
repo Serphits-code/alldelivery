@@ -21,7 +21,7 @@ class PrintRouter {
     }
 
     const cards = store.get('cards') || []
-    const storeName = store.get('storeName') || 'Delícias da Quiteira'
+    const storeName = store.get('storeName') || 'AllDelivery'
     const results = []
 
     const orderId = order.id || order.localId || `TEMP-${Date.now()}`
@@ -159,7 +159,7 @@ class PrintRouter {
     }
 
     const cards = store.get('cards') || []
-    const storeName = store.get('storeName') || 'Delícias da Quiteira'
+    const storeName = store.get('storeName') || 'AllDelivery'
 
     let targetCard = cards.find(
       (c) => c.enabled && c.printerName && /caixa|balc[aã]o|conta|mesa/i.test(c.title || '')

@@ -28,7 +28,7 @@ export async function POST(req: NextRequest) {
 
   return NextResponse.json({
     ok: true,
-    storeName: storeNameSetting?.value || 'Delícias da Quiteira',
+    storeName: storeNameSetting?.value || process.env.NEXT_PUBLIC_APP_NAME || 'AllDelivery',
     categories,
     columns: [
       { key: 'novo', label: 'Novos Pedidos' },
