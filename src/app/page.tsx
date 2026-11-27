@@ -15,7 +15,7 @@ export default async function HomePage() {
     orderBy: categoryOrderBy,
   })
 
-  const products = await prisma.product.findMany({
+  const productsRaw = await prisma.product.findMany({
     include: {
       category: true,
       ingredients: { include: { ingredient: true } },
@@ -23,6 +23,7 @@ export default async function HomePage() {
     },
     orderBy: { name: 'asc' },
   })
+  const products = productsRaw.map(({ costPrice: _costPrice, ...rest }) => rest)
 
   const featuredProducts = products.filter((p) => p.featured && !isProductSoldOut(p))
 

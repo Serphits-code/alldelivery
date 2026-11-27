@@ -21,6 +21,15 @@ export function roundMoney(value: number): number {
   return Math.round((Number(value || 0) + Number.EPSILON) * 100) / 100
 }
 
+export function parseOptionalCost(value: unknown): number | null {
+  if (value === null || value === undefined || value === '') return null
+  const normalized = typeof value === 'string' ? value.trim().replace(',', '.') : String(value)
+  if (!normalized) return null
+  const parsed = Number(normalized)
+  if (!Number.isFinite(parsed) || parsed < 0) return null
+  return roundMoney(parsed)
+}
+
 export function slugify(text: string): string {
   return text
     .toLowerCase()

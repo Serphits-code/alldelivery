@@ -32,8 +32,17 @@ export default async function ProductPage({ params }: Props) {
 
   if (!product) notFound()
 
+  const { costPrice: _costPrice, ...safeProduct } = product
+  const safeProductWithSafeExtras = {
+    ...safeProduct,
+    extras: safeProduct.extras.map((pe) => {
+      const { costPrice: _extraCost, ...safeExtra } = pe.extra
+      return { ...pe, extra: safeExtra }
+    }),
+  }
+
   // Similar products: same category, excluding current
-  const similar = await prisma.product.findMany({
+  const similarRaw = await prisma.product.findMany({
     where: {
       active: true,
       categoryId: product.categoryId,
@@ -43,11 +52,12 @@ export default async function ProductPage({ params }: Props) {
     take: 4,
     orderBy: { salesCount: 'desc' },
   })
+  const similar = similarRaw.map(({ costPrice: _c, ...rest }) => rest)
 
   return (
     <PublicLayout>
       <div className="max-w-4xl mx-auto px-4 py-6">
-        <ProductDetail product={product} />
+        <ProductDetail product={safeProductWithSafeExtras} />
         {similar.length > 0 && <SimilarProducts products={similar} />}
       </div>
     </PublicLayout>

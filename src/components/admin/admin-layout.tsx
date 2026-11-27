@@ -26,11 +26,18 @@ import {
   ChevronDown,
   Zap,
   Wallet,
+  BarChart3,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
-const adminMenu = [
+const adminMenu: Array<{
+  href: string
+  icon: typeof LayoutDashboard
+  label: string
+  adminOnly?: boolean
+}> = [
   { href: '/admin', icon: LayoutDashboard, label: 'Dashboard' },
+  { href: '/admin/relatorios', icon: BarChart3, label: 'Relatórios', adminOnly: true },
   { href: '/admin/pedidos', icon: ClipboardList, label: 'Pedidos' },
   { href: '/admin/pedido-rapido', icon: Zap, label: 'Pedido Rápido' },
   { href: '/admin/whatsapp', icon: MessageCircle, label: 'WhatsApp' },
@@ -101,7 +108,9 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
         </div>
 
         <nav className="flex-1 min-h-0 overflow-y-auto py-3 px-3 space-y-1 overscroll-contain">
-          {adminMenu.map((item) => {
+          {adminMenu
+            .filter((item) => !item.adminOnly || (session?.user as { role?: string } | undefined)?.role === 'admin')
+            .map((item) => {
             const isActive =
               item.href === '/admin'
                 ? pathname === '/admin'

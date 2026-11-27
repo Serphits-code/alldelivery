@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { useSession } from 'next-auth/react'
 import { Plus, Pencil, Trash2, Search, ChevronDown, X } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { formatCurrency } from '@/lib/utils'
@@ -9,12 +10,13 @@ interface Product {
   id: string
   name: string
   price: number
+  costPrice?: number | null
   image: string | null
   active: boolean
   featured: boolean
   hasExtras: boolean
   type: 'simples' | 'variavel'
-  category: { name: string }
+  category: { id?: string; name: string }
   complements: { complementId: string }[]
   flavors: Flavor[]
 }
@@ -27,8 +29,13 @@ interface Flavor {
 }
 
 export default function ProductsPage() {
+  const { data: session } = useSession()
+  const isAdmin = (session?.user as { role?: string } | undefined)?.role === 'admin'
+
   const [products, setProducts] = useState<Product[]>([])
   const [search, setSearch] = useState('')
+  const [categoryFilter, setCategoryFilter] = useState('')
+  const [cmvFilter, setCmvFilter] = useState<'all' | 'with' | 'without'>('all')
   const [showForm, setShowForm] = useState(false)
   const [editing, setEditing] = useState<Product | null>(null)
 
@@ -36,6 +43,7 @@ export default function ProductsPage() {
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [price, setPrice] = useState('')
+  const [costPrice, setCostPrice] = useState('')
   const [categoryId, setCategoryId] = useState('')
   const [active, setActive] = useState(true)
   const [featured, setFeatured] = useState(false)
@@ -89,6 +97,7 @@ export default function ProductsPage() {
     setName('')
     setDescription('')
     setPrice('')
+    setCostPrice('')
     setCategoryId('')
     setActive(true)
     setFeatured(false)
@@ -116,6 +125,7 @@ export default function ProductsPage() {
       setName(full.name)
       setDescription(full.description || '')
       setPrice(full.price.toString().replace('.', ','))
+      setCostPrice(full.costPrice != null ? full.costPrice.toString().replace('.', ',') : '')
       setCategoryId(full.categoryId)
       setActive(full.active)
       setFeatured(full.featured)
@@ -151,6 +161,7 @@ export default function ProductsPage() {
         name,
         description,
         price: price.replace(',', '.'),
+        ...(isAdmin ? { costPrice: costPrice.trim() ? costPrice.replace(',', '.') : null } : {}),
         categoryId,
         active,
         featured,
@@ -302,14 +313,41 @@ export default function ProductsPage() {
 
   const getActiveFlavorCount = (product: Product) => (product.flavors || []).filter((flavor) => flavor.active !== false).length
 
-  const filtered = products.filter((p) =>
-    p.name.toLowerCase().includes(search.toLowerCase())
-  )
+  const parsedPrice = parseFloat(price.replace(',', '.'))
+  const parsedCost = costPrice.trim() ? parseFloat(costPrice.replace(',', '.')) : null
+  const hasValidPreview =
+    isAdmin &&
+    Number.isFinite(parsedPrice) &&
+    parsedPrice > 0 &&
+    parsedCost !== null &&
+    Number.isFinite(parsedCost) &&
+    parsedCost >= 0
+  const previewProfit = hasValidPreview ? parsedPrice - parsedCost : 0
+  const previewCmvPct = hasValidPreview ? (parsedCost / parsedPrice) * 100 : 0
+  const previewMarginPct = hasValidPreview ? (previewProfit / parsedPrice) * 100 : 0
+  const previewMarkup = hasValidPreview && parsedCost > 0 ? parsedPrice / parsedCost : null
+
+  const withCmvCount = products.filter((p) => p.costPrice != null).length
+
+  const filtered = products.filter((p) => {
+    if (!p.name.toLowerCase().includes(search.toLowerCase())) return false
+    if (categoryFilter && p.category?.name !== categoryFilter) return false
+    if (isAdmin && cmvFilter === 'with' && p.costPrice == null) return false
+    if (isAdmin && cmvFilter === 'without' && p.costPrice != null) return false
+    return true
+  })
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Produtos</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+        <div>
+          <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Produtos</h1>
+          {isAdmin && products.length > 0 && (
+            <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+              {withCmvCount} de {products.length} produtos com CMV cadastrado
+            </p>
+          )}
+        </div>
         <button
           onClick={() => { resetForm(); setShowForm(true) }}
           className="btn-primary"
@@ -336,10 +374,22 @@ export default function ProductsPage() {
                   <textarea value={description} onChange={(e) => setDescription(e.target.value)} className="input resize-none h-20" />
                 </div>
                 <div>
-                  <label className="label">Preço (R$)</label>
+                  <label className="label">Preço de Venda (R$)</label>
                   <input type="text" value={price} onChange={(e) => setPrice(e.target.value)} className="input" placeholder="0,00" required />
                 </div>
-                <div>
+                {isAdmin && (
+                  <div>
+                    <label className="label">Custo / CMV (R$)</label>
+                    <input
+                      type="text"
+                      value={costPrice}
+                      onChange={(e) => setCostPrice(e.target.value)}
+                      className="input"
+                      placeholder="Ex: 9,36"
+                    />
+                  </div>
+                )}
+                <div className={isAdmin ? 'col-span-2' : ''}>
                   <label className="label">Categoria</label>
                   <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)} className="input" required>
                     <option value="">Selecione...</option>
@@ -348,6 +398,56 @@ export default function ProductsPage() {
                     ))}
                   </select>
                 </div>
+                {hasValidPreview && (
+                  <div
+                    className={`col-span-2 rounded-lg border p-3 text-sm ${
+                      previewCmvPct <= 40
+                        ? 'border-emerald-200 bg-emerald-50/80 dark:border-emerald-800 dark:bg-emerald-950/30'
+                        : previewCmvPct <= 60
+                          ? 'border-amber-200 bg-amber-50/80 dark:border-amber-800 dark:bg-amber-950/30'
+                          : 'border-red-200 bg-red-50/80 dark:border-red-800 dark:bg-red-950/30'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-semibold text-gray-800 dark:text-gray-200">
+                        Calculadora de Margem (CMV)
+                      </span>
+                      <span
+                        className={`text-xs font-semibold px-2 py-0.5 rounded-full ${
+                          previewCmvPct <= 40
+                            ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300'
+                            : previewCmvPct <= 60
+                              ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/50 dark:text-amber-300'
+                              : 'bg-red-100 text-red-700 dark:bg-red-900/50 dark:text-red-300'
+                        }`}
+                      >
+                        {previewCmvPct <= 40 ? 'Margem Excelente' : previewCmvPct <= 60 ? 'Margem Moderada' : 'CMV Alto — Atenção'}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-2 pt-2 border-t border-black/10 dark:border-white/10">
+                      <div>
+                        <p className="text-xs text-gray-500 dark:text-gray-400">Lucro Unitário</p>
+                        <p className={`font-bold ${previewProfit >= 0 ? 'text-gray-900 dark:text-white' : 'text-red-600'}`}>
+                          {formatCurrency(previewProfit)}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-xs text-gray-500 dark:text-gray-400">Margem Bruta</p>
+                        <p className="font-bold text-gray-900 dark:text-white">{previewMarginPct.toFixed(1).replace('.', ',')}%</p>
+                      </div>
+                      <div>
+                        <p className="text-xs text-gray-500 dark:text-gray-400">CMV %</p>
+                        <p className="font-bold text-gray-900 dark:text-white">{previewCmvPct.toFixed(1).replace('.', ',')}%</p>
+                      </div>
+                      <div>
+                        <p className="text-xs text-gray-500 dark:text-gray-400">Markup</p>
+                        <p className="font-bold text-gray-900 dark:text-white">
+                          {previewMarkup !== null ? `${previewMarkup.toFixed(2).replace('.', ',')}x` : '—'}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Image */}
@@ -603,16 +703,50 @@ export default function ProductsPage() {
         </div>
       )}
 
-      {/* Search */}
-      <div className="relative mb-4">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
-        <input
-          type="text"
-          placeholder="Buscar produto..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="input pl-10"
-        />
+      {/* Search & Filters */}
+      <div className="flex flex-wrap items-center gap-3 mb-4">
+        <div className="relative flex-1 min-w-[220px]">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
+          <input
+            type="text"
+            placeholder="Buscar produto..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="input pl-10"
+          />
+        </div>
+        <select
+          value={categoryFilter}
+          onChange={(e) => setCategoryFilter(e.target.value)}
+          className="input w-auto min-w-[160px]"
+        >
+          <option value="">Todas categorias</option>
+          {categories.map((c) => (
+            <option key={c.id} value={c.name}>{c.name}</option>
+          ))}
+        </select>
+        {isAdmin && (
+          <div className="inline-flex rounded-lg border border-gray-200 dark:border-gray-700 overflow-hidden bg-white dark:bg-gray-900">
+            {[
+              { id: 'all' as const, label: 'Todos' },
+              { id: 'with' as const, label: 'Com CMV' },
+              { id: 'without' as const, label: 'Sem CMV' },
+            ].map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setCmvFilter(opt.id)}
+                className={`px-3 py-2 text-xs font-medium transition-colors ${
+                  cmvFilter === opt.id
+                    ? 'bg-primary-600 text-white'
+                    : 'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Table */}
@@ -623,12 +757,24 @@ export default function ProductsPage() {
               <th className="pb-3 font-medium text-gray-500 dark:text-gray-400">Produto</th>
               <th className="pb-3 font-medium text-gray-500 dark:text-gray-400">Categoria</th>
               <th className="pb-3 font-medium text-gray-500 dark:text-gray-400">Preço</th>
+              {isAdmin && (
+                <>
+                  <th className="pb-3 font-medium text-gray-500 dark:text-gray-400">Custo (CMV)</th>
+                  <th className="pb-3 font-medium text-gray-500 dark:text-gray-400">Lucro / Margem</th>
+                </>
+              )}
               <th className="pb-3 font-medium text-gray-500 dark:text-gray-400">Status</th>
               <th className="pb-3 font-medium text-gray-500 dark:text-gray-400 text-right">Ações</th>
             </tr>
           </thead>
           <tbody className="divide-y dark:divide-gray-700">
-            {filtered.map((product) => (
+            {filtered.map((product) => {
+              const hasCost = isAdmin && product.costPrice != null
+              const unitProfit = hasCost ? product.price - (product.costPrice as number) : null
+              const cmvPct = hasCost && product.price > 0 ? ((product.costPrice as number) / product.price) * 100 : null
+              const marginPct = hasCost && product.price > 0 && unitProfit !== null ? (unitProfit / product.price) * 100 : null
+
+              return (
               <tr key={product.id} className="hover:bg-gray-50 dark:hover:bg-gray-800">
                 <td className="py-3">
                   <div className="flex items-center gap-3">
@@ -653,6 +799,47 @@ export default function ProductsPage() {
                 </td>
                 <td className="py-3 text-gray-600 dark:text-gray-400">{product.category.name}</td>
                 <td className="py-3 text-gray-900 dark:text-white font-medium">{formatCurrency(product.price)}</td>
+                {isAdmin && (
+                  <>
+                    <td className="py-3">
+                      {hasCost ? (
+                        <span className="text-gray-700 dark:text-gray-300 font-medium">
+                          {formatCurrency(product.costPrice as number)}
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => handleEdit(product)}
+                          className="text-xs px-2 py-0.5 rounded-full bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400 hover:bg-primary-50 hover:text-primary-600 transition-colors"
+                        >
+                          Sem CMV
+                        </button>
+                      )}
+                    </td>
+                    <td className="py-3">
+                      {hasCost && unitProfit !== null && cmvPct !== null && marginPct !== null ? (
+                        <div className="flex flex-col">
+                          <span className={`font-semibold ${unitProfit >= 0 ? 'text-gray-900 dark:text-white' : 'text-red-600'}`}>
+                            {formatCurrency(unitProfit)}
+                          </span>
+                          <span
+                            className={`text-[11px] font-medium ${
+                              cmvPct <= 40
+                                ? 'text-emerald-600 dark:text-emerald-400'
+                                : cmvPct <= 60
+                                  ? 'text-amber-600 dark:text-amber-400'
+                                  : 'text-red-600 dark:text-red-400'
+                            }`}
+                          >
+                            Margem {marginPct.toFixed(1).replace('.', ',')}% · CMV {cmvPct.toFixed(1).replace('.', ',')}%
+                          </span>
+                        </div>
+                      ) : (
+                        <span className="text-xs text-gray-400 dark:text-gray-500">—</span>
+                      )}
+                    </td>
+                  </>
+                )}
                 <td className="py-3">
                   <div className="flex items-center gap-3">
                     {renderToggle(product.active, () => {
@@ -689,7 +876,8 @@ export default function ProductsPage() {
                   </div>
                 </td>
               </tr>
-            ))}
+              )
+            })}
           </tbody>
         </table>
       </div>

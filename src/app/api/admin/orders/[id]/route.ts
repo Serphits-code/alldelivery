@@ -89,6 +89,23 @@ export async function PATCH(
 
       let computedSubtotal = 0
 
+      const productIds = Array.from(
+        new Set(body.items.map((it: any) => it.productId || it.product?.id).filter(Boolean))
+      ) as string[]
+      const extraIds = Array.from(
+        new Set(
+          body.items.flatMap((it: any) =>
+            Array.isArray(it.extras) ? it.extras.map((ex: any) => ex.extraId || ex.extra?.id || ex.id).filter(Boolean) : []
+          )
+        )
+      ) as string[]
+      const [dbProducts, dbExtras] = await Promise.all([
+        productIds.length ? tx.product.findMany({ where: { id: { in: productIds } }, select: { id: true, costPrice: true } }) : [],
+        extraIds.length ? tx.extra.findMany({ where: { id: { in: extraIds } }, select: { id: true, costPrice: true } }) : [],
+      ])
+      const productCostMap = new Map(dbProducts.map((p) => [p.id, p.costPrice ?? null]))
+      const extraCostMap = new Map(dbExtras.map((e) => [e.id, e.costPrice ?? null]))
+
       for (const item of body.items) {
         const productId = item.productId || item.product?.id
         if (!productId) continue
@@ -97,7 +114,7 @@ export async function PATCH(
         const qty = Math.max(1, parseInt(String(item.quantity || 1)))
 
         let extraTotal = 0
-        const extrasToCreate: Array<{ extraId: string; quantity: number; price: number; nameSnapshot: string | null }> = []
+        const extrasToCreate: Array<{ extraId: string; quantity: number; price: number; unitCost: number | null; nameSnapshot: string | null }> = []
         if (Array.isArray(item.extras)) {
           for (const ex of item.extras) {
             const exId = ex.extraId || ex.extra?.id || ex.id
@@ -109,6 +126,7 @@ export async function PATCH(
               extraId: exId,
               quantity: exQty,
               price: exPrice,
+              unitCost: extraCostMap.get(exId) ?? null,
               nameSnapshot: ex.nameSnapshot || ex.name || ex.extra?.name || null,
             })
           }
@@ -137,6 +155,7 @@ export async function PATCH(
             quantity: qty,
             unitPrice: unitPrice,
             totalPrice: itemTotalPrice,
+            unitCost: productCostMap.get(productId) ?? null,
             observations: item.observations || null,
             flavors: flavorsStr,
             ingredientsSnapshot: item.ingredientsSnapshot || null,

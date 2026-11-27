@@ -1,10 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { getServerSession } from 'next-auth'
+import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/db'
+import { parseOptionalCost } from '@/lib/utils'
 
 export async function GET(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const session = await getServerSession(authOptions)
+  const isAdmin = (session?.user as { role?: string } | undefined)?.role === 'admin'
   const { id } = await params
 
   const product = await prisma.product.findUnique({
@@ -19,6 +24,16 @@ export async function GET(
   })
 
   if (!product) return NextResponse.json({ error: 'Não encontrado' }, { status: 404 })
+  if (!isAdmin) {
+    const { costPrice: _costPrice, ...rest } = product
+    return NextResponse.json({
+      ...rest,
+      extras: rest.extras.map((pe) => {
+        const { costPrice: _eCost, ...safeExtra } = pe.extra
+        return { ...pe, extra: safeExtra }
+      }),
+    })
+  }
   return NextResponse.json(product)
 }
 
@@ -26,6 +41,8 @@ export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const session = await getServerSession(authOptions)
+  const isAdmin = (session?.user as { role?: string } | undefined)?.role === 'admin'
   const { id } = await params
   const body = await req.json()
 
@@ -34,6 +51,7 @@ export async function PATCH(
     slug,
     description,
     price,
+    costPrice,
     image,
     categoryId,
     active,
@@ -52,6 +70,7 @@ export async function PATCH(
   if (slug !== undefined) data.slug = slug
   if (description !== undefined) data.description = description
   if (price !== undefined) data.price = parseFloat(price)
+  if (isAdmin && costPrice !== undefined) data.costPrice = parseOptionalCost(costPrice)
   if (image !== undefined) data.image = image
   if (categoryId !== undefined) data.categoryId = categoryId
   if (active !== undefined) data.active = active

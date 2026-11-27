@@ -76,7 +76,7 @@ export async function GET(req: NextRequest) {
     ok: true,
     storeName: storeNameSetting?.value || 'Delícias da Quiteira',
     categories,
-    products,
+    products: products.map(({ costPrice: _costPrice, ...rest }) => rest),
     comandas,
     deliveryZones,
   })

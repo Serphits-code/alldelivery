@@ -76,6 +76,8 @@ interface Settings {
   print_api_password: string
   delivery_tracking_enabled: string
   pix_mode: PixMode
+  card_debit_fee_pct: string
+  card_credit_fee_pct: string
   vroom_depot_lat: string
   vroom_depot_lng: string
 }
@@ -133,6 +135,8 @@ const DEFAULT_SETTINGS: Settings = {
   print_api_password: '',
   delivery_tracking_enabled: 'true',
   pix_mode: 'manual',
+  card_debit_fee_pct: '1.99',
+  card_credit_fee_pct: '4.99',
   vroom_depot_lat: '',
   vroom_depot_lng: '',
 }
@@ -662,6 +666,38 @@ export default function SettingsPage() {
               Enquanto o gateway não for integrado, o checkout continua usando o fluxo manual atual via WhatsApp.
             </p>
           )}
+        </div>
+
+        {/* Taxas Financeiras (DRE) */}
+        <div className="card">
+          <h2 className="font-bold text-gray-900 dark:text-white mb-1 flex items-center gap-2">
+            <CreditCard className="w-5 h-5 text-primary-600" /> Taxas de Cartão (DRE / Relatórios)
+          </h2>
+          <p className="text-sm text-gray-500 dark:text-gray-400 mb-4">
+            Percentuais estimados descontados pelas maquinetas no cálculo do Resultado Líquido na página de Relatórios.
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="label">Taxa Débito (%)</label>
+              <input
+                type="text"
+                value={settings.card_debit_fee_pct}
+                onChange={(e) => update('card_debit_fee_pct', e.target.value)}
+                placeholder="1.99"
+                className="input"
+              />
+            </div>
+            <div>
+              <label className="label">Taxa Crédito (%)</label>
+              <input
+                type="text"
+                value={settings.card_credit_fee_pct}
+                onChange={(e) => update('card_credit_fee_pct', e.target.value)}
+                placeholder="4.99"
+                className="input"
+              />
+            </div>
+          </div>
         </div>
 
         {/* Impressão */}

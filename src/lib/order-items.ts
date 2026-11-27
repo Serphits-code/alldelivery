@@ -79,7 +79,7 @@ export async function buildOrderItemsFromSnapshot(
       const name = selectedExtra.nameSnapshot || selectedExtra.name || null
 
       const extraRecord = extraId
-        ? await prisma.extra.findUnique({ where: { id: extraId }, select: { id: true, name: true, price: true } })
+        ? await prisma.extra.findUnique({ where: { id: extraId }, select: { id: true, name: true, price: true, costPrice: true } })
         : null
 
       if (extraRecord) {
@@ -88,6 +88,7 @@ export async function buildOrderItemsFromSnapshot(
           extra: { connect: { id: extraRecord.id } },
           quantity: extraQuantity,
           price: finalPrice,
+          unitCost: extraRecord.costPrice ?? null,
           nameSnapshot: name || extraRecord.name,
         })
         extrasTotal = roundMoney(extrasTotal + finalPrice * extraQuantity)
@@ -124,6 +125,7 @@ export async function buildOrderItemsFromSnapshot(
       quantity: itemQuantity,
       unitPrice,
       totalPrice: itemTotal,
+      unitCost: product.costPrice ?? null,
       observations: item.observations || '',
       flavors: flavorsStr,
       ingredientsSnapshot: item.ingredientsSnapshot || JSON.stringify(product.ingredients.map((entry) => entry.ingredient.name)),
@@ -198,6 +200,7 @@ export async function prepareOrderItems(items: IncomingOrderItem[]): Promise<Pre
         extra: { connect: { id: extra.id } },
         quantity: extraQuantity,
         price: extra.price,
+        unitCost: extra.costPrice ?? null,
         nameSnapshot: extra.name,
       })
     }
@@ -221,6 +224,7 @@ export async function prepareOrderItems(items: IncomingOrderItem[]): Promise<Pre
       quantity: itemQuantity,
       unitPrice: roundMoney(basePrice),
       totalPrice: itemTotal,
+      unitCost: product.costPrice ?? null,
       observations: item.observations || '',
       flavors: selectedFlavors.length ? JSON.stringify(selectedFlavors) : null,
       ingredientsSnapshot: JSON.stringify(product.ingredients.map((entry) => entry.ingredient.name)),

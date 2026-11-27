@@ -72,6 +72,7 @@ model Product {
   slug        String      @unique
   description String?
   price       Float
+  costPrice   Float?
   image       String?
   active      Boolean     @default(true)
   featured    Boolean     @default(false)
@@ -133,6 +134,7 @@ model Extra {
   id        String   @id @default(cuid())
   name      String   @unique
   price     Float
+  costPrice Float?
   active    Boolean  @default(true)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -277,6 +279,7 @@ model OrderItem {
   quantity     Int
   unitPrice    Float
   totalPrice   Float?
+  unitCost     Float?
   observations String?
   flavors      String? // JSON array of selected flavor names
   ingredientsSnapshot String? // JSON array of base ingredient names at order time
@@ -296,6 +299,7 @@ model OrderItemExtra {
   id           String  @id @default(cuid())
   quantity     Int     @default(1)
   price        Float
+  unitCost     Float?
   nameSnapshot String?
 
   orderItemId String
